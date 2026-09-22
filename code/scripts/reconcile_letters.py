@@ -90,11 +90,39 @@ SUBS = [
     (re.compile(r"(clean over )\d{2,4}( files)"), lambda m: f"{m.group(1)}{PKG_FILES}{m.group(2)}"),
     (re.compile(r"(md5-identical across all )\d{2,4}\b"), lambda m: f"{m.group(1)}{PKG_FILES}"),
     # package identity: "submission package v4.3" and "CKM_Paper4_submission_package_v4.3.zip"
-    (re.compile(r"(submission package )v\d+(?:\.\d+)*"), lambda m: f"{m.group(1)}{PKG_VERSION}"),
+    # Round 9: this matched the BARE phrase, so it rewrote retrospective statements - "the review
+    # was written against submission package vX" - into claims that a July reviewer read the
+    # September package. Only the forward-looking shapes are rewritten now: the BOLD form, which
+    # the letters use for the package being shipped, and the two fixed phrases that introduce it.
+    (re.compile(r"(\*\*submission package )v\d+(?:\.\d+)*(\*\*)"),
+     lambda m: f"{m.group(1)}{PKG_VERSION}{m.group(2)}"),
+    (re.compile(r"(frozen as (?:\*\*)?submission package )v\d+(?:\.\d+)*"),
+     lambda m: f"{m.group(1)}{PKG_VERSION}"),
+    (re.compile(r"(folders 01\u201305 of the )v\d+(?:\.\d+)*( package)"),
+     lambda m: f"{m.group(1)}{PKG_VERSION}{m.group(2)}"),
     (re.compile(r"(CKM_Paper4_submission_package_)v\d+(?:\.\d+)*(\.zip)"),
      lambda m: f"{m.group(1)}{PKG_VERSION}{m.group(2)}"),
 ]
 
+
+
+def cover_letter_date():
+    """The date the build stamped on the shipped cover letter.
+
+    Round 9: the cover-letter date became a build-time stamp, so any letter that typed it went stale
+    on the next rebuild - r7's own check compares the two and turned the suite red the following day.
+    Read it from the artifact instead.
+    """
+    p = os.path.join(PKG_DIR, "02_cover_declarations", "COVER_LETTER.md")
+    m = re.search(r"^([A-Z][a-z]+ \d{1,2}, \d{4})$", io.open(p, encoding="utf-8").read(), re.M)
+    assert m, "no date line in the shipped cover letter"
+    return m.group(1)
+
+
+def sync_cover_date(text):
+    """Keep a letter's 'dated <date>' claim equal to the shipped cover letter's stamp."""
+    return re.sub(r"(dated )[A-Z][a-z]+ \d{1,2}, \d{4}", lambda _m: _m.group(1) + cover_letter_date(),
+                  text)
 
 def sync_r3_abstract():
     """R3 §9b quotes the shipped abstract in full and says the block is generated, not retyped; until
@@ -150,6 +178,11 @@ def main():
         for rx, rep in SUBS:
             t, k = rx.subn(rep, t)
             n += k
+        # the cover-letter date is a build-time stamp, so a typed copy goes stale every rebuild
+        t2 = sync_cover_date(t)
+        if t2 != t:
+            n += 1
+            t = t2
         if t != t0:
             io.open(p, "w", encoding="utf-8", newline="\n").write(t)
             print(f"  {os.path.basename(p):38s} {n} rewritten")

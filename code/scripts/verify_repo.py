@@ -64,7 +64,7 @@ baks = [rel(p) for p in ALL if re.search(r"\.bak\b|\.orig\b|~$", os.path.basenam
 # Round 8b (adversarial). Gate A of gate_package.py bans workflow IDs and verification jargon - but
 # it runs over the SUBMISSION PACKAGE, and nothing had ever run it over the DEPOSIT, which is the
 # artifact the Methods cite for Code availability. Five tracked files shipped internal verdicts,
-# including an agent ID and three "PARTIALLY_REFUTED" tokens, inside two archived releases. The
+# including an agent ID and three PARTIALLY_REFUTED verdicts, inside two archived releases. The
 # gate's own pattern list is imported here rather than copied, so extending one extends both, plus
 # two patterns this artifact needs that the package never did.
 import importlib.util as _ilu
@@ -83,7 +83,11 @@ def _deposit_jargon_patterns():
     out = [(p, why) for p, why in pats if "local absolute path" not in why]
     # Two the deposit needs and the package never did: it ships analysis OUTPUTS, where a verdict
     # token and an agent id can appear without any of Gate A's other markers beside them.
-    out += [(r"\bREFUTED\b", "verifier verdict"), (r"\bagent [0-9a-f]{6,}\b", "agent ID")]
+    # NOTE the left boundary. `\bREFUTED\b` does NOT match PARTIALLY_REFUTED - "_" is a word
+    # character, so there is no boundary before the R - and that is the exact token this gate exists
+    # for. The lookbehind treats "_" as a separator instead. Do not "simplify" it back to \b.
+    out += [(r"(?<![A-Za-z0-9])REFUTED\b", "verifier verdict"),
+            (r"\bagent [0-9a-f]{6,}\b", "agent ID")]
     return out
 
 
@@ -123,7 +127,10 @@ assert _suite_blk, "verify_all.py no longer defines SUITE - the exempt set canno
 _CHECKERS = set(re.findall(r'\("([A-Za-z0-9_]+\.py)"', _suite_blk.group(1)))
 assert len(_CHECKERS) >= 9, f"only {len(_CHECKERS)} suite scripts parsed"
 _CHECKERS |= {c.replace(".py", "_mutations.py") for c in _CHECKERS}
-_VOCAB_ONLY = {"verification jargon"}
+# Exempt for suite scripts: the vocabulary a checker must SPELL OUT to search for it. Never
+# exempt: identifiers (workflow id, agent id, milestone), which no checker needs to contain and
+# which carry no scientific content. The self-test proves an identifier in a checker still fails.
+_SELF_NAMEABLE = {"verification jargon", "verifier verdict"}
 _leaks = []
 for _p in ALL:
     if os.path.splitext(_p)[1].lower() not in (".py", ".r", ".sh", ".txt", ".csv", ".md", ".json", ".yml"):
@@ -134,7 +141,7 @@ for _p in ALL:
         continue
     _is_checker = os.path.basename(_p) in _CHECKERS
     for _pat, _why in _JARGON:
-        if _is_checker and _why in _VOCAB_ONLY:
+        if _is_checker and _why in _SELF_NAMEABLE:
             continue
         _m = re.search(_pat, _txt, re.I | re.M)
         if _m:

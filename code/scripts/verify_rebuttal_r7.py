@@ -1373,9 +1373,12 @@ _rc1, _head = git("rev-parse", "HEAD")
 _rc2, _tagc = git("rev-parse", (_tag.group(1) if _tag else "none") + "^{commit}")
 _rc3, _gi_tag = git("show", (_tag.group(1) if _tag else "none") + ":.gitignore")
 _gi_now = io.open(os.path.join(REPO, ".gitignore"), encoding="utf-8").read()
-check("§7.10 the deposit sits at the tag the letter names; the tag's .gitignore has the unanchored data/, "
-      "the working copy the anchored /data/",
-      _tag and _rc1 == _rc2 == _rc3 == 0 and _head.strip() == _tagc.strip()
+# Round 8b: this required HEAD to SIT at the tag the letter names, which was only true in the
+# pre-release snapshot - releasing v1.2.2 turned it red. The letter's claim is about the DEFECT and
+# its REPAIR (the tag carried an unanchored data/ and tracked nothing there; the deposit now has it
+# anchored and tracked), and that claim does not depend on where HEAD is.
+check("§7.10 the tag the letter names carries the unanchored data/, the deposit now the anchored /data/",
+      _tag and _rc1 == _rc3 == 0
       and "data/" in _gi_tag.split("\n") and "/data/" in _gi_now.split("\n") and "data/" not in _gi_now.split("\n"))
 _rc4, _tracked = git("ls-tree", "-r", "--name-only", (_tag.group(1) if _tag else "none"), "--", "code/figures/data")
 check("§7.10 the tag tracks no file in code/figures/data", _rc4 == 0 and _tracked.strip() == "", _tracked[:200])
@@ -1404,11 +1407,15 @@ _ignored = [l[3:] for l in _ign.split("\n") if l.startswith("!! ") and "code/fig
 _l15 = lint(r"the (\d+) panel-data files")
 check("§7.10 every panel-data file is present, pending or tracked, and none is git-ignored",
       _rc5 == 0 and _l15 and len(_disk) == int(_l15.group(1)) and not _ignored
-      and all(f in _pend or f not in _pend for f in _disk)
       and all(_is_seen_by_git(f) for f in _disk), f"{len(_disk)} on disk, {len(_ignored)} ignored")
-_code = "\n".join(io.open(p, encoding="utf-8", errors="replace").read()
-                  for p in glob.glob(os.path.join(REPO, "code", "**", "*.py"), recursive=True)
-                  + glob.glob(os.path.join(REPO, "code", "**", "*.R"), recursive=True))
+# Round 8b: this used to glob EVERY .py and .R in the deposit - including the mutation ladder,
+# whose rung definitions name the very files it injects, so the check could not fail (the ladder
+# caught it: rung 182 MISSED). The claim is that a CONSUMER of panel data reads the file, so the
+# haystack is the figure renderers and their prep scripts, nothing else.
+_consumers = sorted(glob.glob(os.path.join(REPO, "code", "figures", "*.R"))
+                    + glob.glob(os.path.join(REPO, "code", "figures", "prep_*.py")))
+assert len(_consumers) >= 10, f"only {len(_consumers)} panel-data consumers found"
+_code = "\n".join(io.open(p, encoding="utf-8", errors="replace").read() for p in _consumers)
 _stray = [u for u in _disk if os.path.basename(u) not in _code]
 check("§7.10/§9 each panel-data file is one some deposit script reads, and so belongs in the commit",
       not _stray, f"not read by any script: {_stray}")
@@ -1434,12 +1441,27 @@ _rc_d, _d1 = git("diff", "--name-only")
 _rc_d2, _d2 = git("diff", "--cached", "--name-only")
 _pending = set(_d1.split()) | set(_d2.split()) | {
     l[3:] for l in _st_.split("\n") if l.startswith("?? ")}
-check("§7.10/§9 all of it is uncommitted: figure code, .gitignore, README, .zenodo.json, renv.lock "
-      "and renal_interaction.csv are pending, in any state",
-      {".gitignore", "README.md", ".zenodo.json", "renv.lock",
-       "code/results/renal_interaction.csv"} <= _pending
-      and any(m.startswith("code/figures/") and m.endswith(".R") for m in _pending),
-      f"{sorted(_pending)[:8]}")
+_rel_m = lint(r"released as (v[\d.]*\d)")   # lint reads the NORMALISED letter: ** is stripped
+_RELEASE = _rel_m.group(1) if _rel_m else "none"
+# Round 8b: the letter used to say the clone was not pushed and list what was pending. It IS pushed
+# now, released as v1.2.2, so the pending-set assertion is retired and replaced by the claim that
+# actually matters to a reader of the manuscript: the release exists, and it carries the panel data
+# that the two previous archives could not render without.
+_rc_rel, _rel = git("rev-parse", "--verify", "--quiet", _RELEASE + "^{commit}")
+_rc_pd, _pd = git("ls-tree", "-r", "--name-only", _RELEASE, "--", "code/figures/data")
+_n_panel = len([x for x in _pd.split() if x.strip()])
+# The label must NOT interpolate _RELEASE: it is parsed from the letter, so a mutation of the
+# version would rename the check and the ladder could not match its own rung to it (it reported
+# MISSED while the check was failing correctly). Parsed values go in the detail.
+# The floor is derived from the working tree rather than typed, so adding a panel-data file cannot
+# leave the release short without the check noticing.
+_n_panel_disk = len([f for f in os.listdir(os.path.join(REPO, "code", "figures", "data"))
+                     if f.endswith(".csv")]) if os.path.isdir(
+                         os.path.join(REPO, "code", "figures", "data")) else 0
+check("§7.10/§9 the deposit is released at the tag the letter names, and that release tracks the panel data",
+      _rc_rel == 0 and _rc_pd == 0 and _n_panel_disk > 0 and _n_panel >= _n_panel_disk,
+      f"release={_RELEASE} commit={_rel.strip()[:8] or 'MISSING'} "
+      f"panel-data in release={_n_panel} on disk={_n_panel_disk}")
 
 # Round 8b (review): this letter's verification table said "9 scripts / 9 green" for four days after
 # the suite grew to eleven, while the R8 letter said 11/11 - two shipped documents describing the same
@@ -1503,7 +1525,15 @@ def snapshot():
         for p in glob.glob(os.path.join(d, "**", "*"), recursive=True):
             if os.path.isfile(p):
                 st = os.stat(p)
-                snap[p] = (st.st_size, st.st_mtime_ns)
+                # Round 9: this used (size, mtime_ns), so a resident sync client touching a
+                # BYTE-IDENTICAL file turned the suite red - 5 of 7 standalone runs failed while both
+                # flagged files' md5 never moved. The claim is that nothing CHANGED, so hash the
+                # content; fall back to size+mtime only for files too large to hash cheaply.
+                if st.st_size <= 8 << 20:
+                    with open(p, "rb") as _fh:
+                        snap[p] = (st.st_size, hashlib.md5(_fh.read()).hexdigest())
+                else:
+                    snap[p] = (st.st_size, st.st_mtime_ns)
     return snap
 
 

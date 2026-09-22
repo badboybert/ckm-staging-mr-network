@@ -48,6 +48,12 @@ SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shar
 
 import hashlib, io, json, os, re, subprocess, sys, time
 
+# The red path prints each failing gate's output, which carries '\u2717'. Under cp950 that
+# raised UnicodeEncodeError and the failed-check list never printed - so the suite could not
+# say WHICH gate failed. The green path is pure ASCII, which is why this was never exercised.
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCR = os.path.join(BASE, "scripts")
 MANIFEST = os.path.join(BASE, "manifest", "VERIFY_FINGERPRINT.json")
@@ -64,6 +70,7 @@ SUITE = [
     ("verify_rebuttal_r6.py",  "0 FAILED"),
     ("verify_rebuttal_r7.py",  "0 FAILED"),
     ("verify_rebuttal_r8.py",  "0 FAILED"),
+    ("verify_rebuttal_r9.py",  "0 FAILED"),
     ("scan_claims.py",         "CLAIM SCAN CLEAN"),
     ("verify_repo.py",         "0 FAILED"),
 ]
@@ -77,12 +84,23 @@ def sha(p):
     return h.hexdigest()[:16]
 
 
+def expects(out, expect):
+    """Does `out` carry the pass token?
+
+    A plain `expect in out` is wrong when the token starts with a digit: "0 FAILED" is a substring of
+    "10 FAILED", "20 FAILED", "30 FAILED"... and qa_manuscript.py returns 0 whatever it finds, so that
+    substring was the only thing standing between a ten-failure run and a green suite. Anchor the
+    token so a digit may not precede it.
+    """
+    return re.search(r"(?<![0-9])" + re.escape(expect), out) is not None
+
+
 def run_one(script, expect):
     t0 = time.time()
     r = subprocess.run([sys.executable, os.path.join(SCR, script)], capture_output=True,
                        text=True, encoding="utf-8", errors="replace")
     out = (r.stdout or "") + (r.stderr or "")
-    return {"script": script, "rc": r.returncode, "ok": r.returncode == 0 and expect in out,
+    return {"script": script, "rc": r.returncode, "ok": r.returncode == 0 and expects(out, expect),
             "secs": round(time.time() - t0, 1), "out": out}
 
 
@@ -162,7 +180,11 @@ def discover():
 
 
 def fingerprint(reads):
-    return {p: sha(p) for p in reads if os.path.isfile(p)}
+    # The record must not contain the record. A gate opens VERIFY_FINGERPRINT.json, so it lands in
+    # the discovered read-set; writing the file then changes it, and the next --fast sees it as
+    # changed and falls through to a full pass every time. The fast path could never say UNCHANGED.
+    return {p: sha(p) for p in reads
+            if os.path.isfile(p) and os.path.abspath(p) != os.path.abspath(MANIFEST)}
 
 
 def cmd_record(reads=None):
@@ -205,6 +227,8 @@ def cmd_fast():
         return report(run_suite(), "full pass")
     changed, gone = [], []
     for p, h in m["hashes"].items():
+        if os.path.abspath(p) == os.path.abspath(MANIFEST):
+            continue          # an older record may still list itself; ignore that entry
         if not os.path.isfile(p):
             gone.append(p)
         elif sha(p) != h:
@@ -226,17 +250,22 @@ def cmd_self_test():
     indistinguishable from a fast path that is broken, so both directions are asserted.
     """
     fails = []
-    N_ASSERTIONS = 5      # positive control · mutation detected · named · size · package · libs
+    # Counted, not kept. Every assertion site calls ran() exactly once, so the printed tally cannot
+    # drift from the number of checks that actually ran - which is what a hand-maintained constant
+    # did twice (it read 4/4 over five sites, and its own comment listed six).
+    ran = []
     m = load_manifest()
     if m is None:
         return print("self-test: no manifest to test against — run --record first") or 1
     # positive control: an untouched tree must report UNCHANGED
     r = subprocess.run([sys.executable, __file__, "--fast"], capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
+    ran.append("positive control")
     if "UNCHANGED" not in (r.stdout or ""):
         fails.append("positive control: an untouched tree did not report UNCHANGED")
     # mutation: touching ONE watched file must stop it reporting UNCHANGED
     victim = next((p for p in m["hashes"] if p.endswith(".md") and os.path.isfile(p)), None)
+    ran.extend(["mutation detected", "change named"])
     if not victim:
         fails.append("no watched .md to mutate — cannot test detection")
     else:
@@ -255,18 +284,22 @@ def cmd_self_test():
             io.open(victim, "wb").write(orig)
     # the read-set must be non-trivial and must include the package and the gate sources
     reads = " ".join(m["reads"]).replace("\\", "/")
+    ran.append("read-set size")
     if len(m["hashes"]) < 60:
         fails.append(f"read-set is only {len(m['hashes'])} files — too small to be the real scope")
     _bsv = io.open(os.path.join(BASE, "scripts", "build_submission_v1.py"), encoding="utf-8").read()
     _pv = re.search(r'^PKG_VERSION\s*=\s*"([^"]+)"', _bsv, flags=re.M).group(1)   # round 7b: derived, was "v4.3"
+    ran.append("package in read-set")
     if f"submission package {_pv}" not in reads:
         fails.append("read-set does not include the shipped package")
     # The shared checkers decide what the suite can SEE. An edit to pdftext.py or prosecheck.py
     # changes every PDF- and prose-based verdict, and the first version of the discovery hook missed
     # them entirely because an import raises no plain `open` event. Assert they are watched.
+    ran.append("shared checkers in read-set")
     if "/.claude/lib" not in reads:
         fails.append("read-set does not include the shared checkers in ~/.claude/lib — editing "
                      "pdftext.py or prosecheck.py would go unnoticed by --fast")
+    ran.append("gate sources in read-set")
     if "scripts/gate_package.py" not in reads and "scripts\\gate_package.py" not in " ".join(m["reads"]):
         fails.append("read-set does not include the gate sources — editing a gate would go unnoticed")
     if fails:
@@ -276,7 +309,7 @@ def cmd_self_test():
         return 1
     # The count is DERIVED. It read "4/4" while five assertions ran — a self-test that misreports
     # its own size is the first thing that stops being true when a check is added.
-    print(f"verify_all self-test: {N_ASSERTIONS}/{N_ASSERTIONS} OK (untouched -> UNCHANGED; a "
+    print(f"verify_all self-test: {len(ran)}/{len(ran)} OK (untouched -> UNCHANGED; a "
           f"mutation IS detected and named; read-set is {len(m['hashes'])} files covering the "
           f"package, the generators, the gate sources and the shared checkers)")
     return 0

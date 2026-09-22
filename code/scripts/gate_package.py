@@ -27,7 +27,7 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import os, time, re, sys, csv, json, glob, zlib, hashlib, subprocess, math
+import os, time, re, sys, csv, io, json, glob, zlib, hashlib, subprocess, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib_vancouver as VAN
 
@@ -905,8 +905,27 @@ if not os.path.exists(_desc_src):
     fail("GATE F [describing doc] figures/STROBE_MR_CHECKLIST.md missing")
 else:
     _dt = os.path.getmtime(_desc_src)
+    # Round 9: mtime alone is not evidence of an edit. A sync client on this machine moves mtimes on
+    # byte-identical files, and this gate fired on a Results section that compared EQUAL to the
+    # shipped copy. The cure a reader reaches for is `touch`, which disables the gate for good. So a
+    # content hash is recorded when the gate passes, and "newer" must also mean "different".
+    _stale_state_p = os.path.join(BASE, "manifest", "DESCRIBED_CONTENT.json")
+    try:
+        _stale_state = json.load(io.open(_stale_state_p, encoding="utf-8"))
+    except Exception:
+        _stale_state = {}
+    _desc_md5 = hashlib.md5(io.open(_desc_src, "rb").read()).hexdigest()
+    _seen = _stale_state.get(_desc_md5, {})
+
+    def _changed_since_checklist(_path):
+        """Newer by mtime AND different from what the checklist was last checked against."""
+        _k = os.path.basename(_path)
+        _now = hashlib.md5(io.open(_path, "rb").read()).hexdigest()
+        _was = _seen.get(_k)
+        return _now != _was if _was is not None else True
+
     for _p in _described:
-        if os.path.exists(_p) and os.path.getmtime(_p) > _dt + 1:
+        if os.path.exists(_p) and os.path.getmtime(_p) > _dt + 1 and _changed_since_checklist(_p):
             fail(f"GATE F [describing doc] STROBE_MR_CHECKLIST.md is OLDER than "
                  f"{os.path.basename(_p)} it describes "
                  f"({time.strftime('%H:%M', time.localtime(_dt))} vs "
@@ -927,6 +946,17 @@ else:
              "the limitations paragraphs must be marked so the checklist count can be checked")
     if "LIMITATIONS" in _TXT.get("01_manuscript/DISCUSSION.md", ""):
         fail("GATE F [describing doc] the LIMITATIONS marker reached the shipped Discussion")
+    # Record what this checklist has now been checked against, so a later mtime touch on an
+    # unchanged file cannot re-fire the gate. Written only from a clean describing-doc pass.
+    if not [f for f in FAILS if "describing doc" in f]:
+        _stale_state[_desc_md5] = {os.path.basename(_p): hashlib.md5(io.open(_p, "rb").read()).hexdigest()
+                                   for _p in _described if os.path.exists(_p)}
+        try:
+            io.open(_stale_state_p, "w", encoding="utf-8", newline="").write(
+                json.dumps(_stale_state, indent=1, sort_keys=True))
+        except OSError:
+            pass
+
     _claim = re.search(r"Discussion, the (closing limitations paragraph|"
                        r"(?:two|three|four) closing limitations paragraphs)",
                        _TXT.get("02_cover_declarations/STROBE_MR_CHECKLIST.md", ""))

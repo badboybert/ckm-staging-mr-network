@@ -250,3 +250,7 @@ if warns:
     print("\nWARNINGS:")
     for w in warns: print("  !", w)
 print(f"\n(passed {len(oks)} checks)")
+
+# This script had no exit code at all, so verify_all.py had only a substring to go on - and
+# "0 FAIL" is a substring of "10 FAIL". The verdict is in the return code now as well.
+sys.exit(1 if fails else 0)
