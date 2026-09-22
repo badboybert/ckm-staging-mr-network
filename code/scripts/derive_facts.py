@@ -54,9 +54,15 @@ def wc_abstract(t):
 facts = {}
 
 # ---------- section word counts ----------
+# Round 8b (review): these counted the author-date DRAFTS, so every surface quoting them
+# described a document nobody receives - "(Ndumele et al. 2023)" is three tokens where the
+# shipped "[1]" is one, and the gap was 89 words. The conversion is applied first.
+import lib_vancouver as _van
+_master, _amap = _van._master(), None
 sections = {}
 for name in ["INTRODUCTION", "METHODS", "RESULTS", "DISCUSSION", "CONCLUSIONS"]:
-    sections[name] = wc_section(rd(os.path.join(FIG, f"{name}.md")))
+    _src = rd(os.path.join(FIG, f"{name}.md"))
+    sections[name] = wc_section(_van.to_vancouver(_src, master=_master))
 facts["word_counts"] = sections
 facts["main_text_words"] = sum(sections.values())
 

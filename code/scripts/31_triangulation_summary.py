@@ -75,7 +75,7 @@ P("  => IVW-random null; only median/mode go negative, and the negative cluster 
 P("     (all beta-cell loci) = one shared insulin->adiposity pathway represented many times, NOT an independent")
 P("     valid majority. Q=264 (I2=0.97, p1.5e-52). LOO: no sign flip; dropping MC4R -> IVW-random -0.067 (p0.052).")
 P()
-P("VERDICT  (CALIBRATED after adversarial verification, wf_b1e5d2ce stats-lens = PARTIALLY_REFUTED):")
+P("VERDICT  (calibrated bound):")
 P("  The population KoGES DM->BMI IVW POINT ESTIMATE (-0.043) MATCHES the hospital TPMI edge (-0.046) in sign")
 P("  and magnitude => the negative ->BMI edge is NOT FALSIFIED in a population EAS cohort; it does not vanish as")
 P("  a pure selection/collider would predict. **HOSPITAL SELECTION IS THEREFORE NOT REQUIRED** to explain the")

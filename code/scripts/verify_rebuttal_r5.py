@@ -233,8 +233,10 @@ check("§3 R4: 'Adiposity therefore acts' is gone", "Adiposity therefore acts" n
 check("§3 R5: the failed-package troubleshooting sentence is gone",
       "could not be installed" not in ALLTXT and "mr.raps" not in ALLTXT)
 # R6/R7 NOT applied — the letter says so, and honesty is checked both ways.
-check("§3 R6: the on-panel 'native units' note is indeed absent from Figure 1 (not applied)",
-      "not comparable" not in SURF["03_main_figures/Figure1.pdf"])
+# Round 7b: R6 applied -- Figure 1 was re-rendered for the round-7 biological/clinical review, so the
+# note R5 declined "rather than re-render" now sits on the panel's axis title.
+check("§3 R6: the on-panel 'native units' note is on Figure 1 (round 7b superseded R5's deferral)",
+      "not comparable" in SURF["03_main_figures/Figure1.pdf"])
 # R6 (2026-08-20): R7 applied — 'qhet' relabelled 'Q-minimisation' on Figure 2 panel d to match the prose.
 check("§3 R7: 'qhet' relabelled 'Q-minimisation' on Figure 2 panel d (R6 superseded R5's deferral)",
       "qhet" not in SURF["03_main_figures/Figure2.pdf"].lower()

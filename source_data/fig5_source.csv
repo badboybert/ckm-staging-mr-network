@@ -12,9 +12,9 @@ b,TPMI T2D→BMI (IVW),TPMI T2D→BMI (IVW),Hospital biobank,-0.0455554182745269
 b,BBJ+TPMI meta (fixed),BBJ+TPMI meta (fixed),Hospital biobank,-0.06885605621388788,0.012587915309901667,4.500034123146057e-08,results/network_eas_meta_fixed.csv
 b,BBJ+TPMI meta (random),BBJ+TPMI meta (random),Hospital biobank,-0.07098156687770574,0.026073107382442277,0.006480859637042174,results/network_eas_meta_random.csv
 b,KoGES DM→BMI (IVW),KoGES DM→BMI (IVW),Population cohort,-0.0430764987048759,0.0513639485698689,0.40166439714743,results/koges_triangulation.csv
-b,KoGES DM→BMI (WM),KoGES DM→BMI (WM),Population cohort,-0.0900643634835657,0.015,1.85025679475685e-08,results/koges_triangulation.csv (wm_b; SE from 29b_koges_diag.R)
-b,KoGES DM→Waist (WM),KoGES DM→Waist (WM),Population cohort,-0.0517339599992636,0.015,0.000313134322964311,results/koges_triangulation.csv (wm_b; SE from 29b_koges_diag.R)
-b,KoGES-DM→TWB-Waist (WM),KoGES-DM→TWB-Waist (WM),Population cohort,-0.043,0.016,,results/triangulation_summary.txt (30b_twb_edge_mr.R)
+b,KoGES DM→BMI (WM),KoGES DM→BMI (WM),Population cohort,-0.0900643634835657,0.016010163400000693,1.85025679475685e-08,"results/koges_triangulation.csv (wm_b, wm_p; SE implied by wm_p)"
+b,KoGES DM→Waist (WM),KoGES DM→Waist (WM),Population cohort,-0.0517339599992636,0.014353859269876952,0.000313134322964311,"results/koges_triangulation.csv (wm_b, wm_p; SE implied by wm_p)"
+b,KoGES-DM→TWB-Waist (WM),KoGES-DM→TWB-Waist (WM),Population cohort,-0.043,0.015800512219013015,0.0065,"results/triangulation_summary.txt (30b_twb_edge_mr.R; wm_b, wm_p; SE implied by wm_p)"
 d,Fixed-effect IVW,Fixed-effect IVW,survives,-0.06885605621388788,0.012587915309901667,4.500034123146057e-08,results/network_eas_meta_fixed.csv
 d,Random-effect IVW,Random-effect IVW,fails,-0.07098156687770574,0.026073107382442277,0.006480859637042174,results/network_eas_meta_random.csv
 d,Hartung–Knapp (conservative),Hartung–Knapp (conservative),fails,-0.071,0.1688265306122449,0.2238,results/h4_leandiabetes.txt (52_h4_leandiabetes.R)

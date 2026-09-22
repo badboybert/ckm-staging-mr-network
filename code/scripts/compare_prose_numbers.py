@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Deterministic guard: confirm the tightened section preserved EVERY numeric token, figure callout,
-and citation vs the original (multiset equality). Independent of the verifier agents (verify-the-verifier)."""
+and citation vs the original (multiset equality). Independent of the other checkers, so a fault in one does not clear the other."""
 # --- portable roots -----------------------------------------------------------------------------
 # Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
 # resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the

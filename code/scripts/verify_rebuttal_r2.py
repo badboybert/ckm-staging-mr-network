@@ -194,7 +194,13 @@ check(abs(float(el["lo"]) - 0.558) < 5e-3 and abs(float(el["hi"]) - 0.808) < 5e-
 sm = open(os.path.join(RES, "steiger_margin.txt"), encoding="utf-8").read()
 check("1.92" in sm and "TG→T2D at 1.92×" in LET, "smallest Steiger margin 1.92x (TG->T2D) matches steiger_margin.txt")
 pre = open(os.path.join(RES, "mrpresso_all_edges.txt"), encoding="utf-8").read()
-check("59/59" in pre and "59 of 59" in LET, "MR-PRESSO global test 59/59 matches mrpresso_all_edges.txt")
+# Round 8b (review): this pinned the literal 59, so it went red when the sweep dropped the row
+# computed on the superseded position-only SBP extraction. The count is derived now, so the
+# check tracks the analysis rather than the moment it was written.
+_n_presso = len([r for r in csv.DictReader(io.open(
+    os.path.join(RES, "mrpresso_all_edges.csv"), encoding="utf-8"))])
+check(f"{_n_presso}/{_n_presso}" in pre and f"{_n_presso} of {_n_presso}" in LET,
+      f"MR-PRESSO global test {_n_presso}/{_n_presso} matches mrpresso_all_edges.txt")
 check("+0.8069" in pre and "+0.5088" in pre and "+0.807 → corrected\n+0.509" in LET.replace("  ", " ") or
       ("+0.807" in LET and "+0.509" in LET), "HF->CAD distortion 0.807 -> 0.509 matches the file")
 _qc = "".join(open(os.path.join(RES, f), encoding="utf-8", errors="replace").read()
@@ -244,8 +250,12 @@ check(f"{_n} words" in LET, f"the letter quotes the abstract length the package 
 check(len(glob.glob(os.path.join(PKG, "**", "*"), recursive=True)) >= 98, "package has 98 files")
 check(os.path.exists(os.path.join(PKG, "renv.lock")), "renv.lock ships at the package root")
 lock = json.load(open(os.path.join(PKG, "renv.lock"), encoding="utf-8"))
-check(lock["R"]["Version"] == "4.4.1" and len(lock["Packages"]) == 131 and "131 packages" in LET,
-      f"renv.lock records R 4.4.1 and 131 packages (file: {lock['R']['Version']}, {len(lock['Packages'])})")
+# Round 7b: the count is read from the lockfile rather than pinned. It was 131 until ggtext (used for
+# the figures' P-value superscripts) and its six dependencies joined the discovered set; what this
+# check protects is that the letter quotes the lockfile the package actually ships.
+_npk = len(lock["Packages"])
+check(lock["R"]["Version"] == "4.4.1" and f"{_npk} packages" in LET,
+      f"renv.lock records R 4.4.1 and the letter quotes its {_npk} packages (file: {lock['R']['Version']}, {_npk})")
 
 # the letter's own hygiene: it is INTERNAL and must not ship
 check(not glob.glob(os.path.join(PKG, "**", "RESPONSE_TO_INTERNAL_REVIEW*"), recursive=True),

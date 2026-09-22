@@ -234,8 +234,10 @@ MUT = [
     # renamed in R6; the mutation already tripped the renamed check, only this label was stale
     ("§3 R7: 'qhet' relabelled 'Q-minimisation' on Figure 2 panel d", ["03_main_figures/Figure2.pdf"],
      lambda: PDF_swap("03_main_figures/Figure2.pdf", "03_main_figures/Figure1.pdf")),
-    ("§3 R6: the on-panel 'native units' note is indeed absent", ["03_main_figures/Figure1.pdf"],
-     lambda: PDF_add("03_main_figures/Figure1.pdf", "magnitudes are not comparable across rows")),
+    # round 7b inverted this check (the note is now ON the panel), so the defect is its absence:
+    # replace Figure 1 with a figure that carries no "not comparable" note.
+    ("§3 R6: the on-panel 'native units' note is on Figure 1", ["03_main_figures/Figure1.pdf"],
+     lambda: PDF_swap("03_main_figures/Figure1.pdf", "03_main_figures/Figure2.pdf")),
 ]
 
 

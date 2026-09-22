@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Step 67: does the cross-ancestry interaction family survive absorbing a single global scale offset?
 
-Adversarial verification of step 60 found that the z-test's null (b_EUR = b_EAS on a common scale) is
+A follow-up check on step 60 found that the z-test's null (b_EUR = b_EAS on a common scale) is
 already FALSE FAMILY-WIDE, for a reason that has nothing to do with any individual edge: one global
 multiplicative offset fits the whole 67-edge family. If East Asian estimates are systematically a
 constant fraction of European ones - because Biobank Japan rank-inverse-normalises skewed traits, or

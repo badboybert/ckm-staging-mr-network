@@ -316,6 +316,10 @@ EXPECT = {
     "supp figures": F["supp_figures"],
     "supp tables": F["supp_tables"],
     "worksheets": F["supp_table_sheets"],
+    # Round 8b (review): "S1-S22 in 29 worksheets" counted the Contents index as a table. The
+    # README now states both numbers, and both are checked - the old form compared one number
+    # against one fact and so could not catch the ambiguity it carried.
+    "table worksheets": F["supp_table_sheets"] - 1,
     "references": F["references_cited"],
 }
 
@@ -339,7 +343,9 @@ checks = [
     (r"\| Conclusions \| ([\d,]+) words \|", ("conclusions",)),
     (r"\| Main text total \| ([\d,]+) words \|", ("main text",)),
     (r"\| Main figures \| (\d+) figures, (\d+) panels \|", ("main figures", "panels")),
-    (r"\| Supplementary tables \| S1–S(\d+) in (\d+) worksheets \|", ("supp tables", "worksheets")),
+    (r"\| Supplementary tables \| S1–S(\d+) across (\d+) table worksheets "
+     r"\((\d+) sheets including the contents index\) \|",
+     ("supp tables", "table worksheets", "worksheets")),
     (r"\| Supplementary figures \| (\d+) \|", ("supp figures",)),
     (r"\| References \| (\d+) cited", ("references",)),
 ]
@@ -949,34 +955,59 @@ else:
     with open(_rc, encoding="utf-8") as _fh:
         _rcrows = list(_csv3.DictReader(_fh))
     with open(_f5, encoding="utf-8") as _fh:
-        _f5rows = {r["edge"]: r for r in _csv3.DictReader(_fh)}
+        _f5all = list(_csv3.DictReader(_fh))
+    # Round 8: three comparators per kidney edge, so the key is (edge, comparator source).
+    # ORDER MATTERS: "TPMI" is a substring of the zero-overlap label too ("zero-overlap (BBJ
+    # instruments, TPMI outcome)"), so the most specific pattern is tested first and the first match
+    # wins. Matching loosely here silently compared the wrong arms.
+    _SRC_LABEL = [("EAS_ZERO", "zero-overlap"), ("EAS_TPMI", "within-cohort"), ("EAS_BBJ", "Biobank Japan")]
+    _f5rows = {}
+    for _r in _f5all:
+        _cmp = (_r.get("comparator") or "").strip().lower()
+        for _s, _lab in _SRC_LABEL:
+            if _lab.lower() in _cmp:
+                _f5rows[(_r["edge"], _s)] = _r
+                break
+    _arms_seen = {_s for (_e, _s) in _f5rows}
+    if len(_arms_seen) < 3:
+        fail("GATE F [interaction vs renal] fig5_interaction.csv resolves only "
+             f"{sorted(_arms_seen)} - the gate cannot tell which East Asian arm each row tests, so "
+             "it would check a subset while reporting clean")
 
     def _arm(_exp, _src):
         _r = [x for x in _rcrows if x["exposure"] == _exp and x["source"] == _src]
         return (float(_r[0]["b_perSD"]), float(_r[0]["se_perSD"])) if len(_r) == 1 else None
 
+    _canon = {}
     for _exp in ("SBP", "BMI"):
         _key = f"{_exp}\u2192CKD"
-        _e, _a = _arm(_exp, "EUR"), _arm(_exp, "EAS_BBJ")
-        if _key not in _f5rows or not _e or not _a:
-            fail(f"GATE F [interaction vs renal] cannot reconcile {_key}: "
-                 f"row present={_key in _f5rows}, EUR={bool(_e)}, EAS={bool(_a)}")
-            continue
-        _z = (_e[0] - _a[0]) / math.sqrt(_e[1] ** 2 + _a[1] ** 2)
-        _p = math.erfc(abs(_z) / math.sqrt(2))
-        _shipped = float(_f5rows[_key]["p_int"])
-        if abs(_shipped - _p) > 1e-3:
-            fail(f"GATE F [interaction vs renal] fig5_interaction.csv gives {_key} p_int="
-                 f"{_shipped:.4f}; renal_contrast.csv supports {_p:.4f} — the interaction table is "
-                 f"stale against the canonical renal source")
-        # and the prose must quote the canonical value, not the table's
+        _e = _arm(_exp, "EUR")
+        for _s in ("EAS_BBJ", "EAS_TPMI", "EAS_ZERO"):
+            _a = _arm(_exp, _s)
+            if (_key, _s) not in _f5rows or not _e or not _a:
+                fail(f"GATE F [interaction vs renal] cannot reconcile {_key} vs {_s}: "
+                     f"row present={(_key, _s) in _f5rows}, EUR={bool(_e)}, EAS={bool(_a)}")
+                continue
+            _z = (_e[0] - _a[0]) / math.sqrt(_e[1] ** 2 + _a[1] ** 2)
+            _p = math.erfc(abs(_z) / math.sqrt(2))
+            _canon[(_exp, _s)] = _p
+            _shipped = float(_f5rows[(_key, _s)]["p_int"])
+            if abs(_shipped - _p) > 1e-3:
+                fail(f"GATE F [interaction vs renal] fig5_interaction.csv gives {_key} vs {_s} p_int="
+                     f"{_shipped:.4f}; renal_contrast.csv supports {_p:.4f} — the interaction table is "
+                     f"stale against the canonical renal source")
+        # the prose must quote a value some comparator actually supports, at the precision printed
         for _k, _txt in _TXT.items():
             if not _k.startswith("01_manuscript/"):
                 continue
-            for _m in re.finditer(re.escape(_key) + r"\s*\*?P\*?\s*=\s*([0-9.]+)", _txt):
-                if abs(float(_m.group(1)) - _p) > 0.01:
-                    fail(f"GATE F [interaction vs renal] {_k} states {_key} P = {_m.group(1)}; "
-                         f"renal_contrast.csv supports {_p:.2f}")
+            for _m in re.finditer(re.escape(_key) + r"[^.]{0,80}?\*?P\*?\s*=\s*([0-9.]+)", _txt):
+                _v = float(_m.group(1))
+                _dec = len(_m.group(1).split(".")[1]) if "." in _m.group(1) else 0
+                _tol = 0.5 * 10 ** (-_dec) + 1e-9
+                if not any(abs(_v - _pc) <= _tol for _pc in _canon.values()):
+                    fail(f"GATE F [interaction vs renal] {_k} states {_key} P = {_m.group(1)}; no "
+                         f"comparator in renal_contrast.csv supports it "
+                         f"({', '.join(f'{_s}={_pc:.4f}' for (_x, _s), _pc in _canon.items() if _x == _exp)})")
 
 # F35. DEPOSIT IDENTIFIERS come from one file and cite the CONCEPT DOI. The author pasted the VERSION
 #      DOI (10.5281/zenodo.22813027) when v1.2.0 was archived -- the same mix-up Paper B had. The
@@ -1510,6 +1541,67 @@ if _fitz33 is not None:
                 fail(f"GATE F [clipped text] {os.path.basename(_fp)} draws {_clean!r} but the page "
                      f"shows only {_keep!r} — {len(_clean) - len(_keep)} character(s) clipped")
         _doc.close()
+
+# F33b. EVERY GLYPH A FIGURE DRAWS MUST EXIST IN ITS FONT AND LIE ON THE PAGE (round 7b).
+#      F33 above reads only (...) literals that contain a digit, so it never saw text written in
+#      Identity-H hex (arrows, U+2212, superscripts) or digit-free labels. Two defects shipped past it:
+#      (1) Figures 1 and 4 printed every P exponent as a missing-glyph box in the PDF, because the
+#      superscript minus U+207B is not in Arial -- the PNG twin fell back to another font and looked
+#      right; (2) Supplementary Figures S5 and S6 drew tick and title characters beyond the page edge.
+#      Subset glyph ids do not reveal a .notdef substitution (cairo renumbers it), so each character is
+#      checked against the INSTALLED font file the PDF names. Symbol-font spans (plotmath Greek) use the
+#      font's private encoding and are counted but not checked; the raster check covers them.
+if _fitz33 is not None:
+    _FDIR33 = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    _FMAP33 = {"ArialMT": "arial.ttf", "Arial-BoldMT": "arialbd.ttf", "Arial-ItalicMT": "ariali.ttf",
+               "Arial-BoldItalicMT": "arialbi.ttf"}
+    _FCACHE33 = {}
+    _n_files33 = 0
+    for _fp in sorted(_PDF_PATHS):
+        _doc = _fitz33.open(_fp)
+        _pg = _doc[0]
+        _W, _H = _pg.rect.width, _pg.rect.height
+        _n33, _miss33, _off33, _sym33, _unmapped33 = 0, set(), [], 0, set()
+        for _sp in _pg.get_texttrace():
+            if _sp.get("type") == 3:                      # invisible text
+                continue
+            _base = re.sub(r"^[A-Z]{6}\+", "", _sp["font"])
+            for _u, _gid, _o, _bb in _sp["chars"]:
+                _n33 += 1
+                _c = chr(_u) if _u > 0 else ""
+                if _c.strip():
+                    if _base.startswith("Symbol"):
+                        _sym33 += 1
+                    elif _base not in _FMAP33:
+                        _unmapped33.add(_base)
+                    else:
+                        if _base not in _FCACHE33:
+                            _ff = os.path.join(_FDIR33, _FMAP33[_base])
+                            _FCACHE33[_base] = _fitz33.Font(fontfile=_ff) if os.path.exists(_ff) else None
+                        if _FCACHE33[_base] is None:
+                            _unmapped33.add(_base)
+                        elif not _FCACHE33[_base].has_glyph(_u):
+                            _miss33.add(f"{_c} (U+{_u:04X}, {_base})")
+                _x0, _y0, _x1, _y1 = _bb
+                if _x1 > _x0 and (_x0 < -0.5 or _y0 < -0.5 or _x1 > _W + 0.5 or _y1 > _H + 0.5):
+                    _off33.append(_c)
+        _doc.close()
+        _nm = os.path.basename(_fp)
+        if _n33 < 20:                                     # liveness: a blind trace passes everything
+            fail(f"GATE F [glyph coverage] {_nm}: the text trace recovered {_n33} glyphs -- UNCHECKED, not clean")
+            continue
+        _n_files33 += 1
+        if _unmapped33:
+            fail(f"GATE F [glyph coverage] {_nm}: no reference font file for {sorted(_unmapped33)} -- "
+                 f"those glyphs are UNCHECKED; map the font or change the figure font")
+        if _miss33:
+            fail(f"GATE F [glyph coverage] {_nm} draws {len(_miss33)} character(s) its font does not "
+                 f"contain, printed as a missing-glyph box: {sorted(_miss33)[:4]}")
+        if _off33:
+            fail(f"GATE F [off-page text] {_nm} draws {len(_off33)} character(s) beyond the page edge: "
+                 f"{''.join(_off33)[:40]!r}")
+    if _n_files33 != len(_PDF_PATHS) or _n_files33 < 12:
+        fail(f"GATE F [glyph coverage] checked {_n_files33} of {len(_PDF_PATHS)} figure PDFs (expected >= 12)")
 
 # F34. THE FRAGILITY ANALYSIS MUST COVER THE GRAPH ITS CAPTION CLAIMS, and the prose minimum must be
 #      that file's minimum. S20 said "every edge in the staging graph" over 34 of 54, and "smallest

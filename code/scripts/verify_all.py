@@ -46,7 +46,7 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import hashlib, io, json, os, subprocess, sys, time
+import hashlib, io, json, os, re, subprocess, sys, time
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCR = os.path.join(BASE, "scripts")
@@ -62,6 +62,8 @@ SUITE = [
     ("verify_rebuttal_r4.py",  "0 FAILED"),
     ("verify_rebuttal_r5.py",  "0 FAILED"),
     ("verify_rebuttal_r6.py",  "0 FAILED"),
+    ("verify_rebuttal_r7.py",  "0 FAILED"),
+    ("verify_rebuttal_r8.py",  "0 FAILED"),
     ("scan_claims.py",         "CLAIM SCAN CLEAN"),
     ("verify_repo.py",         "0 FAILED"),
 ]
@@ -134,8 +136,11 @@ def discover():
     try:
         for script, _ in SUITE:
             tmp = os.path.join(SCR, "_reads.json")
+            # Round 8: without an explicit encoding this decodes the child's stdout with the
+            # system codepage (cp950 here), and any script that prints an em dash kills the reader
+            # thread - the discovery run then loses that script's read-set silently.
             subprocess.run([sys.executable, hook, os.path.join(SCR, script), tmp],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
             if os.path.exists(tmp):
                 seen |= set(json.load(open(tmp)))
                 os.remove(tmp)
@@ -252,7 +257,9 @@ def cmd_self_test():
     reads = " ".join(m["reads"]).replace("\\", "/")
     if len(m["hashes"]) < 60:
         fails.append(f"read-set is only {len(m['hashes'])} files — too small to be the real scope")
-    if "submission package v4.3" not in reads:
+    _bsv = io.open(os.path.join(BASE, "scripts", "build_submission_v1.py"), encoding="utf-8").read()
+    _pv = re.search(r'^PKG_VERSION\s*=\s*"([^"]+)"', _bsv, flags=re.M).group(1)   # round 7b: derived, was "v4.3"
+    if f"submission package {_pv}" not in reads:
         fails.append("read-set does not include the shipped package")
     # The shared checkers decide what the suite can SEE. An edit to pdftext.py or prosecheck.py
     # changes every PDF- and prose-based verdict, and the first version of the discovery hook missed

@@ -2,8 +2,8 @@
 (07_staging.py; Bonferroni-sig + Steiger-correct edges -> DAG -> cross-stage concordance + label-permutation null.
 STAGE: BMI=1; SBP/lipids/HbA1c/T2D/eGFR/CKD=2; CAD/HF/Stroke=4. Concordance = fraction of cross-stage edges low->high.
 Tests NECESSARY population-level ordering conditions, not within-person progression.)
-★★ ADVERSARIALLY VERIFIED (agent af81046) = PARTIALLY_REFUTED: numbers reproduce EXACT, but the "clean 1.000
-portability" headline was OVERSTATED. Corrected framing below.
+NOTE: the numbers below reproduce exactly, but reading them as "clean 1.000 portability" would
+overstate the result. The corrected framing follows.
 
 cohort        concordance   cross-stage(fwd/back)   backward (AHA-discordant)          perm_p       reads as
 EUR             0.926          27 (25 / 2)          CAD->T2D, HF->T2D (pleiotropy)      0.0018 SIG   CONFIRMED beyond chance
@@ -15,7 +15,7 @@ TPMI (Taiwan)   1.000           9 (9 / 0)           none (at Bonferroni)        
   edges than EUR's 27), so they can NON-FALSIFY but not positively confirm the AHA order. **State as "the AHA staging
   order is not falsified in a 2nd EAS cohort," NOT "confirmed portable EUR->EAS."**
 
-★ WHY TPMI's 1.000 is NOT the clean win it first looked (verifier):
+★ WHY TPMI's 1.000 is NOT the clean win it first looked:
   1. NOT LIKE-FOR-LIKE: TPMI's reverse arm is thin — it tests only T2D->BMI and Stroke->BMI (T2D/Stroke are the only
      diseases with >=3 EAS instruments). It NEVER tests HbA1c->BMI or TC->BMI (2 of BBJ's 3 violations) nor CAD/HF as
      exposures (EUR's 2 violations). So "1.000 >= EUR 0.926" compares different edge sets.

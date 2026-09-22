@@ -41,11 +41,11 @@ asym$method <- factor(asym$method, levels=c("IVW","MR-Egger","Weighted median"))
 .pfmt <- function(p) if (p < 0.01) sprintf("%.3f", p) else sprintf("%.2f", p)
 lab3a <- data.frame(edge=factor(c("CAD → HF","HF → CAD"), levels=c("HF → CAD","CAD → HF")),
                     # two SHORT lines: a single long line overruns the panel and is clipped at both ends
-                    x=c(1.0,1.0),
-                    txt=c(sprintf("methods concordant\nSteiger pass · Egger P=%s", .pfmt(.ch$egger_intercept_p)),
+                    x=c(3.15,3.15), vj=c(0.5,2.2),
+                    txt=c(sprintf("concordant\nEgger P=%s", .pfmt(.ch$egger_intercept_p)),
                           # %.0f rounded 5.61 up to "6×" while the Results said "fivefold"; one decimal
                           # makes the panel and the prose state the same number.
-                          sprintf("methods diverge %.1f×\nSteiger fail · Egger P=%s", .fold, .pfmt(.hc$egger_intercept_p))))
+                          sprintf("diverge %.1f×\nEgger P=%s", .fold, .pfmt(.hc$egger_intercept_p))))
 # Round-7 C029: the four bottom legends of the side-by-side panels overlapped each other. They are
 # now COLLECTED by patchwork into one strip under the whole figure, which is possible because panels
 # a and f share the estimator palette and panels b and e share the causal/sharing palette after the
@@ -56,16 +56,17 @@ lab3a <- data.frame(edge=factor(c("CAD → HF","HF → CAD"), levels=c("HF → C
 pa <- ggplot(asym, aes(b, edge, colour=method, shape=method)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_point(size=2.4, position=position_dodge(width=0.55)) +
-  geom_text(aes(label=sprintf("%.2f", b)), position=position_dodge(width=0.55), vjust=-1, size=FS/.pt-1.4, show.legend=FALSE) +
-  geom_text(data=lab3a, aes(x=x, y=edge, label=txt), inherit.aes=FALSE, hjust=0.5, vjust=2.6,
-            size=FS/.pt-1.7, colour="grey30", lineheight=0.9) +
+  geom_text(aes(label=sprintf("%.2f", b)), position=position_dodge(width=0.55), hjust=-0.3, vjust=0.4,
+            size=PT(6.5), show.legend=FALSE) +
+  geom_text(data=lab3a, aes(x=x, y=edge, label=txt, vjust=vj), inherit.aes=FALSE, hjust=1,
+            size=PT(7), colour="grey30", lineheight=0.95, show.legend=FALSE) +
   scale_colour_manual(values=c(IVW="#333333","MR-Egger"="#0072B2","Weighted median"="#009E73"),
                       labels=c("IVW","MR-Egger","W. median"), name=NULL) +
   scale_shape_manual(values=c(IVW=16,"MR-Egger"=17,"Weighted median"=15),
                      labels=c("IVW","MR-Egger","W. median"), name=NULL) +
-  labs(x="Causal estimate (log-OR)", y=NULL, title="CAD↔HF estimates are directionally asymmetric") +
-  scale_x_continuous(breaks=c(0,1,2)) +
-  coord_cartesian(xlim=c(-0.15,2.3)) + theme_ckm(legend="bottom") + .leg
+  labs(x="MR estimate (log-OR)", y=NULL, title="CAD↔HF estimates are directionally asymmetric") +
+  scale_x_continuous(breaks=c(0,1,2,3)) +
+  coord_cartesian(xlim=c(-0.15,3.25)) + theme_ckm(legend="bottom") + .leg
 
 # ---------- 3b. CAUSE across 10 edges ----------
 ca$edge <- paste0(ca$exposure,"→",ca$outcome)
@@ -85,7 +86,7 @@ pb <- ggplot(ca, aes(z_sharing_vs_causal, edge, colour=verd)) +
   labs(x="CAUSE Δ-ELPD z", y=NULL,
        title="CAUSE model preference, on a continuous scale") +
   scale_x_continuous(breaks=c(-8,-4,0)) +
-  annotate("text", x=-8.5, y=9.4, label="causal model favoured", colour=CAUSAL_COL, size=FS/.pt-1.5, hjust=0) +
+  annotate("text", x=-9.6, y=9.4, label="causal model favoured", colour=CAUSAL_COL, size=PT(6), hjust=0) +
   theme_ckm(legend="bottom") + .leg
 
 # ---------- 3c. MR-PRESSO raw -> corrected ----------
@@ -98,11 +99,12 @@ pc_$stage <- factor(pc_$stage, levels=c("raw","corrected"))
 pc <- ggplot(pc_, aes(stage, b, group=edge, colour=distort)) +
   geom_line(linewidth=0.6) + geom_point(size=1.9) +
   ggrepel::geom_text_repel(data=pc_[pc_$stage=="corrected",], aes(label=edge),
-     size=FS/.pt-1.6, direction="y", hjust=0, nudge_x=0.12, segment.size=0.2, min.segment.length=0,
-     box.padding=0.28, point.padding=0.1, max.overlaps=Inf, seed=20260718) +
+     size=PT(7), direction="y", hjust=0, nudge_x=0.22, segment.size=0.2, min.segment.length=0,
+     box.padding=0.42, point.padding=0.45, max.overlaps=Inf, seed=20260718,
+     show.legend=FALSE) +   # else this layer draws a letter-"a" key over the point keys
   scale_colour_manual(values=c("distorted"=POS_COL, "robust"=NULL_COL), name=NULL) +
-  labs(x=NULL, y="Causal estimate", title="MR-PRESSO: only HF→CAD is outlier-distorted (raw → outlier-corrected)") +
-  coord_cartesian(xlim=c(1,2.75)) + theme_ckm(legend="bottom") +
+  labs(x=NULL, y="MR estimate", title="MR-PRESSO: only HF→CAD is outlier-distorted (raw → outlier-corrected)") +
+  coord_cartesian(xlim=c(1,3.05)) + theme_ckm(legend="bottom") +
   # the two stage names collide at half-canvas width; the panel title carries them instead
   theme(axis.text.x=element_blank(), axis.ticks.x=element_blank())
 
@@ -129,20 +131,21 @@ sl5$estimator <- factor(sl5$estimator, levels=rev(PANEL_EST))
 stopifnot(!any(is.na(sl5$estimator)))
 sl5$sig <- ifelse(sl5$p < 0.05, "P < 0.05", "n.s.")
 ic5 <- h5[h5$estimator == "Egger intercept", ]
-ic5$lab <- sprintf("Egger intercept P = %s",
+ic5$lab <- sprintf("Egger intercept P=%s",
                    ifelse(ic5$p < 0.01, sprintf("%.3f", ic5$p), sprintf("%.2f", ic5$p)))
 pd <- ggplot(sl5, aes(b, estimator, colour=edge, shape=sig)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_errorbar(aes(xmin=lo, xmax=hi), width=0, linewidth=0.5, orientation="y") +
   geom_point(size=2.2) +
-  geom_text(data=ic5, aes(x=0.62, y=0.62, label=lab), inherit.aes=FALSE,
-            hjust=1, size=FS/.pt-1.6, colour="grey35") +
+  geom_text(data=ic5, aes(x=-0.24, y=0.60, label=lab), inherit.aes=FALSE,
+            hjust=0, size=PT(6), colour="grey35", show.legend=FALSE) +
   facet_wrap(~edge, ncol=1, strip.position="right") +
   scale_colour_manual(values=c("CAD→T2D"="#E69F00","HF→T2D"="#2E7D32"), guide="none") +
   scale_shape_manual(values=c("P < 0.05"=16, "n.s."=1), name=NULL) +
   labs(x="Reverse-edge effect on T2D (95% CI)", y=NULL,
        title="Feedback limbs differ: HF→T2D robust, CAD→T2D pleiotropy-caveated") +
   scale_x_continuous(breaks=c(-0.2,0.2,0.6)) +
+  scale_y_discrete(expand=expansion(add=c(0.85, 0.6))) +
   coord_cartesian(xlim=c(-0.25, 0.68)) +
   theme_ckm(legend="bottom") +
   theme(axis.text.y=element_text(size=8), strip.text.y=element_text(angle=0, face=2))
@@ -163,7 +166,7 @@ sp <- data.frame(edge=c("LDL→CAD\n(positive-control\nassociation)","HDL→CAD\
                         sprintf("attenuates
 %.2f→%.2f", .hdl_marg, .hdl_dir)),
                  kind=c("causal model favoured","sharing model favoured"))
-sp$hj <- c(0, 0)   # both annotations grow RIGHT: the panel has room there (round-7 C029)
+sp$hj <- c(0, 1)   # grow AWAY from the nearer edge: LDL rightwards, HDL leftwards (round 8)
 # 2026-09-17: at hjust=0 the one-line HDL label needed ~305 pt against a 277 pt clip, so the PDF
 # DREW "attenuates -0.31→-0.16" while the page SHOWED "attenuates -0". A content-stream grep
 # passes on that; only a clip-aware read catches it. Breaking the label in two keeps the anchor
@@ -172,18 +175,20 @@ sp$edge <- factor(sp$edge, levels=rev(sp$edge))
 pe <- ggplot(sp, aes(z, edge, colour=kind)) +
   geom_vline(xintercept=-1.96, linetype="dashed", colour="grey60", linewidth=0.3) +
   geom_point(size=2.6) +
-  geom_text(aes(label=sprintf("CAUSE z=%.2f", z)), vjust=-1.1, size=FS/.pt-1.3, colour="black") +
+  geom_text(aes(label=sprintf("CAUSE z=%.2f", z)), vjust=-1.1, size=PT(7), colour="black", show.legend=FALSE) +
   # 2026-07-26 (round-4 Tier 1): centred on the point, the LDL label ran off the LEFT edge and
   # rendered as "irect +0.50 (robust)"; left-aligning both then pushed the HDL label off the RIGHT.
   # The anchor is therefore chosen per point - grow away from the nearer edge.
-  geom_text(aes(label=mvmr, hjust=hj), vjust=2, size=FS/.pt-1.4, colour="grey35") +
+  geom_text(aes(label=mvmr, hjust=hj), vjust=2, size=PT(6.5), colour="grey35", show.legend=FALSE) +
   # panel b already carries this key in the collected legend strip; a second identical one is noise
   scale_colour_manual(values=c("causal model favoured"=CAUSAL_COL,"sharing model favoured"=SHARING_COL),
                       breaks=c("causal model favoured","sharing model favoured"),
                       labels=c("causal favoured","sharing favoured"), name=NULL, guide="none") +
-  annotate("text", x=-1.96, y=2.5, label="CAUSE causal-model\npreference threshold", size=FS/.pt-1.6, colour="grey55", lineheight=0.9) +
+  annotate("text", x=-1.96, y=2.72, label="causal-model\nthreshold", size=PT(7), colour="grey55", lineheight=0.95) +
   labs(x="CAUSE Δ-ELPD z", y=NULL,
        title="CAUSE favours the causal model for a confounded marker (HDL)") +
+  # Round 8: room under the lower row for its two-line annotation at the enlarged type size.
+  scale_y_discrete(expand=expansion(add=c(0.95, 1.05))) +
   scale_x_continuous(breaks=c(-6,-4,-2,0)) +
   coord_cartesian(xlim=c(-8.6,1.6)) + theme_ckm(legend="bottom") + .leg
 

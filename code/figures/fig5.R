@@ -15,7 +15,7 @@ if (!nzchar(SHARED_LIB)) SHARED_LIB <- file.path(CKM_ROOT, "_shared")
 # 2026-07-25: this figure MOVED to the supplement (round-2 item B-2 #15). Panels and
 # numbers are unchanged; only the output name is, so it renders as SupplFig6.
 # Supplementary Figure S6 — Coherent, mechanistically-interpretable ancestry divergences.
-# a SBP->CKD EUR-causal / EAS-null (Zheng replication) · b the ->BMI triangulation (hospital vs population)
+# a single-cohort BBJ anomalies adjudicated by TPMI (from Figure 4e, round 7b) · b the ->BMI triangulation (hospital vs population)
 # c per-SNP mechanism (beta-cell vs adiposity) · d T2D->BMI fixed-vs-random knife-edge · e genuine sign divergences
 source(file.path(P4_BASE, "figures", "fig_setup.R"))
 
@@ -26,29 +26,39 @@ source(file.path(P4_BASE, "figures", "fig_setup.R"))
 S5 <- read.csv(file.path(FIG, "suppfig_data", "fig5_source.csv"), stringsAsFactors = FALSE)
 pan <- function(k) S5[S5$panel == k, ]
 
-# ---------- 5a. SBP/BMI -> CKD: every kidney outcome, one estimator, one scale ----------
-.a <- pan("a")
-z <- data.frame(edge=.a$label, coh=.a$group, b=.a$b, se=.a$se, p=.a$p)
-z$lo <- z$b - 1.96*z$se; z$hi <- z$b + 1.96*z$se
-COH_LEVELS <- c("Europeans (CKDGen)", "East Asians (Biobank Japan)",
-                "East Asians (TPMI)", "East Asians (zero-overlap)")
-stopifnot(all(z$coh %in% COH_LEVELS))
-z$coh <- factor(z$coh, levels=rev(COH_LEVELS))
-z$edge <- factor(z$edge, levels=c("SBP → CKD", "BMI → CKD"))
-z$sig <- ifelse(z$p < 0.05, "P < 0.05", "n.s.")
-pa <- ggplot(z, aes(b, coh, colour=sig)) +
+# ---------- 5a. single-cohort Biobank Japan anomalies, adjudicated by TPMI ----------
+# Round 7b: moved here from Figure 4e; the kidney panel it swapped with now carries Figure 4's
+# biological message. Data and drawing unchanged.
+tb <- rd("tpmi_bbj_eur_comparison.csv")
+ano <- c("BMI->T2D","BMI->CAD","HbA1c->HF")
+da <- tb[tb$edge %in% ano, c("edge","EUR_b","BBJ_b","TPMI_b","EUR_p","BBJ_p","TPMI_p")]
+stopifnot(nrow(da) == 3)
+La <- do.call(rbind, lapply(c("EUR","BBJ","TPMI"), function(co)
+  data.frame(edge=da$edge, cohort=co, b=as.numeric(da[[paste0(co,"_b")]]), p=as.numeric(da[[paste0(co,"_p")]]))))
+La$cohort <- factor(La$cohort, levels=c("EUR","BBJ","TPMI"))
+La$sig <- ifelse(!is.na(La$p) & La$p<0.05, "sig", "ns")
+La$edge <- factor(La$edge, levels=rev(ano), labels=rev(disp_edge(ano)))
+pa <- ggplot(La, aes(b, edge, colour=cohort, shape=sig)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
-  geom_errorbar(aes(xmin=lo, xmax=hi), width=0, linewidth=0.5, orientation="y") +
-  geom_point(size=2.3) +
-  geom_text(aes(label=sprintf("P=%s", ifelse(p<0.01, sprintf("%.0e", p), sprintf("%.2f", p)))),
-            vjust=-1, size=FS/.pt-1.5, colour="grey30") +
-  facet_wrap(~edge, ncol=1, strip.position="right", scales="free_y") +
-  scale_colour_manual(values=c("P < 0.05"=POS_COL, "n.s."=NULL_COL), name=NULL) +
-  labs(x="Causal effect on CKD (log-OR per SD of exposure)", y=NULL,
-       title="Kidney damage: positive in both ancestries once outcome size is matched") +
-  coord_cartesian(xlim=c(-0.55, 1.05)) +
-  theme_ckm(legend="bottom") +
-  theme(axis.text.y=element_text(size=7), strip.text.y=element_text(angle=0, face=2))
+  geom_point(size=2.4, position=position_dodge(width=0.6)) +
+  scale_colour_manual(values=COHORT_COL[c("EUR","BBJ","TPMI")], name=NULL) +
+  scale_shape_manual(values=c(sig=16, ns=1), name=NULL, labels=c(sig="P<0.05", ns="n.s.")) +
+  # Round 7b: both notes sat on points and the upper one was cut by the panel top. Each now sits
+  # beside the TPMI point it describes (TPMI is dodged to +0.2 within its row).
+  annotate("text", x=0.50, y=2.25, hjust=0, label="TPMI recovers the\nEuropean direction",
+           size=PT(6.5), colour="grey30", lineheight=0.95) +
+  # Round 8, corrected on review: at 6.5 pt this note reached back over the orange
+  # TPMI marker for BMI->T2D (15% of the disc under glyph ink). The discrete axis gains headroom and
+  # the note sits in it, clear of every plotted point.
+  annotate("text", x=1.92, y=3.62, hjust=1, vjust=1, label="not resolved:\nTPMI estimate is\nwithin-cohort only",
+           size=PT(6.5), colour="grey45", lineheight=0.95) +
+  scale_y_discrete(expand=expansion(add=c(0.6, 1.15))) +
+  labs(x="MR estimate", y=NULL, title="Single-cohort Biobank Japan anomalies") +
+  # Round 7b: room on the right for the note beside the TPMI BMI→CAD point.
+  # Round 8: the wider x range (room for the enlarged notes) brought "-0.4" and "0.0" into contact
+  # at this half-width panel; three breaks are enough to read the scale.
+  scale_x_continuous(breaks=c(0, 0.6, 1.2)) +
+  coord_cartesian(xlim=c(-0.35,1.95)) + theme_ckm(legend="bottom")
 
 # ---------- 5b. ->BMI triangulation: hospital vs population ----------
 .b <- pan("b")
@@ -63,9 +73,14 @@ pb <- ggplot(tr, aes(b, lab, colour=grp)) +
   scale_colour_manual(values=c("Hospital biobank"=unname(COHORT_COL["Hospital"]),
                                "Population cohort"=unname(COHORT_COL["Population"])),
                       labels=c("Hospital biobank"="Hospital","Population cohort"="Population"), name=NULL) +
-  labs(x="T2D / DM → adiposity effect", y=NULL, title="→BMI does not disappear in population cohorts") +
-  scale_x_continuous(breaks=c(-0.15,-0.10,-0.05,0)) +
-  coord_cartesian(xlim=c(-0.17,0.04)) + theme_ckm(legend="bottom") +
+  # Round 7b: at four ticks and a long title this panel overprinted its tick labels, ran its axis
+  # title off the page ("...adiposity eff") and cut the legend ("Populatio").
+  # Round 8 (figure addendum, M10): the axis said "T2D / DM → BMI" while two plotted population rows
+  # are WAIST outcomes (KoGES DM→Waist, KoGES-DM→TWB-Waist in figures/suppfig_data/fig5_source.csv).
+  # Two lines, because the one-line generic form is what ran off the page in round 7b ("...adiposity eff").
+  labs(x="T2D / DM → adiposity\n(BMI or waist)", y=NULL, title="→adiposity: hospital versus population cohorts") +
+  scale_x_continuous(breaks=c(-0.15, -0.05, 0.05)) +
+  coord_cartesian(xlim=c(-0.17,0.065)) + theme_ckm(legend="bottom") +   # round 7c: KoGES IVW CI was cut
   theme(axis.text.y=element_text(size=8))
 
 # ---------- 5c. per-SNP mechanism (DM instrument effect on BMI) ----------
@@ -81,7 +96,7 @@ pc <- ggplot(ps, aes(wald, lab, colour=type)) +
   scale_colour_manual(values=c("β-cell / insulin-secretion"=NEG_COL, "adiposity"=POS_COL), name=NULL) +
   labs(x="Per-SNP effect of T2D-raising allele on BMI", y=NULL,
        title="Lean-diabetes architecture (WM = −0.09)") +
-  annotate("text", x=-0.09, y=9.45, vjust=1, label="weighted\nmedian", size=FS/.pt-1.6,
+  annotate("text", x=-0.08, y=9.45, vjust=1, hjust=0, label="weighted\nmedian", size=PT(7),
            colour="grey50", lineheight=0.85) +
   coord_cartesian(xlim=c(-0.25,0.6)) + theme_ckm(legend="bottom") +
   theme(axis.text.y=element_text(size=8))
@@ -95,8 +110,9 @@ pd <- ggplot(ke, aes(b, model, colour=surv)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_errorbar(aes(xmin=lo,xmax=hi), width=0, linewidth=0.5, orientation="y") +
   geom_point(size=2.6) +
-  geom_text(aes(label=ifelse(p<0.01, sprintf("P=%.1e", p), sprintf("P=%.2f", p))),
-            vjust=-1.1, size=FS/.pt-1.2, colour="black") +
+  # Round 7b: "P=4.5e-08" was computer notation on a shipped panel; now the form the Results prints.
+  rt_text(aes(label=rt_p(p, dec=NA, sig=1)),
+          vjust=-0.9, size=PT(7), colour="black") +
   # 2026-07-26 (round-4 Tier 1) shortened the axis title and the legend labels because "the
   # composite width is fixed by the journal column, so length is the only lever". It was not enough:
   # round 5 (M3) found the legend STILL clipped, with the PDF text layer literally ending at
@@ -106,7 +122,7 @@ pd <- ggplot(ke, aes(b, model, colour=surv)) +
   scale_colour_manual(values=c("survives"=POS_COL,"fails"=NULL_COL),
                       labels=c("Bonferroni fails","Bonferroni survives"), name=NULL) +
   guides(colour=guide_legend(nrow=2, byrow=TRUE)) +
-  labs(x="Meta-analysed T2D→BMI", y=NULL,
+  labs(x="Pooled T2D→BMI", y=NULL,
        title="T2D→BMI meta: Hartung–Knapp CI spans zero (I²=0.76)") +
   coord_cartesian(xlim=c(-0.42,0.28)) + theme_ckm(legend="bottom")
 
@@ -128,18 +144,22 @@ gs$both <- gs$exposure %in% c("T2D","TG") & gs$outcome %in% c("HDL","LDL") &
 pe <- ggplot(gs, aes(b_eur_used, b_eas)) +
   geom_hline(yintercept=0, linewidth=0.3, colour="grey85") +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey85") +
-  geom_abline(slope=1, intercept=0, linewidth=0.35, colour="grey55") +
-  geom_abline(slope=.slope, intercept=0, linetype="dashed", linewidth=0.5, colour=POS_COL) +
+  # Round 7c: line styles now match Figure 4c (identity dashed grey, fitted offset solid red).
+  geom_abline(slope=1, intercept=0, linetype="dashed", linewidth=0.35, colour="grey55") +
+  geom_abline(slope=.slope, intercept=0, linewidth=0.5, colour=POS_COL) +
   geom_point(aes(colour=class), size=1.7, alpha=0.85) +
   geom_point(data=gs[gs$both,], shape=21, size=3, stroke=0.7, colour="black", fill=NA) +
-  ggrepel::geom_text_repel(data=gs[gs$both,], aes(label=edge), size=FS/.pt-1.5,
-     min.segment.length=0, segment.size=0.2, box.padding=0.5) +
-  annotate("text", x=.lim*0.62, y=.lim*0.62, label="identity", size=FS/.pt-1.7, colour="grey55",
+  ggrepel::geom_text_repel(data=gs[gs$both,], aes(label=edge), size=PT(7),
+     min.segment.length=0, segment.size=0.2, box.padding=0.5, seed=42) +   # reproducible
+  annotate("text", x=.lim*0.62, y=.lim*0.62, label="identity", size=PT(6.5), colour="grey55",
            angle=45, vjust=-0.4) +
-  annotate("text", x=.lim*0.78, y=.lim*0.78*.slope, label=sprintf("EAS = %.3f × EUR", .slope),
-           size=FS/.pt-1.7, colour=POS_COL, angle=atan(.slope)*180/pi, vjust=1.5) +
+  # Round 7b: centred at 0.78 x the limit the label ran past the panel edge ("EU").
+  annotate("text", x=.lim*0.66, y=.lim*0.66*.slope, label=sprintf("EAS = %.3f × EUR", .slope),
+           size=PT(6.5), colour=POS_COL, angle=atan(.slope)*180/pi, vjust=1.5) +
   scale_colour_manual(values=c("same-sign difference"="#6699CC",
                                "opposite-sign difference"=NEG_COL, "not significant"="grey75"), name=NULL) +
+  # Round 7b: on one row this legend ran into panel f's.
+  guides(colour=guide_legend(nrow=2, byrow=TRUE)) +
   labs(x="European effect", y="East Asian effect",
        title="Ancestry differences track one global offset, not edge-specific interaction") +
   coord_cartesian(xlim=c(-.lim,.lim), ylim=c(-.lim,.lim)) + theme_ckm(legend="bottom")
@@ -172,10 +192,12 @@ pf <- ggplot(ad, aes(ivw_b, outcome, colour=series, shape=sig)) +
                       labels=c("Overall mass (BMI)"="BMI (overall mass)",
                                "Central distribution (WHRadjBMI)"="WHRadjBMI (central)"), name=NULL) +
   scale_shape_manual(values=c("P < 0.05"=16, "n.s."=1), guide="none") +
-  annotate("text", x=0.62, y=1.34, hjust=0.5, size=FS/.pt-1.6, colour="grey35", lineheight=0.9,
-           label="no WHRadjBMI–HF\nassociation") +
+  annotate("text", x=0.62, y=1.34, hjust=0.5, size=PT(7), colour="grey35", lineheight=0.9,
+           # Round 8 (figure addendum): panel f uses open/filled for significance with the shape guide
+           # dropped (it overflows this half-width panel), so the key rides on the note instead.
+           label="no WHRadjBMI–HF\nassociation (open = n.s.)") +
   guides(colour=guide_legend(nrow=2)) +
-  labs(x="Causal effect (per SD)", y=NULL) +
+  labs(x="MR estimate (per SD)", y=NULL) +
   coord_cartesian(xlim=c(-0.1, 1.15)) + theme_ckm(legend="bottom") +
   theme(axis.text.y=element_text(face=2))
 

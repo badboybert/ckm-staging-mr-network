@@ -12,8 +12,8 @@ Engine (same as scripts/47_staging_constrained_nulls.py):
   - Keep edges with ivw_p < Bonferroni AND steiger_correct == TRUE.
   - Cross-stage concordance = fraction of stage-crossing edges running low -> high stage
     (within-stage edges excluded).
-  - Significance = 10,000 permutations of the node stage labels, seed 12345, add-one estimator
-    P = (n_exceeding + 1) / (n_permutations + 1).
+  - Significance = EXACT label-permutation P: every distinct stage-label assignment is enumerated
+    (25,740 for the 13-node graph) and P is the exact tail fraction (see perm_p below).
   - Sensitivity: drop the thin CAC->CAD edge and recompute.
 
 NODE-ORDER CONVENTION (load-bearing — read before editing).
@@ -23,15 +23,12 @@ observed concordance, but it does move the tail count by ~1 permutation and henc
 of P. Two conventions exist in this repo:
   * script 07 -- networkx `list(G.nodes)`, i.e. nodes in FIRST-APPEARANCE order over the edge rows;
   * script 47 -- `sorted(...)`, alphabetical.
-The committed numbers in results/staging_cac_stage3.txt were produced under the script-07
-convention, and this is verifiable independently of the CAC result: script 07 run on the committed
-132-edge file prints P = 0.0012, which is the "vs 132-edge no-stage-3: 0.926, P=1.2e-3" reference
-line in that same file (script 47's alphabetical order gives 0.0011 for the identical edge set).
-This script therefore uses first-appearance order, and REPORTS the alphabetical-order value too, so
-the one-permutation fragility is disclosed rather than hidden: 147-edge P is 1e-4 (0/10,000) under
-first-appearance order and 2e-4 (1/10,000) under alphabetical order. Neither changes any inference.
+That fragility belonged to the Monte-Carlo era. The P values are now enumerated exactly, so node order
+and seed no longer enter: the 147-edge CAC graph gives 3/25,740 = 1.2e-4 and the 132-edge reference
+gives 2/1,980 = 1.0e-3 (3/1,980 before the 2026-09-16 HbA1c provenance correction). NP, SEED and the
+random import are retained only so older notes that cite them still resolve; nothing reads them.
 
-Deterministic (seed 12345). Reads only committed results; changes no committed number.
+Deterministic (exact enumeration). Reads only committed results; changes no committed number.
 """
 # --- portable roots -----------------------------------------------------------------------------
 # Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
@@ -251,7 +248,11 @@ checks = [
     ("disease->CAC all Steiger-FALSE", steiger_false_into_cac == ["CAD", "HF", "Stroke"], steiger_false_into_cac),
     ("132-edge reference 0.926 (25/27)", f"{o132:.3f}" == "0.926" and (f132, c132) == (25, 27),
      (f"{o132:.3f}", f132, c132)),
-    ("132-edge reference exact P = 3/1,980 = 1.5e-3", (ge132, tot132) == (3, 1980) and sci(p132) == "1.5e-3",
+    # 2026-09-18: 3/1,980 -> 2/1,980. The 2026-09-16 HbA1c provenance correction moved the exact tail
+    # (see figures/prep_newpanels.py), but this script was not re-run, so the committed text kept the
+    # superseded "P=1.5e-3" reference line and Figure 1g printed it beside panels a/c's 1.0 x 10^-3.
+    # The CAC result itself (3/25,740) is unchanged by the correction.
+    ("132-edge reference exact P = 2/1,980 = 1.0e-3", (ge132, tot132) == (2, 1980) and sci(p132) == "1.0e-3",
      (ge132, tot132, sci(p132))),
 ]
 ok = True

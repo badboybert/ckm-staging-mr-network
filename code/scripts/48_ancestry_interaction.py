@@ -119,7 +119,9 @@ for exp, outc, note, conv in EDGES:
         be, se_e = be * SBP_SD, se_e * SBP_SD
     z, p = z_p(be, se_e, ba, se_a)
     results.append((exp, outc, z, p, note))
-    out(f"{exp+'->'+outc:14s} {f'{be:+.3f}({se_e:.3f})':18s} {f'{ba:+.3f}({se_a:.3f})':18s} {z:6.2f} {p:9.4f}  {note}")
+    # Round 8b (review): %9.4f printed every P below 5e-5 as 0.0000, and four of them reached
+    # the shipped source data as p_int = 0.0. %9.3g keeps the column width and the value.
+    out(f"{exp+'->'+outc:14s} {f'{be:+.3f}({se_e:.3f})':18s} {f'{ba:+.3f}({se_a:.3f})':18s} {z:6.2f} {p:9.3g}  {note}")
 
 # multiple testing over the tested divergences
 k = len(results)

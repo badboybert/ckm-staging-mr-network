@@ -24,7 +24,7 @@
       "orcid": "0000-0002-2218-7115"
     }
   ],
-  "description": "Analysis code and frozen derived data for a genome-wide bidirectional Mendelian-randomization network of all 132 directed edges among 12 cardiovascular-kidney-metabolic traits, tested against the AHA CKM staging order and evaluated for portability in two East Asian hospital biobanks and one population cohort. Third-party GWAS summary statistics are NOT redistributed here: they are available from their original consortia and the GWAS Catalog under the accessions listed in the manuscript, and the TPMI, Taiwan Biobank and KoGES statistics are available under their respective controlled-access procedures. Every figure and supplementary table is regenerated from the derived files in this deposit.",
+  "description": "Analysis code and frozen derived data for a genome-wide bidirectional Mendelian-randomization network of all 132 directed edges among 12 cardiovascular-kidney-metabolic traits, tested against the AHA CKM staging order and evaluated for portability in two East Asian hospital biobanks and one population cohort. Third-party GWAS summary statistics are NOT redistributed here: they are available from their original consortia and the GWAS Catalog under the accessions listed in the manuscript, and the TPMI, Taiwan Biobank and KoGES statistics are available under their respective controlled-access procedures. The derived files regenerate every figure except Supplementary Figure S3, which re-harmonises per-SNP instrument files that are not redistributed, and the graphical abstract, which checks its value against the manuscript text.",
   "keywords": [
     "Mendelian randomization",
     "cardiovascular-kidney-metabolic",

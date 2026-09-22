@@ -17,7 +17,7 @@ if (!nzchar(SHARED_LIB)) SHARED_LIB <- file.path(CKM_ROOT, "_shared")
 # Target band: Cardiovascular Diabetology / JAHA / Circ Genom Precis Med.
 # Output: 300-dpi PNG (ragg, native Arial on Windows) + vector PDF. source() this from each figXX.R.
 # =============================================================================
-suppressMessages({library(ggplot2); library(patchwork); library(scales); library(grid)})
+suppressMessages({library(ggplot2); library(patchwork); library(scales); library(grid); library(ggtext)})
 BASE <- P4_BASE
 RES  <- file.path(BASE, "results")
 FIG  <- file.path(BASE, "figures")
@@ -26,6 +26,13 @@ PAN  <- file.path(FIG, "panels")
 # Font sizes bumped +1 body / +2-3 annotations (user, 2026-07-15: intra-figure labels were too small).
 # FS/FS_T anchor the geom_text/annotation sizes (size=FS/.pt-X); they were pinned to the OLD 7 pt base and
 # rendered at ~4-6 pt. Now FS=10 -> annotations land at ~7-9 pt. Point/node sizes are literals (unaffected).
+#
+# 2026-09-22 (round 8 figure addendum). THAT COMMENT WAS WRONG AND THE MEASUREMENT PROVES IT: the shipped
+# v4.4 PDFs carry annotation base sizes of 5.2-6.9 pt, not 7-9. `size=` for geom_text/annotate is in
+# MILLIMETRES, so `FS/.pt - 1.5` is "FS points, minus 1.5 mm" = FS - 1.5*.pt = FS - 4.27 pt. Every "-X"
+# offset therefore removes 2.85*X points, not X. Use PT() below when a label must land at a known point
+# size; leave the legacy FS/.pt-X forms alone where the size is decorative.
+PT <- function(p) p / .pt              # size= for geom_text/annotate/geom_richtext, given a POINT size
 FONT <- "Arial"; FS <- 10; FS_T <- 11; FS_TAG <- 12   # annotation anchor 10, small-annotation 11, panel label 12 bold
 FLAT_BASE <- 10   # uniform body font (axis text / titles / legend / strip = 10 pt)
 
@@ -135,6 +142,11 @@ STAGE <- c(BMI="1", SBP="2",TG="2",HDL="2",TC="2",LDL="2",HbA1c="2",FI="2",T2D="
 # cohort colours
 COHORT_COL <- c(EUR = "#0072B2", BBJ = "#009E73", TPMI = "#D55E00", KoGES = "#CC79A7", TWB = "#E69F00",
                 meta = "#333333", Hospital = "#009E73", Population = "#CC79A7")
+# Round 8 (figure addendum): cohort identity was carried by colour alone, so it is not recoverable in
+# grayscale or under colour-vision deficiency. These OPEN shapes (21-24) carry it redundantly; fill is
+# left to encode significance (filled = P < 0.05, white = n.s.), the convention the figures already use.
+# One map, so the same cohort keeps the same shape wherever it recurs.
+COHORT_SHP <- c(EUR = 21, BBJ = 22, TPMI = 24, "BBJ→TPMI" = 23, KoGES = 25, TWB = 23, meta = 23)
 # verdict / direction colours
 POS_COL <- "#B2182B"; NEG_COL <- "#2166AC"; NULL_COL <- "grey60"
 CAUSAL_COL <- "#B2182B"; SHARING_COL <- "#4393C3"
@@ -152,6 +164,35 @@ disp_edge <- function(x) gsub("->", "→", as.character(x), fixed = TRUE)   # X-
 sig_shape <- function(p, thr = 0.05) ifelse(p < thr, 16, 1)
 fmt_p <- function(p) ifelse(p < 0.01, sprintf("%.0e", p), sprintf("%.2f", p))
 fmt_b <- function(b, lo, hi) sprintf("%.2f (%.2f, %.2f)", b, lo, hi)
+
+# ---- P values drawn on panels (ggtext rich text) ----
+# Round 7b: the unicode formatter each figure carried printed "× 10⁻³", and Arial has no U+207B, so
+# every exponent in the cairo PDFs was a missing-glyph box. The ragg PNG fell back to another font
+# and looked right, which is why the defect survived every PNG inspection. rt_p() writes the exponent
+# as <sup>−n</sup> with U+2212, which Arial carries; draw it with rt_text()/rt_annot(). (plotmath was
+# tried first: its atop() stacking doubles the line gap and pushed top lines out of their panels.)
+# ONE implementation, used by every figure.
+#   sig: significant figures of the mantissa below 0.01. The prose prints the exact permutation P
+#        values to two (1.0 × 10⁻³) and ordinary MR P values to one (9 × 10⁻⁷).
+#   dec: decimals at or above 0.01; NA = two significant figures, no trailing zero (0.74, 0.058, 0.03).
+rt_p <- function(p, prefix = "P=", dec = 3, sig = 2) {
+  vapply(p, function(x) {
+    if (!is.finite(x)) return(paste0(prefix, "NA"))
+    if (x >= 0.01)
+      return(paste0(prefix, if (is.na(dec)) formatC(signif(x, 2), format = "fg", digits = 2)
+                            else formatC(x, format = "f", digits = dec)))
+    e <- floor(log10(x)); ms <- formatC(x / 10^e, format = "f", digits = sig - 1)
+    if (as.numeric(ms) >= 10) { e <- e + 1; ms <- formatC(x / 10^e, format = "f", digits = sig - 1) }
+    sprintf("%s%s × 10<sup>−%d</sup>", prefix, ms, -e)
+  }, character(1))
+}
+# Borderless, unfilled rich text; lines are joined with "<br>".
+rt_text  <- function(..., lineheight = 1.0)
+  ggtext::geom_richtext(..., lineheight = lineheight, fill = NA, label.colour = NA,
+                        label.padding = unit(0, "pt"), label.r = unit(0, "pt"))
+rt_annot <- function(..., lineheight = 1.0)
+  annotate("richtext", ..., lineheight = lineheight, fill = NA, label.colour = NA,
+           label.padding = unit(0, "pt"), label.r = unit(0, "pt"))
 
 # ---- savers ----
 save_panel <- function(p, name, w, h) {  # w,h in mm ; writes PNG(300) + PDF to panels/

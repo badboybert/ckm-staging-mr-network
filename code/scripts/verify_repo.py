@@ -58,6 +58,42 @@ leaks = [rel(p) for p in ALL if not p.lower().endswith((".xlsx", ".png", ".pdf",
 chk("no absolute local path anywhere in the deposit", not leaks, leaks[:5])
 sums = [rel(p) for p in ALL if re.search(r"\.(tsv|vcf|bgen|bed|bim|fam)(\.gz)?$", p, re.I)]
 chk("no raw summary-statistic file reached the deposit", not sums, sums[:5])
+# Round 8 (queue A4): a backup carries superseded numbers under the archived DOI, and the
+# response letter told the author to commit everything untracked under code/figures/data.
+baks = [rel(p) for p in ALL if re.search(r"\.bak\b|\.orig\b|~$", os.path.basename(p), re.I)]
+# Round 8b (adversarial). Gate A of gate_package.py bans workflow IDs and verification jargon - but
+# it runs over the SUBMISSION PACKAGE, and nothing had ever run it over the DEPOSIT, which is the
+# artifact the Methods cite for Code availability. Five tracked files shipped internal verdicts,
+# including an agent ID and three "PARTIALLY_REFUTED" tokens, inside two archived releases. The
+# gate's own pattern list is imported here rather than copied, so extending one extends both, plus
+# two patterns this artifact needs that the package never did.
+import importlib.util as _ilu
+_gp_spec = _ilu.spec_from_file_location("_gp", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                            "gate_package.py"))
+
+
+def _deposit_jargon_patterns():
+    """Gate A's STRICT_ALL, read from gate_package.py's source without executing it."""
+    src = io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gate_package.py"),
+                  encoding="utf-8").read()
+    blk = re.search(r"^STRICT_ALL = \[(.*?)^\]", src, re.S | re.M)
+    assert blk, "gate_package.py no longer defines STRICT_ALL - this gate is now blind"
+    pats = re.findall(r'\(r"((?:[^"\\]|\\.)*)",\s*"([^"]+)"', blk.group(1))
+    assert len(pats) >= 5, f"only {len(pats)} Gate A patterns parsed; expected the full list"
+    out = [(p, why) for p, why in pats if "local absolute path" not in why]
+    # Two the deposit needs and the package never did: it ships analysis OUTPUTS, where a verdict
+    # token and an agent id can appear without any of Gate A's other markers beside them.
+    out += [(r"\bREFUTED\b", "verifier verdict"), (r"\bagent [0-9a-f]{6,}\b", "agent ID")]
+    return out
+
+
+# ... and what git TRACKS, because a committed backup is already published and a working-tree scan
+# cannot see one that the current build no longer writes (steiger_margin.pre_merge.bak.csv was in
+# commit cc9cb07 exactly that way).
+_tracked = subprocess.run(["git", "--no-optional-locks", "-C", REPO, "ls-files"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()
+baks += [f for f in _tracked if re.search(r"\.bak\b|\.orig\b|~$", os.path.basename(f), re.I)]
+chk("no backup/superseded file reached the deposit (on disk or tracked)", not baks, sorted(set(baks))[:5])
 chk("no raw-data directory was copied", not os.path.isdir(os.path.join(REPO, "code", "data"))
     and not os.path.isdir(os.path.join(REPO, "data")))
 CTRL = re.compile(r"tpmi|taiwan|koges|biobank[ _]japan", re.I)
@@ -70,6 +106,41 @@ for p in [x for x in ALL if x.lower().endswith(".csv")]:
     if any(PER_SNP.match(h.strip()) for h in hdr) and CTRL.search(body):
         risky.append(rel(p))
 chk("no per-variant file from a controlled-access cohort", not risky, risky[:5])
+
+# Round 8b (adversarial): Gate A ran over the submission package and never over the DEPOSIT, so five
+# tracked files published a workflow ID, an agent ID and three PARTIALLY_REFUTED verdicts - inside
+# two archived releases. The package gate's own patterns are read from its source (so extending it
+# extends this) and run over every text-bearing file here.
+_JARGON = _deposit_jargon_patterns()
+# The two method-vocabulary patterns are exempt for the scripts the suite RUNS: a checker that
+# searches for the word "adversarial" necessarily contains it, and the repository publishes its QA
+# tooling deliberately. The exempt set is DERIVED from verify_all.py's SUITE (plus each entry's
+# _mutations sibling), so nothing can be excused by being added to a list by hand.
+_va = io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_all.py"),
+              encoding="utf-8").read()
+_suite_blk = re.search(r"^SUITE = \[(.*?)^\]", _va, re.S | re.M)
+assert _suite_blk, "verify_all.py no longer defines SUITE - the exempt set cannot be derived"
+_CHECKERS = set(re.findall(r'\("([A-Za-z0-9_]+\.py)"', _suite_blk.group(1)))
+assert len(_CHECKERS) >= 9, f"only {len(_CHECKERS)} suite scripts parsed"
+_CHECKERS |= {c.replace(".py", "_mutations.py") for c in _CHECKERS}
+_VOCAB_ONLY = {"verification jargon"}
+_leaks = []
+for _p in ALL:
+    if os.path.splitext(_p)[1].lower() not in (".py", ".r", ".sh", ".txt", ".csv", ".md", ".json", ".yml"):
+        continue
+    try:
+        _txt = io.open(_p, encoding="utf-8", errors="replace").read()
+    except OSError:
+        continue
+    _is_checker = os.path.basename(_p) in _CHECKERS
+    for _pat, _why in _JARGON:
+        if _is_checker and _why in _VOCAB_ONLY:
+            continue
+        _m = re.search(_pat, _txt, re.I | re.M)
+        if _m:
+            _leaks.append(f"{rel(_p)}: {_why} ({_m.group(0)[:40]!r})")
+chk(f"no internal verification vocabulary in the deposit ({len(_JARGON)} patterns over "
+    f"{len(ALL)} files)", not _leaks, _leaks[:5])
 
 # ---- 2. it is complete, and identical to what the journal gets ----------------------------------
 for d, n_min in (("code/scripts", 100), ("code/figures", 14), ("code/results", 90),
@@ -164,6 +235,59 @@ if shutil.which("Rscript"):
             os.remove(f)                       # rendered outputs are not tracked
 else:
     chk("render smoke test ran", False, "Rscript not on PATH — this check did NOT run")
+
+# ---- 6. WHAT A CLONE ACTUALLY GETS (round 7c) ----------------------------------------------------
+# The render above runs in the WORKING TREE, which holds files git never tracks. An unanchored "data/"
+# in .gitignore had excluded code/figures/data/ -- the panel data Figures 1-4 and S7 read -- so the
+# public deposit could not render them while this check stayed green. Two assertions close that:
+# nothing under the deposit's content folders may be ignored, and a figure that reads code/figures/data
+# must render from a tree holding ONLY what a clone gets (tracked + committable files).
+if shutil.which("git"):
+    _st = subprocess.run(["git", "-C", REPO, "status", "--ignored", "--porcelain"],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    _hidden = [l[3:] for l in _st.splitlines() if l.startswith("!! ")
+               and l[3:].startswith(("code/", "source_data/", "supplementary_tables/"))]
+    chk("no deposit content is git-ignored (a clone would silently lack it)", not _hidden, str(_hidden[:5]))
+
+    # Round 8b (review). Un-ignored is not the same as committed. The panel data was invisible to
+    # git for two releases because .gitignore carried an unanchored "data/"; with that fixed the
+    # files are still UNTRACKED, so `git commit -a` would omit them and the next archive would have
+    # the same hole. Every deposit file must be IN the commit, so any untracked one is named here.
+    _untracked = subprocess.run(
+        ["git", "--no-optional-locks", "-C", REPO, "ls-files", "--others", "--exclude-standard"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()
+    chk(f"every deposit file is staged or tracked ({len(_untracked)} untracked)", not _untracked,
+        "run `git -C repo add -A` | " + " ".join(sorted(_untracked)[:4]))
+    _files = [f for f in subprocess.run(["git", "-C", REPO, "ls-files", "-co", "--exclude-standard"],
+                                        capture_output=True, text=True, encoding="utf-8",
+                                        errors="replace").stdout.splitlines() if f.strip()]
+    chk("the clone file list is non-trivial", len(_files) > 200, f"{len(_files)} files")
+    if shutil.which("Rscript") and len(_files) > 200:
+        _tmp = tempfile.mkdtemp(prefix="p4clone_")
+        try:
+            # A tracked file the build no longer writes makes copy2 raise, which ended this check as
+            # a traceback rather than a verdict. Missing paths are collected and reported instead.
+            _gone = []
+            for f in _files:
+                _src = os.path.join(REPO, f)
+                if not os.path.isfile(_src):
+                    _gone.append(f)
+                    continue
+                _dst = os.path.join(_tmp, f)
+                os.makedirs(os.path.dirname(_dst), exist_ok=True)
+                shutil.copy2(_src, _dst)
+            chk("every file git tracks still exists in the deposit", not _gone, str(_gone[:5]))
+            _env = dict(os.environ, CKM_P4_BASE=os.path.join(_tmp, "code").replace("\\", "/"))
+            _out = subprocess.run(["Rscript", "--vanilla", os.path.join(_tmp, "code", "figures", "fig1.R")],
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  env=_env, cwd=os.path.join(_tmp, "code", "figures"))
+            chk("Figure 1 renders from a CLONE-EQUIVALENT tree (it reads code/figures/data)",
+                _out.returncode == 0 and os.path.exists(os.path.join(_tmp, "code", "figures", "Figure1.png")),
+                (_out.stderr or "")[-300:])
+        finally:
+            shutil.rmtree(_tmp, ignore_errors=True)
+else:
+    chk("git available for the clone check", False, "git not on PATH — the clone check did NOT run")
 
 print("\n" + "=" * 92)
 print(f"RESULT: {len(OK)} verified, {len(BAD)} FAILED")

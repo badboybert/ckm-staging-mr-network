@@ -15,6 +15,15 @@ BMI      EAS_ZERO  BBJ instruments -> TPMI (zero overlap)    25,906   59      +0
   SBP->CKD : EUR +0.2808 (0.0571) vs BBJ +0.0979 (0.2972)  z = +0.604  P = 0.546
   BMI->CKD : EUR +0.1399 (0.0335) vs BBJ +0.4230 (0.1953)  z = -1.428  P = 0.153
 
-  The interaction is the comparison the paper reports; both are far from significant, so the
-  East Asian result is imprecision against a 2,117-case outcome, not a demonstrated
-  ancestry difference - and the larger Taiwanese outcomes above are positive for both edges.
+--- the same interaction against EVERY East Asian estimate (round 7b) ---
+  SBP->CKD : EUR +0.2808 (0.0571) vs EAS_BBJ  +0.0979 (0.2972)  z = +0.604  P = 0.546
+  SBP->CKD : EUR +0.2808 (0.0571) vs EAS_TPMI +0.2731 (0.1440)  z = +0.049  P = 0.961
+  SBP->CKD : EUR +0.2808 (0.0571) vs EAS_ZERO +0.2340 (0.0780)  z = +0.483  P = 0.629
+  BMI->CKD : EUR +0.1399 (0.0335) vs EAS_BBJ  +0.4230 (0.1953)  z = -1.428  P = 0.153
+  BMI->CKD : EUR +0.1399 (0.0335) vs EAS_TPMI +0.5691 (0.0712)  z = -5.455  P = 4.91e-08
+  BMI->CKD : EUR +0.1399 (0.0335) vs EAS_ZERO +0.2987 (0.0739)  z = -1.957  P = 0.0504
+
+  SBP->CKD shows no ancestry interaction against any East Asian estimate. BMI->CKD is larger
+  in East Asians: borderline against the zero-overlap design and strong against the
+  within-TPMI estimate, which shares its instrument and outcome sample and uses a
+  hospital-coded outcome (PheCode 585.3) against eGFR < 60 in Europeans.

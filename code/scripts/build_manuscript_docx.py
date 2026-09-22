@@ -207,6 +207,17 @@ for _r in _rows:
         for _extra in _parts[1:]:
             add_inline(_row[_i].add_paragraph(), _extra)
 assert len(_tbl.rows) == 4, f"Research Insights table has {len(_tbl.rows)} rows, expected 4"
+# Round 7b: the review found this table split across manuscript pages 3-4. The journal forbids manual
+# page breaks, so Word's own pagination controls keep it together: no row may break across a page, and
+# every paragraph in every row but the last keeps with the next (the Heading 1 style already keeps
+# with the table).
+from docx.oxml import OxmlElement as _OxE
+for _ri, _row in enumerate(_tbl.rows):
+    _row._tr.get_or_add_trPr().append(_OxE("w:cantSplit"))
+    if _ri < len(_tbl.rows) - 1:
+        for _cell in _row.cells:
+            for _p in _cell.paragraphs:
+                _p.paragraph_format.keep_with_next = True
 
 # ================= BODY =================
 add_body(doc, read("INTRODUCTION.md"), h1_title="Background")

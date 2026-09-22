@@ -1,8 +1,12 @@
-edge,eur_b,eur_se,eas_b,eas_se,z,p_int,note,verdict
-SBP→CKD,0.280768,0.05715,0.097859,0.297186,0.6043957203170329,0.5455805804183471,"SBP per-mmHg(EUR) vs per-SD(EAS) (per-SD, re-estimated on the primary pipeline; renal_contrast.csv)",not significant
-BMI→CKD,0.139929,0.033511,0.422973,0.195328,-1.4282040034094203,0.15323314866087948,"both per-SD (per-SD, re-estimated on the primary pipeline; renal_contrast.csv)",not significant
-BMI→HbA1c,0.225,0.02,-0.234,0.105,4.29,0.0,HbA1c scale non-comparable (Methods),interaction
-HbA1c→HF,0.048,0.02,-0.18,0.056,3.82,0.0001,HbA1c scale non-comparable (Methods),interaction
-TG→LDL,0.277,0.025,-0.115,0.051,6.86,0.0,both per-SD lipids,interaction
-HbA1c→TG,0.069,0.019,-0.091,0.033,4.21,0.0,HbA1c scale non-comparable (Methods),interaction
-T2D→HDL,-0.071,0.017,0.034,0.013,-4.97,0.0,T2D log-OR exposure; HDL per-SD,interaction
+edge,comparator,eur_b,eur_se,eas_b,eas_se,z,p_int,note,verdict
+SBP→CKD,Biobank Japan,0.280768,0.05715,0.097859,0.297186,0.6043957203170329,0.5455805804183471,SBP per-mmHg(EUR) converted to per-SD; re-estimated on the primary pipeline (renal_contrast.csv),not significant
+SBP→CKD,TPMI (within-cohort),0.280768,0.05715,0.273119,0.144029,0.04936331100225034,0.9606297660776277,SBP per-mmHg(EUR) converted to per-SD; re-estimated on the primary pipeline (renal_contrast.csv),not significant
+SBP→CKD,"zero-overlap (BBJ instruments, TPMI outcome)",0.280768,0.05715,0.234035,0.078021,0.48321335870187143,0.6289442511001763,SBP per-mmHg(EUR) converted to per-SD; re-estimated on the primary pipeline (renal_contrast.csv),not significant
+BMI→CKD,Biobank Japan,0.139929,0.033511,0.422973,0.195328,-1.4282040034094203,0.15323314866087948,both per-SD; re-estimated on the primary pipeline (renal_contrast.csv),not significant
+BMI→CKD,TPMI (within-cohort),0.139929,0.033511,0.569109,0.07119,-5.454550418344376,4.909690365988714e-08,both per-SD; re-estimated on the primary pipeline (renal_contrast.csv),interaction
+BMI→CKD,"zero-overlap (BBJ instruments, TPMI outcome)",0.139929,0.033511,0.298703,0.073897,-1.956782687926012,0.050373023311068285,both per-SD; re-estimated on the primary pipeline (renal_contrast.csv),not significant
+BMI→HbA1c,Biobank Japan,0.225,0.02,-0.234,0.105,4.29,1.78e-05,HbA1c scale non-comparable (Methods),interaction
+HbA1c→HF,Biobank Japan,0.048,0.02,-0.18,0.056,3.82,0.000134,HbA1c scale non-comparable (Methods),interaction
+TG→LDL,Biobank Japan,0.277,0.025,-0.115,0.051,6.86,6.96e-12,both per-SD lipids,interaction
+HbA1c→TG,Biobank Japan,0.069,0.019,-0.091,0.033,4.21,2.53e-05,HbA1c scale non-comparable (Methods),interaction
+T2D→HDL,Biobank Japan,-0.071,0.017,0.034,0.013,-4.97,6.8e-07,T2D log-OR exposure; HDL per-SD,interaction

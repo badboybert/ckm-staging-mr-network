@@ -53,7 +53,7 @@ sf1 <- ggplot(grid, aes(outcome, exposure)) +
   scale_x_discrete(position = "top") +
   labs(x = "Outcome", y = "Exposure",
        # DERIVED: this title read "Full 111-edge ..." and survived the completion to 132.
-       title = sprintf("Full %d-edge bidirectional causal network (EUR)", nrow(raw))) +
+       title = sprintf("Full %d-edge bidirectional MR network (EUR)", nrow(raw))) +
   coord_equal() +
   theme_ckm(legend = "right") +
   theme(axis.text.x = element_text(angle = 45, hjust = 0, vjust = 0),

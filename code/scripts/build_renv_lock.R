@@ -40,6 +40,10 @@ unlink(tmp, recursive = TRUE); dir.create(tmp, recursive = TRUE)
 renv::snapshot(project = tmp, packages = pkgs, lockfile = OUT,
                type = "packages", prompt = FALSE, force = TRUE)
 
+# Round 7c: renv writes platform line endings (CRLF on Windows) while the deposit's git index holds
+# LF, so every rebuild showed the whole lockfile as rewritten. Normalise to LF.
+.l <- readLines(OUT, warn = FALSE); .con <- file(OUT, open = "wb"); writeLines(.l, .con, sep = "\n"); close(.con)
+
 lock <- jsonlite::fromJSON(OUT)
 cat(sprintf("wrote %s\n", OUT))
 cat(sprintf("R version recorded : %s\n", lock$R$Version))

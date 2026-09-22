@@ -12,7 +12,7 @@ CKM_ROOT <- Sys.getenv("CKM_ROOT");   if (!nzchar(CKM_ROOT)) CKM_ROOT <- dirname
 SHARED_LIB <- Sys.getenv("CKM_SHARED_LIB")
 if (!nzchar(SHARED_LIB)) SHARED_LIB <- file.path(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
-# Step 18: CAUSE negative-control (specificity) — the verifier's requested binary->binary check.
+# Step 18: CAUSE negative-control (specificity) — the requested binary->binary check.
 # Take the cached CAD->HF merged data and PERMUTE the outcome SNP-effects across variants
 # (paired beta_hat_2/seb2/p2), destroying the true SNP->outcome relationship while keeping the
 # exposure instruments and marginal distributions intact. A correct pipeline must NOT return

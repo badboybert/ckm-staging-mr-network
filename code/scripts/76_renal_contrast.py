@@ -118,9 +118,28 @@ def main():
             f"({a['se_perSD']:.4f})  z = {z:+.3f}  P = {p:.3f}")
         inter.append((exp, z, p))
     out("")
-    out("  The interaction is the comparison the paper reports; both are far from significant, so the")
-    out("  East Asian result is imprecision against a 2,117-case outcome, not a demonstrated")
-    out("  ancestry difference - and the larger Taiwanese outcomes above are positive for both edges.")
+    # Round 7b (review): the text leans on the LARGER Taiwanese outcome, so the
+    # interaction must also be tested against it. Against Biobank Japan alone, "no interaction" is
+    # partly a statement about a 2,117-case outcome's standard error.
+    out("--- the same interaction against EVERY East Asian estimate (round 7b) ---")
+    allint = []
+    for exp in ("SBP", "BMI"):
+        e = [r for r in recs if r["exposure"] == exp and r["source"] == "EUR"][0]
+        for key in ("EAS_BBJ", "EAS_TPMI", "EAS_ZERO"):
+            a = [r for r in recs if r["exposure"] == exp and r["source"] == key][0]
+            z, p = z_test(e["b_perSD"], e["se_perSD"], a["b_perSD"], a["se_perSD"])
+            out(f"  {exp}->CKD : EUR {e['b_perSD']:+.4f} ({e['se_perSD']:.4f}) vs {key:8s} "
+                f"{a['b_perSD']:+.4f} ({a['se_perSD']:.4f})  z = {z:+.3f}  P = {p:.3g}")
+            allint.append(dict(exposure=exp, outcome="CKD", comparator=key, eur_b=e["b_perSD"],
+                               eur_se=e["se_perSD"], eas_b=a["b_perSD"], eas_se=a["se_perSD"],
+                               z=round(z, 4), p=p))
+    with io.open(os.path.join(RES, "renal_interaction.csv"), "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(allint[0].keys())); w.writeheader(); w.writerows(allint)
+    out("")
+    out("  SBP->CKD shows no ancestry interaction against any East Asian estimate. BMI->CKD is larger")
+    out("  in East Asians: borderline against the zero-overlap design and strong against the")
+    out("  within-TPMI estimate, which shares its instrument and outcome sample and uses a")
+    out("  hospital-coded outcome (PheCode 585.3) against eGFR < 60 in Europeans.")
     io.open(os.path.join(RES, "renal_contrast.txt"), "w", encoding="utf-8").write("\n".join(L) + "\n")
 
     print("\n--- SELF-CHECKS ---", flush=True)
@@ -134,7 +153,10 @@ def main():
         ("every SBP row is per SD after conversion",
          all(abs(r["b_perSD"] - r["b_native"] * (SD_SBP if r["units_native"] == "per mmHg" else 1))
              < 1e-6 * SD_SBP for r in recs if r["exposure"] == "SBP")),
-        ("no interaction reaches P < 0.05", all(p >= 0.05 for _, _, p in inter)),
+        ("no EUR-vs-Biobank-Japan interaction reaches P < 0.05", all(p >= 0.05 for _, _, p in inter)),
+        ("SBP->CKD: no interaction against ANY East Asian estimate",
+         all(r["p"] >= 0.05 for r in allint if r["exposure"] == "SBP")),
+        ("every EUR-vs-EAS comparison was computed (2 exposures x 3 comparators)", len(allint) == 6),
         ("the zero-overlap SBP->CKD estimate is positive and significant",
          [r for r in recs if r["exposure"] == "SBP" and r["source"] == "EAS_ZERO"][0]["p"] < 0.05),
     ]

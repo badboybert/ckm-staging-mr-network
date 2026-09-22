@@ -67,11 +67,13 @@ sf5 <- ggplot(d, aes(b, source, colour=source)) +
   scale_x_continuous(n.breaks=4) +
   # The threshold in the axis title is DERIVED from BONF above. It was hardcoded at the superseded
   # 0.05/111 = 4.5e-4 and disagreed with both the plotted shading and this figure's own legend.
-  labs(x=sprintf("IVW causal estimate (95%% CI)  |  filled = passes Bonferroni (p<%.1e)", BONF), y=NULL,
+  labs(x=sprintf("IVW MR estimate (95%% CI)  |  filled = passes Bonferroni (p<%.1e)", BONF), y=NULL,
        title="Headline edges hold under outcome-side UKB removal and in independent FinnGen") +
   theme_ckm(legend="top") +
   theme(axis.text.y=element_blank(), axis.ticks.y=element_blank(),
-        panel.spacing=unit(6,"pt"), strip.text=element_text(size=8))
+        panel.spacing=unit(6,"pt"), strip.text=element_text(size=8),
+        # Round 7b: the leftmost 0.00 tick label sat 0.6 pt past the page edge; a small left margin clears it
+        plot.margin=margin(5.5, 5.5, 5.5, 9))
 
 save_fig(sf5, "SupplFig5", 170, 132)
 cat("SF5 done:", nrow(d), "rows across", length(unique(d$edge)), "edges;",

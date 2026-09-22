@@ -576,7 +576,8 @@ write_sheet(wb, "S2_EUR_network",
     "IVW is the primary estimate; MR-Egger, weighted median, Egger intercept, Cochran Q, the derived "
     "heterogeneity I² = (Q − df)/Q, the Benjamini–Hochberg adjusted P (q) over this table, and liability-scale "
     "Steiger direction are reported for each edge. Effect "
-    "sizes: per-SD (continuous exposure) or per-log-OR (binary).",
+    "sizes: per standard deviation (continuous exposure) or per unit increase in log-odds liability "
+     "(binary exposure).",
     [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp","nSNP","int"),
      ("ivw_b","IVW β","b"),("ivw_se","IVW SE","se"),("ivw_p","IVW P","p"),
      ("bh_q","BH FDR (q)","p"),
@@ -644,7 +645,7 @@ write_sheet(wb, "S4_CAUSE",
      ("gamma_med","γ (median)","b"),("gamma_lo","γ low","b"),("gamma_hi","γ high","b"),
      ("eta_med","η (median)","b"),("q_med","q (median)","b"),("verdict","Verdict","str")],
     read_csv("cause_headline.csv"),
-    note="CAD→HF strongly causal; CAD→T2D and HF→T2D causal (reciprocal feedback); T2D→HF and HbA1c→T2D return as sharing.")
+    note="For CAD→HF the causal model is strongly favoured; for CAD→T2D and HF→T2D it is favoured (reciprocal feedback); T2D→HF and HbA1c→T2D return as sharing.")
 
 # ---------- S4b: CAUSE neg control ----------
 write_sheet(wb, "S4b_CAUSE_negcontrol",
@@ -685,7 +686,30 @@ def rename_verdicts(rows, keys):
     return rows
 
 
+# Round 8b (review). The ledger is a DERIVED output of forward_local_edges.csv, and it shipped
+# for seven weeks older than that input - across the round-7 HbA1c provenance correction, which
+# flips exactly one Steiger call. Nothing noticed, because no gate compared the two sheets and no
+# gate compared their timestamps. Both are asserted now, before the sheet is written.
+_LEDGER_SRC = os.path.join(RES, "staging_ledger_native.csv")
+_LEDGER_IN = os.path.join(RES, "forward_local_edges.csv")
+assert os.path.getmtime(_LEDGER_SRC) >= os.path.getmtime(_LEDGER_IN), (
+    "staging_ledger_native.csv is OLDER than forward_local_edges.csv: re-run "
+    "scripts/57_ledger_native.py before building the workbook")
 _LEDGER = rename_verdicts(read_csv("staging_ledger_native.csv"), ["verdict"])
+# Cross-sheet identity: S5's reverse-edge Steiger call is the same fact as S2's, read from the same
+# file, so the two sheets must agree edge by edge.
+_S2_STEIGER = {(r["exposure"], r["outcome"]): str(r.get("steiger_correct", "")).strip().upper()
+               for r in read_csv("forward_local_edges.csv")}
+for _r in _LEDGER:
+    _rev = _r.get("rev_edge", "")
+    if "->" not in _rev and "\u2192" not in _rev:
+        continue
+    _x, _y = _rev.replace("\u2192", "->").split("->")[:2]
+    _s2 = _S2_STEIGER.get((_x.strip(), _y.strip()))
+    _s5 = str(_r.get("rev_steiger_correct", "")).strip().upper()
+    assert _s2 is None or _s2 == _s5, (
+        "S5 and S2 disagree on the Steiger call for %s->%s: S5 says %s, S2 says %s"
+        % (_x, _y, _s5, _s2))
 _LEDGER_VC = {}
 for _r in _LEDGER:
     _LEDGER_VC[_r["verdict"]] = _LEDGER_VC.get(_r["verdict"], 0) + 1
@@ -709,18 +733,21 @@ write_sheet(wb, "S5_staging_ledger",
      ("legacy_mde","80% MDE (reference only)","b"),("legacy_tost_p","Fixed-bound TOST P (reference only)","b")],
     _LEDGER,
     note="Verdict vocabulary. CONCORDANT = the reverse 95%% confidence interval lies entirely inside the "
-         "negligibility bound, or the reverse edge is Steiger-wrong-direction (a confounded or index-event "
-         "signal, not reverse causation). INDETERMINATE = the interval spans both zero and the bound, so a "
+         "negligibility bound, or the reverse edge is Steiger-wrong-direction, so it is not treated as "
+         "directionally supported evidence of a reverse effect (confounding, index-event bias and other "
+         "pleiotropic mechanisms remain possible). INDETERMINATE = the interval spans both zero and the bound, so a "
          "null and a material reverse effect cannot be separated. REVERSE_SUPPORTED = a directionally "
          "supported reverse association: the reverse edge excludes zero, exceeds the bound, is "
          "Steiger-correct and carries no directional pleiotropy. REVERSE_CAVEATED = statistically supported "
          "but pleiotropy-caveated: as REVERSE_SUPPORTED, except that the reverse edge's MR-Egger intercept "
-         "is non-zero (P < 0.05), so the reverse signal is real while its magnitude is pleiotropy-inflated. "
+         "is non-zero (P < 0.05), so the estimate is statistically non-null but pleiotropy-caveated; its causal "
+          "interpretation and magnitude are uncertain. "
          "Counts here: %d concordant, %d indeterminate, %d reverse-supported (HF→T2D, Stroke→T2D) and %d "
          "reverse-caveated (CAD→SBP index-event; CAD→T2D feedback-with-caveat, consistent with the "
          "pleiotropy-robust re-estimation of the same reverse edges — a different estimator set on the same "
          "data, not an independent replication). All four reverse effects point into a lower-stage trait as "
-         "feedback or an index-event effect, not reverse stage progression. BMI→Stroke is flagged "
+         "compatible with feedback, index-event bias and/or residual pleiotropy rather than reverse stage "
+          "progression. BMI→Stroke is flagged "
          "borderline: its reverse CI limit (+0.0505) sits 0.0005 from the 0.05 SD bound, so that verdict "
          "would flip under trivial re-rounding. The last two columns are retained for reference only and "
          "are not used to adjudicate any verdict."
@@ -737,8 +764,8 @@ write_sheet(wb, "S5b_ledger_bound_sensitivity",
     "scenarios, from very tight (odds ratio 1.01 / 0.5 mmHg / 0.02 SD) to very loose (odds ratio 1.20 / 5 mmHg / "
     "0.20 SD); the PRIMARY column is the rule reported in Table S5. The concordant/indeterminate split is "
     "bound-conditional, but the falsification claim is not: under every scenario each reverse effect in the "
-    "REVERSE_SUPPORTED and REVERSE_CAVEATED family runs from a stage-4 disease into a stage-2 trait, as feedback or "
-    "an index-event effect, and none reverses the staging order.",
+    "REVERSE_SUPPORTED and REVERSE_CAVEATED family runs from a stage-4 disease into a stage-2 trait — compatible "
+    "with feedback, index-event bias and/or residual pleiotropy — and none reverses the staging order.",
     [("transition","Transition","str"),
      ("very tight","Very tight","str"),("tight","Tight","str"),("PRIMARY","PRIMARY","str"),
      ("loose","Loose","str"),("very loose","Very loose","str"),
@@ -943,7 +970,8 @@ write_sheet(wb, "S10_standardised",
     "rescaling (EUR per-mmHg → per-SD, SD = 19.3 mmHg), computed from the full-precision IVW estimate rather than "
     "the rounded native value shown. Magnitudes are comparable only where BOTH the exposure and the outcome are on "
     "a common scale in the two ancestries: HbA1c and eGFR are read on sign concordance alone (Table S15), so every "
-    "edge with either trait on either side is flagged not magnitude-comparable rather than rescaled.",
+    "edge with either trait on either side is flagged not magnitude-comparable rather than rescaled. In the "
+    "units columns, \"per-log-OR\" is shorthand for per unit increase in log-odds liability of a binary trait.",
     [("edge","Edge","str"),("exp_units_eur","EUR units","str"),("exp_units_eas","EAS units","str"),
      ("out_units","Outcome units","str"),("EUR_b","EUR β (native)","b"),("EAS_b","EAS β (native)","b"),
      ("EUR_b_perSD","EUR β (per-SD)","b"),("EAS_b_perSD","EAS β (per-SD)","b"),
@@ -963,13 +991,48 @@ write_sheet(wb, "S11_Steiger",
      ("exp_binary","Exp. binary","str"),("out_binary","Out. binary","str")],
     read_csv("steiger_lor.csv"))
 
+# Round 8b (review). The caption and the footnote each named a distortion-significant SET by
+# hand, and nothing compared either to the sheet - which is how the caption said "only HF->CAD" one
+# sentence after nominating the distortion test as the criterion, while the footnote said five. The
+# set and the largest edge are derived here and asserted, so neither sentence can drift again.
+_PRESSO = read_csv("mrpresso_all_edges.csv")
+_PR_FULL = [r for r in _PRESSO if r["tier"] == "full"]
+
+
+def _dist_sig(r):
+    d = str(r["distortion_p"]).strip()
+    return d.startswith("<") or (d not in ("", "NA") and float(d) < 0.05)
+
+
+_PR_SIG = ["%s\u2192%s" % (r["exposure"], r["outcome"]) for r in _PR_FULL if _dist_sig(r)]
+_PR_WORST = max(_PR_FULL, key=lambda r: abs(float(r["raw_b"]) - float(r["corrected_b"])))
+assert sorted(_PR_SIG) == sorted(["HF\u2192CAD", "HF\u2192Stroke", "T2D\u2192HbA1c", "T2D\u2192HDL", "T2D\u2192SBP"]), \
+    "S11b names five distortion-significant edges; the sheet now holds %s" % _PR_SIG
+assert "%s\u2192%s" % (_PR_WORST["exposure"], _PR_WORST["outcome"]) == "HF\u2192CAD", \
+    "S11b calls HF\u2192CAD the largest distortion; it is now %s\u2192%s" % (_PR_WORST["exposure"], _PR_WORST["outcome"])
+assert len(_PR_FULL) == 10, "S11b says ten edges got the full battery; the sheet has %d" % len(_PR_FULL)
+# Every S11b row must be on the SAME instrument set as the same edge in S2. Four X->SBP rows were
+# not: this script predated the strict-SBP promotion and harmonised against the superseded
+# position-only extraction, so S11b and S2 disagreed on nSNP and beta for one edge in fifteen.
+_S2_NB = {(r["exposure"], r["outcome"]): (int(r["nsnp"]), float(r["ivw_b"]))
+          for r in read_csv("forward_local_edges.csv")}
+for _r in _PRESSO:
+    _k = (_r["exposure"], _r["outcome"])
+    assert _k in _S2_NB, "S11b holds %s->%s, which is not a Bonferroni-significant edge" % _k
+    _n2, _b2 = _S2_NB[_k]
+    assert int(_r["nsnp_harmonised"]) == _n2 and abs(float(_r["raw_b"]) - _b2) < 1e-9, \
+        "S11b and S2 disagree on %s->%s: n %s vs %s, beta %s vs %s" % (
+            _k[0], _k[1], _r["nsnp_harmonised"], _n2, _r["raw_b"], _b2)
+
 write_sheet(wb, "S11b_PRESSO",
     "Table S11b | MR-PRESSO across EVERY Bonferroni-significant edge (tiered: full global, outlier-corrected and "
     "distortion battery for edges with at most 130 harmonised instruments; global test alone above that, since the "
     "outlier and distortion tests scale with resampling count times squared instrument count). The global test is "
     "significant for every edge, which is expected at these instrument counts and indicates heterogeneity rather "
-    "than bias; the interpretable quantity is the distortion test. Only HF→CAD is materially distorted by outlier "
-    "correction (raw 0.807 → corrected 0.509; 13 outliers; distortion P < 0.001).",
+    "than bias; the interpretable quantity is the distortion test. Among the ten fully-tested edges it is "
+    "significant for five (HF→CAD, HF→Stroke, T2D→HbA1c, T2D→HDL, T2D→SBP); the largest distortion, and "
+    "the only one among the headline edges, is HF→CAD (raw 0.807 → corrected 0.509; 13 outliers; "
+    "distortion P < 0.001).",
     [("exposure","Exposure","str"),("outcome","Outcome","str"),("tier","Tier","str"),
      ("nsnp_harmonised","nSNP harmonised","int"),
      ("raw_b","Raw β","b"),("raw_p","Raw P","p"),
@@ -998,7 +1061,8 @@ write_sheet(wb, "S12_UKBfree_sensitivity",
     "Table S12 | UK-Biobank-free outcome-side sensitivity analysis. Headline European edges re-estimated against "
     "UK-Biobank-free outcome GWAS (CARDIoGRAM CAD, HERMES-noUKB HF, Mahajan-noUKB T2D, MEGASTROKE, CKDGen) and the "
     "fully independent FinnGen R12. All %s headline forward edges retain sign and Bonferroni significance at "
-    "0.05/132; the staging order rebuilt on these outcomes stays beyond chance (concordance %s, exact P = %s main; "
+    "0.05/132; the staging order rebuilt on these outcomes stays beyond the label-permutation null "
+    "(concordance %s, exact P = %s main; "
     "%s, exact P = %s FinnGen). Four Stroke-as-exposure directions have no UK-Biobank-free counterpart and retain their "
     "primary estimates. This removes outcome-side overlap only — the BMI and SBP exposure GWAS still include "
     "UK Biobank." % (_h.group(1), _m.group(1), _sci(_m.group(2)), _f.group(1), _sci(_f.group(2))),
@@ -1035,22 +1099,38 @@ NET12_COLS = [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp",
 # from the sheet's own source file rather than described.
 _CKDN = read_csv("network_ckd.csv")
 _HFCKD = next(r for r in _CKDN if r["exposure"] == "HF" and r["outcome"] == "CKD")
+_BMICKD = next(r for r in _CKDN if r["exposure"] == "BMI" and r["outcome"] == "CKD")
+_SBPCKD = next(r for r in _CKDN if r["exposure"] == "SBP" and r["outcome"] == "CKD")
+_CKD_NS = sorted(int(r["nsnp"]) for r in _CKDN if r["exposure"] == "CKD")
+_CKD_N_LO, _CKD_N_HI = _CKD_NS[0], _CKD_NS[-1]
 assert float(_HFCKD["ivw_p"]) > _S2_BONF, \
     "S13 caption calls HF→CKD nominal, but its IVW P now clears the network Bonferroni threshold"
+# Round 8b (review): the tier sentence used to assert only the HF demotion - a backward-looking
+# gate aimed at a defect a previous round had already fixed - so it never noticed that the ROBUST
+# tier claimed a weighted-median threshold BMI misses by 71x. Each clause is now asserted.
+assert float(_BMICKD["ivw_p"]) < _S2_BONF and float(_SBPCKD["ivw_p"]) < _S2_BONF, \
+    "S13 calls BMI and SBP robust on IVW, but one no longer clears the network Bonferroni threshold"
+assert float(_SBPCKD["wm_p"]) < _S2_BONF, "S13 says SBP's weighted median clears the threshold"
+assert _S2_BONF < float(_BMICKD["wm_p"]) < 0.05, \
+    "S13 calls BMI's weighted median nominal; it is now either significant or null"
+assert len(_CKD_NS) == 3, f"expected 3 CKD-as-exposure edges, found {len(_CKD_NS)}"
 write_sheet(wb, "S13_CKD_node",
     "Table S13 | Binary chronic-kidney-disease (CKD) node (Wuttke 2019, GCST008065), a kidney-damage endpoint "
     "distinct from the quantitative eGFR node. Risk-factor→CKD edges fall in graded tiers: robust (BMI, SBP: "
-    "IVW and weighted median significant past the network Bonferroni threshold, clean Egger intercept); nominal "
+    "IVW significant past the network Bonferroni threshold with a concordant weighted median and a clean Egger "
+    "intercept — SBP’s weighted median also clears that threshold, BMI’s is nominal at P = %s); nominal "
     "(HF: IVW P = %s, above the network Bonferroni threshold of %s, with a concordant weighted median but only "
     "%s instruments); and pleiotropy-suspect (HDL, TG: weighted median null, significant Egger intercept). "
-    "CKD→cardiovascular edges are null but underpowered (~24 instruments)."
-    % ("%.3f" % float(_HFCKD["ivw_p"]), _sci(_S2_BONF), _HFCKD["nsnp"]),
+    "CKD→cardiovascular edges are null but underpowered (24 clumped instruments, %s–%s after harmonisation)."
+    % ("%.3f" % float(_BMICKD["wm_p"]), "%.3f" % float(_HFCKD["ivw_p"]), _sci(_S2_BONF),
+       _HFCKD["nsnp"], _CKD_N_LO, _CKD_N_HI),
     NET16_COLS, _CKDN,
     # Round 5. The fourth surface of the stale main-figure class: old main Figure 5 became
     # Supplementary Figure S6 in the 2026-07-25 migration, whose rewrite touched .md sources only.
     # This is a Python string inside a workbook note — a surface no rewrite and, until Gate F21 was
     # extended to panels and cells, no gate had ever opened.
-    note="This node is distinct from the Zheng-replication SBP→CKD / BMI→CKD comparison shown for the ancestry-divergence analysis (Supplementary Figure S6a), which uses a separate CKD analysis.")
+    # Round 7b: that comparison moved from Supplementary Figure S6a to main Figure 4e.
+    note="Distinct from the quantitative eGFR node. Its SBP and BMI rows are also the European arm of the cross-ancestry SBP→CKD / BMI→CKD comparison in Figure 4e, where SBP is converted from per mmHg to per standard deviation (19.3 mmHg).")
 
 # ---------- S14: sample-overlap structure ----------
 S14_COLS = [("item","GWAS / design","str"),("role","Role","str"),("anc","Ancestry","str"),
@@ -1172,7 +1252,7 @@ _WHR = [r for r in _WHR_ALL if r["outcome"] not in RETIRED_HF_OUTCOMES]
 assert _WHR, "S18: every WHRadjBMI row was filtered out"
 write_sheet(wb, "S18_WHRadjBMI",
     "Table S18 | Adiposity distribution independent of overall mass (WHRadjBMI; Pulit 2019, 694,649 European, "
-    "combined-sex). Central fat distribution is consistent with a causal effect on CAD and T2D but not on heart "
+    "combined-sex). Central fat distribution showed MR associations with CAD and T2D but not with heart "
     "failure: no WHRadjBMI–HF association was detected. Because the exposure is conditioned on BMI and the "
     "estimates are heterogeneous, this does not establish whether overall mass or fat distribution carries the "
     "risk. Steiger filtering was not applied to these edges.",
@@ -1186,8 +1266,9 @@ assert len(_cc) == 1, f"expected exactly one CAD->CAD positive-control row, foun
 _XC_CADCAD, _XC_CADCAD_P = float(_cc[0]["ivw_b"]), float(_cc[0]["ivw_p"])
 write_sheet(wb, "S19_crosscohort",
     "Table S19 | Zero-overlap cross-cohort East Asian MR: Biobank Japan instruments against Taiwan (TPMI) outcomes, "
-    "sharing no participants (a clean two-sample design addressing within-cohort overlap). The core cascade "
-    "(BMI→CAD/HF, LDL/TC→CAD, HbA1c→T2D, SBP→stroke) replicates with no overlap; BMI→T2D does not (null cross-cohort "
+    "sharing no participants (a clean two-sample design addressing within-cohort overlap). The forward "
+    "directions BMI→CAD/HF, LDL/TC→CAD, HbA1c→T2D and SBP→stroke are retained with no overlap, while "
+    "SBP→CAD and SBP→HF are not; BMI→T2D does not either (null cross-cohort "
     "and within-BBJ, significant only within TPMI), a discrepancy compatible with overlap and/or "
     "cohort differences rather than attributable to either alone.",
     NET12_COLS, _XC19,
@@ -1196,8 +1277,9 @@ write_sheet(wb, "S19_crosscohort",
     # coronary outcome - so it is labelled as instrument validation, with the estimate READ from the
     # row rather than typed, so the sentence cannot drift from the table above it.
     note="Liftover hg19→hg38; allele-compatibility checked at extraction. SBP→CAD/HF attenuate to null "
-         "cross-cohort (SBP→stroke survives), consistent with reduced power of the smaller blood-pressure "
-         f"instrument set. The CAD→CAD row is not a causal self-edge: it applies the Biobank Japan coronary "
+         "cross-cohort (SBP→stroke survives) at standard errors no larger than the within-cohort "
+         "estimates, so power does not explain the attenuation; within-cohort inflation and "
+         f"outcome-definition differences remain open. The CAD→CAD row is not a causal self-edge: it applies the Biobank Japan coronary "
          f"instruments to the independent Taiwan coronary outcome and is reported as instrument / "
          f"positive-control validation of the cross-cohort design (β = {_XC_CADCAD:+.3f}, "
          f"*P* = {_sci(_XC_CADCAD_P)}).")

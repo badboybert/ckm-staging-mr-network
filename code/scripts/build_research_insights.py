@@ -49,11 +49,11 @@ SECTIONS = [
     ]),
     ("What is new?", 3, [
         "All 132 directed edges among 12 CKM traits were estimated bidirectionally in Europeans.",
-        "It quantifies that split: about 80% of the BMI-heart-failure effect bypasses CAD.",
+        "In the specified model, ~80% of the BMI–HF association was not CAD-mediated.",   # round 7c: "that split" had no antecedent in its cell
         "Stage concordance beat a label permutation but NOT a degree-preserving null.",
     ]),
     ("How might this study influence clinical practice?", 1, [
-        "Supports adiposity-directed, not glycaemia-directed, heart-failure prevention research.",
+        "Supports research on adiposity-related HF pathways beyond CAD; therapies were not compared.",
     ]),
 ]
 

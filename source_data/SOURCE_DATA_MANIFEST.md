@@ -10,18 +10,18 @@ cannot fall out of step with the figures.
 | Figure 1 (panel data preparation) | `fig1_edges.csv`, `fig1_permnull.csv`, `fig1_poscontrols.csv`, `fig1_staging_stat.csv` | figures/data |
 | Figure 2 | `fig2_mediation.csv`, `hf_subtype_heterogeneity.csv`, `mediation_covariance_sensitivity.csv`, `mvmr_cascade.csv`, `mvmr_robust.csv`, `network_hfsubtypes_allcause.csv` | figures/data, results |
 | Figure 3 | `cause_headline.csv`, `cause_negcontrol_pairs.csv`, `fig3_h5_estimators.csv`, `forward_local_edges.csv`, `mrpresso_headline.csv`, `mvmr_apob.csv`, `mvmr_lipid_fulldensity.csv`, `suppfig3_scatter.csv`, `suppfig3_slopes.csv` | figures/data, figures/suppfig_data, results |
-| Figure 4 | `eur_vs_eas_comparison.csv`, `fig1_permnull.csv`, `fig1_staging_stat.csv`, `fig4_portability.csv`, `fig4_portability_meta.csv`, `interaction_global_scale.csv`, `network_crosscohort_bbj_tpmi.csv`, `suppfig6_null_BBJ.csv`, `suppfig6_null_TPMI.csv`, `suppfig6_observed.csv`, `tpmi_bbj_eur_comparison.csv` | figures/data, figures/suppfig_data, results |
+| Figure 4 | `eur_vs_eas_comparison.csv`, `fig1_permnull.csv`, `fig1_staging_stat.csv`, `fig4_portability.csv`, `fig4_portability_meta.csv`, `fig5_source.csv`, `interaction_global_scale.csv`, `network_crosscohort_bbj_tpmi.csv`, `suppfig6_null_BBJ.csv`, `suppfig6_null_TPMI.csv`, `suppfig6_observed.csv`, `tpmi_bbj_eur_comparison.csv` | figures/data, figures/suppfig_data, results |
 | Figure 4b (staging permutation nulls) | `forward_local_edges.csv`, `network_eas_edges.csv`, `network_tpmi_full.csv`, `suppfig6_observed.csv` | figures/suppfig_data, results |
 | prep_fig5.py | `eur_vs_eas_comparison.csv`, `fig5_source.csv`, `koges_triangulation.csv`, `network_eas_edges.csv`, `network_eas_meta_fixed.csv`, `network_eas_meta_random.csv`, `network_tpmi_full.csv`, `renal_contrast.csv` | figures/suppfig_data, results |
-| prep_newpanels.py | `fig1_bootstrap.csv`, `fig1_cac_staging.csv`, `fig1_constrained_nulls.csv`, `fig1_loo.csv`, `fig1_null_robustness.csv`, `fig2_mediation.csv`, `fig3_h5_estimators.csv`, `fig4_portability.csv`, `fig4_portability_meta.csv`, `fig5_interaction.csv`, `renal_contrast.csv` | figures/data, results |
+| prep_newpanels.py | `fig1_bootstrap.csv`, `fig1_cac_staging.csv`, `fig1_constrained_nulls.csv`, `fig1_loo.csv`, `fig1_null_robustness.csv`, `fig2_mediation.csv`, `fig3_h5_estimators.csv`, `fig4_portability.csv`, `fig4_portability_meta.csv`, `fig5_interaction.csv`, `interaction_global_scale.csv`, `mediation_covariance_sensitivity.csv`, `renal_contrast.csv` | figures/data, results |
 | Supplementary Figure S1 | `forward_local_edges.csv` | results |
 | Supplementary Figure S2 | `forward_local_edges.csv` | results |
 | Supplementary Figure S3 | `forward_local_edges.csv`, `suppfig3_scatter.csv`, `suppfig3_slopes.csv` | figures/suppfig_data, results |
 | Supplementary Figure S4 | `forward_local_edges.csv`, `leaveoneout_headline.csv` | results |
 | Supplementary Figure S5 | `forward_local_edges.csv`, `sensitivity_noukb_edges.csv`, `suppfig5_source.csv` | figures/suppfig_data, results |
-| Supplementary Figure S6 | `fig5_source.csv`, `forward_local_edges.csv`, `interaction_global_scale.csv`, `network_whradjbmi.csv` | figures/suppfig_data, results |
+| Supplementary Figure S6 | `fig5_source.csv`, `forward_local_edges.csv`, `interaction_global_scale.csv`, `network_whradjbmi.csv`, `tpmi_bbj_eur_comparison.csv` | figures/suppfig_data, results |
 | Supplementary Figure S7 | `fig1_staging_stat.csv`, `fig2_mediation.csv`, `mvmr_apob.csv`, `mvmr_lipid_fulldensity.csv` | figures/data, results |
-| Supplementary Tables S1–S22 | `edges_standardised.csv`, `koges_triangulation.csv`, `steiger_lor.csv`, `network_eas_meta_fixed.csv`, `network_eas_meta_random.csv` (plus the figure files above) | results |
+| Supplementary Tables S1–S22 | `edges_standardised.csv`, `koges_triangulation.csv`, `steiger_lor.csv`, `network_eas_meta_fixed.csv`, `network_eas_meta_random.csv`, `renal_interaction.csv` (plus the figure files above) | results |
 
 ## Not shipped as files
 Per-edge pipeline intermediates (`data/instruments/<EXPOSURE>.clumped.tsv`,

@@ -13,7 +13,7 @@ STAGE-3 CROSS-STAGE EDGES (all forward, Steiger-correct):
 
 STAGING TEST WITH THE STAGE-3 TIER (13 nodes, 147 edges, Bonferroni 0.05/147):
   concordance = 0.941 (32/34 forward cross-stage); permutation P = 1.2e-4 (exact, 3/25,740).
-  vs 132-edge no-stage-3: 0.926, P=1.5e-3. Adding a genuine stage-3 tier IMPROVES both.
+  vs 132-edge no-stage-3: 0.926, P=1.0e-3. Adding a genuine stage-3 tier IMPROVES both.
 
 CAVEAT (disclose): CAC->CAD rests on 5 instruments (harmonised file has 6; the 9p21 lead rs4977575
 is dropped by harmonise action=2 as an ambiguous G/C palindrome at EAF~0.50). It is pleiotropy-prone

@@ -40,14 +40,17 @@ FIG = os.path.join(BASE, "figures")
 
 # The body sections an editor reads. FIGURE_LEGENDS is included because its abbreviations are read
 # alongside the figures; ABSTRACT because CVD asks that abbreviations be minimised there.
+# Round 8b (review): TABLES and RESEARCH_INSIGHTS ship inside the manuscript .docx, so an
+# abbreviation used only there was invisible to this scan - which is how CVD, used three times
+# in the shipped manuscript, was dropped from the list this round.
 SECTIONS = ["ABSTRACT", "INTRODUCTION", "METHODS", "RESULTS", "DISCUSSION",
-            "CONCLUSIONS", "FIGURE_LEGENDS"]
+            "CONCLUSIONS", "FIGURE_LEGENDS", "TABLES", "RESEARCH_INSIGHTS"]
 
 GLOSSES = {
     # ---- traits and phenotypes in the network ----
     "CKM":       "cardiovascular–kidney–metabolic",
     "CVD":       "cardiovascular disease",
-    "BMI":       "body-mass index",
+    "BMI":       "body mass index",
     "T2D":       "type 2 diabetes",
     "DM":        "diabetes mellitus",
     "CAD":       "coronary artery disease",
@@ -65,7 +68,7 @@ GLOSSES = {
     "CAC":       "coronary artery calcium",
     "ApoB":      "apolipoprotein B",
     "WHR":       "waist-to-hip ratio",
-    "WHRadjBMI": "waist-to-hip ratio adjusted for body-mass index",
+    "WHRadjBMI": "waist-to-hip ratio adjusted for body mass index",
     # ---- methods and statistics ----
     "MR":        "Mendelian randomization",
     "MVMR":      "multivariable Mendelian randomization",
@@ -118,11 +121,16 @@ SOFTWARE = {"TwoSampleMR", "RadialMR", "MRPRESSO", "PLINK", "SAIGE", "REGENIE", 
 GENES = {"CDKAL1", "CDKN2A", "HHEX", "KCNQ1", "SLC30A8", "HNF1B", "MC4R", "CETP", "FTO",
          "APOE", "LPA", "PCSK9", "ITIH3", "ITIH4", "FGFR4", "LARP4B", "ARG1"}
 NOT_ABBREV = {
+    "NOT",                                    # emphatic all-caps in Table 1 and the Insights
     "UK", "Biobank",                          # parts of "UK Biobank", glossed as UKB
     "GRCh37", "GRCh38",                       # genome builds
     "INFO",                                   # imputation quality field name
     "NBDC", "FTP",                            # data-portal names appearing in Methods paths
     "FinnGen",                                # cohort proper name, not an abbreviation
+    "REVEAL",                                 # trial acronym; the reference list carries the
+                                              # HPS3/TIMI55-REVEAL Collaborative Group's full name.
+                                              # Pre-existing: v4.4 shipped it unexpanded because this
+                                              # checker was not run in that build.
     "DerSimonian", "Hartung", "Knapp", "Laird", "Steiger", "Cochran",  # surnames in method names
 }
 # Structural tokens the regex sees but which carry no expansion: units, roman numerals, statistics,

@@ -69,7 +69,17 @@ if (!file.exists(OUTC)) {
 for (i in seq_len(nrow(sig))) {
   exp <- sig$exposure[i]; out <- sig$outcome[i]; key <- paste0(exp, "__", out)
   if (key %in% done) next
-  ef <- file.path(INSTR, paste0(exp, ".clumped.tsv")); of <- file.path(HARM, paste0(key, ".outcome.tsv"))
+  ef <- file.path(INSTR, paste0(exp, ".clumped.tsv"))
+  # Round 8b (review). This script predates the strict-SBP promotion (63_sbp_strict_mr.R), so it
+  # harmonised the X->SBP edges against the POSITION-ONLY extraction that Table S21 declares
+  # superseded - putting four S11b rows on a different instrument set from the same edge in Table S2.
+  # The primary extraction is used where one exists, and the choice is asserted rather than assumed.
+  of <- file.path(HARM, paste0(key, ".outcome.tsv"))
+  if (out == "SBP") {
+    strict <- file.path(HARM, paste0(key, ".strict.outcome.tsv"))
+    if (!file.exists(strict)) stop(sprintf("no strict SBP extraction for %s; S2 reports the strict numbers", key))
+    of <- strict
+  }
   if (!file.exists(ef) || !file.exists(of)) { cat(sprintf("%-16s : missing files\n", key)); next }
   e <- tryCatch(fmt_exp(ef), error=function(z) NULL); o <- tryCatch(fmt_out(of), error=function(z) NULL)
   if (is.null(e) || is.null(o) || nrow(o) == 0) { cat(sprintf("%-16s : no data\n", key)); next }

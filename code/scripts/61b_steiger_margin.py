@@ -2,7 +2,7 @@
 """Step 61b: CORRECTS the reading of step 61.
 
 Step 61 swept prevalence over clinically plausible grids for every binary-involving staging edge and
-reported "0 direction flips in 330 combinations". An adversarial check showed that result is close to
+reported "0 direction flips in 330 combinations". A follow-up check showed that result is close to
 VACUOUS: in TwoSampleMR::get_r_from_lor, prevalence enters only through get_population_allele_
 frequency (a small nudge to the allele frequency); it does not enter the residual-variance term. I
 measured it directly:

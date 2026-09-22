@@ -48,6 +48,13 @@ seg <- data.frame(
   xe=c(1,   1,   2,   2,   2,   3,   2,   3),
   ye=c(1.1, -1.1,0,   0,   0,   0,   0,   0),
   kind=c("cascade","cascade","cascade","cascade","cascade","cascade","direct","direct"))
+# Round 7c: every edge ended at a node CENTRE, under a disc drawn on top, so the schematic showed no
+# arrowheads. Pull each end back to the disc rim, in the data units of this layout (a size-13 disc is
+# ~0.12 x-units and ~0.55 y-units across at the round-7c panel height), as Figure 1a does.
+.rx <- 0.165; .ry <- 0.80   # round 7d: measured on the render; 0.13/0.62 left heads under the discs
+.dx <- seg$xe - seg$x; .dy <- seg$ye - seg$y
+.len <- pmax(sqrt((.dx/.rx)^2 + (.dy/.ry)^2), 1e-9)
+seg$xe <- seg$xe - .dx/.len; seg$ye <- seg$ye - .dy/.len
 pm_t2d <- med$pm_product[med$exposure=="T2D"]; pm_t2d_d <- med$pm_diff[med$exposure=="T2D"]
 pm_bmi <- 100 - med$pm_product[med$exposure=="BMI"]
 pa <- ggplot() +
@@ -56,29 +63,35 @@ pa <- ggplot() +
   geom_curve(data=seg[seg$kind=="direct",], aes(x=x,y=y,xend=xe,yend=ye), curvature=-0.34,
              linewidth=1.1, colour=POS_COL, arrow=arrow(length=unit(5,"pt"),type="closed")) +
   annotate("segment", x=1.1, y=1.0, xend=2.9, yend=0.12, linewidth=0.5, colour="grey72", linetype="21") +
-  geom_point(data=nd, aes(x,y), shape=21, size=15, fill=nd$col, colour="white", stroke=0.5) +
-  geom_text(data=nd, aes(x,y,label=node), size=FS/.pt-1.3, fontface=2, lineheight=0.85) +
+  geom_point(data=nd, aes(x,y), shape=21, size=13, fill=nd$col, colour="white", stroke=0.5) +
+  geom_text(data=nd, aes(x,y,label=node), size=FS/.pt-1.7, fontface=2, lineheight=0.85) +   # round 7c: fits the size-13 disc
   # NB: this label must be drawn AFTER the nodes (they are opaque and would paint over it) and placed
   # in the empty band BELOW the CAD-HF axis — x~1.3 is clipped by T2D, x~1.6 is clipped by CAD.
-  annotate("label", x=2.05, y=-0.85,
+  annotate("label", x=2.05, y=-1.36,
            label="no CAD-independent T2D→HF effect\n(compatible with CAD mediation)",
-           colour="grey35", size=FS/.pt-1.7, lineheight=0.9, fill="white") +
+           colour="grey35", size=PT(6.5), lineheight=0.95, fill="white") +
   # 2026-07-26: "~80% DIRECT" -> "~80% not via CAD". MVMR estimates a component conditional on the
   # included exposures; it does not exclude unmeasured mediators, so an unqualified "DIRECT" on the
   # panel over-reads what the model identifies. The prose already says "not mediated through CAD".
-  annotate("label", x=1.55, y=2.45,
-           label=sprintf("adiposity → HF: ~%d%% not via CAD (common driver)", pm_bmi),
-           colour=POS_COL, size=FS/.pt-1, fontface=2, fill="white", label.size=0) +
+  # Round 7b: ggplot2 4 ignores label.size, so this label had grown a red border; rich text keeps
+  # the white fill (it masks the arc behind it) without one.
+  annotate("richtext", x=1.55, y=2.56,
+           label=sprintf("<b>adiposity → HF: ~%d%% not via CAD (common driver)</b>", pm_bmi),
+           colour=POS_COL, size=FS/.pt-1, fill="white", label.colour=NA, label.padding=unit(1, "pt")) +   # a thin mask
   coord_cartesian(xlim=c(-0.4,3.5), ylim=c(-1.7,2.65), clip="off") +
-  theme_void(base_family=FONT) + theme(plot.margin=margin(4,6,4,6))
+  # Round 7b: the LDL / SBP disc overflowed the panel and the next row painted over its lower edge.
+  theme_void(base_family=FONT) + theme(plot.margin=margin(4,6,16,6))
 
 # ---------------------------------------------------------------- 2b. direct-effect forest
 pb <- ggplot(m, aes(direct_b, row, colour=surv)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_errorbar(aes(xmin=lo, xmax=hi), width=0, linewidth=0.5, orientation="y") +
   geom_point(size=2.1) +
-  geom_text(aes(label=sprintf("%.2f", direct_b)), vjust=-0.9, size=FS/.pt-1, colour="black") +
-  geom_text(aes(x=Inf, label=sprintf("F=%.0f", cond_F)), hjust=1.05, size=FS/.pt-1.3, colour="grey45") +
+  # Round 7b: above the points these labels were cut at the top of every facet ("0.32", "0.42",
+  # "0.16") even with the extra expansion below, and ran into the next row's interval. Each estimate
+  # now sits just right of its own interval; the F column moves out to make room.
+  geom_text(aes(x=hi, label=sprintf("%.2f", direct_b)), hjust=-0.25, size=FS/.pt-1, colour="black") +
+  geom_text(aes(x=Inf, label=sprintf("F=%.0f", cond_F)), hjust=1.05, size=PT(6.5), colour="grey45") +
   # Upper expansion must clear the value label drawn above the topmost point of EACH facet. At the
   # default 0.6 the top label in the HF facet ("0.42") and in the Stroke facet ("0.16") were sliced
   # by the facet boundary, in both the PNG and the PDF.
@@ -86,8 +99,14 @@ pb <- ggplot(m, aes(direct_b, row, colour=surv)) +
                    expand=ggplot2::expansion(add=c(0.6, 1.0))) +
   scale_colour_manual(values=c("survives"=POS_COL, "attenuated to null"=NULL_COL), name=NULL) +
   facet_grid(outcome_f ~ ., scales="free_y", space="free_y", switch="y") +
+  # Round 8 (integrity review §5): this panel stacks exposures whose units differ (per SD for the
+  # continuous traits, per unit log-odds liability for T2D), so magnitudes are not comparable down a
+  # column. The caveat is carried by the LEGEND, not a second axis-title line: patchwork aligns the
+  # row to its tallest axis stack, and the extra line opened ~10 pt of dead space under panel c's
+  # tick labels (measured, axis_gap_audit).
   labs(x="MVMR direct effect (conditional)", y=NULL) +
-  coord_cartesian(xlim=c(-0.05, 0.62)) +
+  scale_x_continuous(breaks=c(0, 0.2, 0.4, 0.6)) +
+  coord_cartesian(xlim=c(-0.05, 0.78)) +
   theme_ckm(legend="bottom") +
   theme(strip.placement="outside", strip.text.y.left=element_text(angle=0, face=2),
         panel.spacing=unit(4,"pt"))
@@ -123,12 +142,12 @@ pc <- ggplot(mc, aes(pt, exp_f)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_errorbar(aes(xmin=lo, xmax=hi, colour=grp), width=0, linewidth=0.6, orientation="y") +
   geom_point(aes(colour=grp), size=2.6) +
-  geom_text(aes(x=labx, label=lab), vjust=-1.1, size=FS/.pt-1.3, colour="black") +
-  annotate("text", x=100, y=3.5, label=">100%: unstable estimate", size=FS/.pt-1.6, colour="grey45",
+  geom_text(aes(x=labx, label=lab), vjust=-1.1, size=PT(6.5), colour="black") +
+  annotate("text", x=100, y=3.5, label=">100%: unstable estimate", size=PT(6.5), colour="grey45",
            vjust=0, hjust=0.5) +
   # moved below the BMI row: at y=3 it sat ON the BMI point and the marker overprinted the text.
   annotate("text", x=8, y=2.66, label=sprintf("~%.0f%% not via CAD", 100 - .bmi$pm_product[1]),
-           size=FS/.pt-1.6, colour="grey35", hjust=0) +
+           size=PT(6.5), colour="grey35", hjust=0) +
   scale_colour_manual(values=c(BMI=POS_COL, T2D=NEG_COL), guide="none") +
   scale_x_continuous(breaks=c(0,25,50,75,100,150)) +
   coord_cartesian(xlim=c(0,155), ylim=c(0.55,3.7), clip="off") +
@@ -162,8 +181,9 @@ m$edge <- paste0(m$exposure, "→", m$outcome_f)
 pe <- ggplot(m, aes(reorder(edge, cond_F), cond_F)) +
   geom_col(fill="#8DA0CB", width=0.7) +
   geom_hline(yintercept=10, linetype="dashed", colour=POS_COL, linewidth=0.4) +
-  annotate("text", x=10.3, y=10.5, label="F = 10", colour=POS_COL, size=FS/.pt-1, hjust=-0.05, vjust=0.4) +
-  geom_text(aes(label=sprintf("%.0f", cond_F)), hjust=-0.2, size=FS/.pt-1.2) +
+  annotate("text", x=10.85, y=10.5, label="F = 10", colour=POS_COL, size=FS/.pt-1, hjust=-0.05, vjust=0.5) +
+  scale_x_discrete(expand=ggplot2::expansion(add=c(0.6, 1.1))) +   # round 7c: room above the top bar
+  geom_text(aes(label=sprintf("%.0f", cond_F)), hjust=-0.2, size=PT(6.5)) +
   coord_flip(ylim=c(0,62)) +
   labs(x=NULL, y="Conditional F-statistic") +
   theme_ckm() + theme(axis.text.y=element_text(size=8))
@@ -193,9 +213,9 @@ pf <- ggplot(sub, aes(ivw_b, exp_f, colour=outcome_f, shape=sig)) +
   geom_point(size=2.3, position=position_dodge(width=0.55)) +
   scale_colour_manual(values=c("HFpEF (all-aetiology)"="#B2182B","HFrEF (all-aetiology)"="#2166AC"), name=NULL) +
   scale_shape_manual(values=c("P < 0.05"=16, "n.s."=1), name=NULL) +
-  annotate("text", x=0.30, y=1.6, hjust=0, vjust=0.5, size=FS/.pt-1.6, colour="grey35",
-           label=sprintf("T2D: HFrEF detected, HFpEF not\n(between-subtype difference\nnominal only, P = %.1g)",
-                         .het$p_rho_0.00[.het$exposure=="T2D"])) +
+  rt_annot(x=0.30, y=1.6, hjust=0, vjust=0.5, size=PT(6.5), colour="grey35",
+           label=paste0("T2D: HFrEF detected, HFpEF not<br>(between-subtype difference<br>nominal only, ",
+                        rt_p(.het$p_rho_0.00[.het$exposure=="T2D"], "P = "), ")")) +
   # 2026-07-26 (round-4 Tier 1): a single "log-OR per SD" label is inaccurate here — the exposures
   # mix disease liabilities with SBP in mmHg, so no one unit describes every row.
   labs(x="Effect on HF subtype (exposure units differ by row; read direction, not magnitude)", y=NULL) +
@@ -204,6 +224,6 @@ pf <- ggplot(sub, aes(ivw_b, exp_f, colour=outcome_f, shape=sig)) +
 # ---------------------------------------------------------------- assemble
 # tag order = a schematic, b forest, c mediation, d robustness, e cond-F, f subtypes
 fig2 <- pa / (pb | pc) / (pd | pe) / pf +
-  plot_layout(heights=c(0.58, 1.12, 0.88, 0.86)) +
+  plot_layout(heights=c(0.72, 1.08, 0.84, 0.82)) +
   plot_annotation(tag_levels="a", theme=theme(plot.tag=element_text(size=FS_TAG, face="bold")))
 save_fig(fig2, "Figure2", 170, 222)

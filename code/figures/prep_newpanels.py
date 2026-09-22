@@ -119,7 +119,7 @@ check("CAC drop-thin-edge concordance", drop_con, 0.939, 1e-3)
 write("fig1_cac_staging.csv", ["network", "concordance", "p"],
       [["no stage 3", float(base_con), float(base_p)],
        ["+ CAC\n(stage 3)", float(cac_con), float(cac_p)],
-       ["+ CAC\n(thin edge\ndropped)", float(drop_con), ""]])
+       ["+ CAC\n− thin edge", float(drop_con), ""]])
 
 # ---------------------------------------------------------------- E7 formal mediation (Fig 2)
 t = txt("formal_mediation.txt")
@@ -139,10 +139,22 @@ check("E7 BMI prop mediated (product)", bmi[3], 20, 0.5)
 check("E7 BMI CI lower", bmi[4], 16, 0.5); check("E7 BMI CI upper", bmi[5], 25, 0.5)
 check("E7 T2D direct p", t2d[2], 0.406, 1e-3)
 condF = float(re.search(r"cond_F=([\d.]+)", t).group(1)); check("E7 CAD mediator cond_F", condF, 12.2, 0.05)
+# Round 8b (review). fig2.R draws the BMI interval from THIS file but the T2D interval from
+# mediation_covariance_sensitivity.csv, so the T2D row here was a second, lossier estimate of the
+# same quantity: formal_mediation.txt's summary line truncates 37.61 to "37%", and the shipped
+# source data said 37 where every reader-facing surface says 38. The T2D interval is now read from
+# the file the panel itself draws, at full precision.
+_mcov = list(csv.DictReader(open(os.path.join(RES, "mediation_covariance_sensitivity.csv"), encoding="utf-8")))
+_indep = [r for r in _mcov if r["exposure"] == "T2D" and float(r["rho_ab"]) == 0
+          and float(r["rho_total_direct"]) == 0 and float(r["rho_a_total"]) == 0]
+assert len(_indep) == 1, f"T2D independence row: {len(_indep)} matches"
+_t2d_lo, _t2d_hi = float(_indep[0]["pm_product_lo"]), float(_indep[0]["pm_product_hi"])
+check("E7 T2D interval matches what the panel prints (38-142%)", round(_t2d_lo), 38, 0.001)
+check("E7 T2D interval upper matches the panel", round(_t2d_hi), 142, 0.001)
 write("fig2_mediation.csv",
       ["exposure", "total", "direct", "direct_p", "pm_product", "pm_lo", "pm_hi", "pm_diff", "mediator_condF"],
       [["BMI", bmi[0], bmi[1], bmi[2], bmi[3], bmi[4], bmi[5], bmi[6], condF],
-       ["T2D", t2d[0], t2d[1], t2d[2], t2d[3], t2d[4], t2d[5], t2d[6], condF]])
+       ["T2D", t2d[0], t2d[1], t2d[2], t2d[3], _t2d_lo, _t2d_hi, t2d[6], condF]])
 
 # ---------------------------------------------------------------- H5 reverse-edge estimators (Fig 3)
 t = txt("h5_reverse_pleiotropy.txt")
@@ -220,7 +232,9 @@ def _p_sbp_expected():
 # ---------------------------------------------------------------- E6 ancestry interactions (Fig 5)
 t = txt("ancestry_interaction_tests.txt")
 rows = []
-for m in re.finditer(r"^(\S+)\s+([+\-][\d.]+)\(([\d.]+)\)\s+([+\-][\d.]+)\(([\d.]+)\)\s+([+\-]?[\d.]+)\s+([\d.]+)\s+(.*)$",
+# The P column now carries scientific notation (it used to print 0.0000 for anything under 5e-5).
+for m in re.finditer(r"^(\S+)\s+([+\-][\d.]+)\(([\d.]+)\)\s+([+\-][\d.]+)\(([\d.]+)\)\s+"
+                     r"([+\-]?[\d.]+)\s+([\d.]+(?:[eE][+\-]?\d+)?)\s+(.*)$",
                      t, re.M):
     edge, be, see, ba, sea, z, p, note = m.groups()
     rows.append([edge.replace("->", "→"), float(be), float(see), float(ba), float(sea),
@@ -246,21 +260,42 @@ def _arm(_exp, _src):
     return float(_r[0]["b_perSD"]), float(_r[0]["se_perSD"])
 
 
-for _exp in ("SBP", "BMI"):
-    _e, _a = _arm(_exp, "EUR"), _arm(_exp, "EAS_BBJ")
-    _z = (_e[0] - _a[0]) / _math.sqrt(_e[1] ** 2 + _a[1] ** 2)
-    _p = _math.erfc(abs(_z) / _math.sqrt(2))
-    _row = d[f"{_exp}→CKD"]
-    _row[1], _row[2], _row[3], _row[4], _row[5], _row[6] = _e[0], _e[1], _a[0], _a[1], _z, _p
-    _row[7] = _row[7].split(" -> ")[0] + " (per-SD, re-estimated on the primary pipeline; renal_contrast.csv)"
-check("E6 SBP→CKD interaction P is the one renal_contrast.csv supports",
-      d["SBP→CKD"][6], _p_sbp_expected(), 1e-3)
-check("E6 TG→LDL interaction P",  d["TG→LDL"][6], 0.0, 1e-4)
+# Round 8 (queue A3): the manuscript reads the kidney interaction against EVERY East Asian estimate,
+# so the shipped table carries all three comparators, not just the Biobank Japan arm a reader would
+# otherwise check the Abstract against. The Bonferroni denominator stays the family that
+# ancestry_interaction_tests.txt defines: the extra comparator rows are descriptive and must not
+# re-label another edge's verdict by growing the family.
+_COMPARATOR = {"EAS_BBJ": "Biobank Japan", "EAS_TPMI": "TPMI (within-cohort)",
+               "EAS_ZERO": "zero-overlap (BBJ instruments, TPMI outcome)"}
 bonf = 0.05 / len(rows)
+_renal_rows = []
+for _exp in ("SBP", "BMI"):
+    _e = _arm(_exp, "EUR")
+    for _src in ("EAS_BBJ", "EAS_TPMI", "EAS_ZERO"):
+        _a = _arm(_exp, _src)
+        _z = (_e[0] - _a[0]) / _math.sqrt(_e[1] ** 2 + _a[1] ** 2)
+        _p = _math.erfc(abs(_z) / _math.sqrt(2))
+        _scale = "SBP per-mmHg(EUR) converted to per-SD" if _exp == "SBP" else "both per-SD"
+        _renal_rows.append([f"{_exp}→CKD", _COMPARATOR[_src], _e[0], _e[1], _a[0], _a[1], _z, _p,
+                            f"{_scale}; re-estimated on the primary pipeline (renal_contrast.csv)",
+                            "interaction" if _p < bonf else "not significant"])
+_p = [r for r in _renal_rows if r[0] == "SBP→CKD" and r[1] == _COMPARATOR["EAS_BBJ"]][0][7]
+check("E6 SBP→CKD interaction P is the one renal_contrast.csv supports", _p, _p_sbp_expected(), 1e-3)
+# Round 8b (review): this asserted the P was 0.0 to a tolerance of 1e-4, i.e. it PINNED the
+# formatting defect and would have gone red on the correct value. It now checks the P against
+# the file that computes it.
+_gs = {(r["exposure"], r["outcome"]): float(r["p_raw"])
+       for r in csv.DictReader(open(os.path.join(RES, "interaction_global_scale.csv"), encoding="utf-8"))}
+check("E6 TG→LDL interaction P is the one interaction_global_scale.csv supports",
+      d["TG→LDL"][6], _gs[("TG", "LDL")], 1e-13)
+# the non-renal rows keep their own (Europe vs Biobank Japan) comparator
+rows = [r for r in rows if not r[0].endswith("→CKD")]
 for r in rows:
-    r.append("interaction" if r[6] < bonf else "not significant")
+    r.insert(1, _COMPARATOR["EAS_BBJ"])
+    r.append("interaction" if r[7] < bonf else "not significant")
+rows = _renal_rows + rows
 write("fig5_interaction.csv",
-      ["edge", "eur_b", "eur_se", "eas_b", "eas_se", "z", "p_int", "note", "verdict"], rows)
+      ["edge", "comparator", "eur_b", "eur_se", "eas_b", "eas_se", "z", "p_int", "note", "verdict"], rows)
 
 # ---------------------------------------------------------------- report
 print()

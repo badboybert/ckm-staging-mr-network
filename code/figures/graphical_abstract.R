@@ -88,11 +88,19 @@ arrows <- data.frame(
   stringsAsFactors = FALSE)
 
 alab <- data.frame(
-  x   = c(  52,   30,   30,   69.5),
+  # Round 8b (review): the strap line is centred at 55, not 50/52, so its LEFT EDGE clears the
+  # Adiposity box (x = 2..22) and it can sit at y = 77 without crossing the box top at y = 76.
+  x   = c(  55,   30,   30,   69.5),
   # Round-7: the red strap line sat 6 units under the second subtitle and their glyph boxes touched
   # (caught by the new overlapping-text gate). Dropped to 77 for clear separation.
-  y   = c(  77,   62,   38,   54),
-  txt = c(sprintf("CAD-INDEPENDENT  %s log-odds/SD  (~%.0f%% not mediated via CAD)",
+  # Round 8 (review): the +0.29 label at y=54 sat on the blue CAD->HF shaft, so it moved to 55.6.
+  # The strap line was ALSO lifted, from 77 to 79.5, to clear the Adiposity box - and that put it
+  # into the subtitle's second line (the overlap gate caught it: 'CAD-INDEPENDENT' over 'Red').
+  # There is no y that clears both: the band between the subtitle's descenders (~80) and the box
+  # top (76) is ~4 units and this label's glyph box is ~6.7. It moved sideways instead, so 77 is
+  # safe again. Measured on the render: 0 pt of text overlap, 4.5 pt clear of the box edge.
+  y   = c(  77,   62,   38,   55.6),
+  txt = c(sprintf("CAD-INDEPENDENT  %s log-odds/SD  (%.0f%% estimated not via CAD)",   # round 7c: model-bound, per review; same length as before
                   lab(bmi_hf_direct), 100 - bmi_pm),
           sprintf("%s (total)", lab(getb("BMI", "CAD"))),
           sprintf("%s (total)", lab(getb("T2D", "CAD"))),
@@ -119,6 +127,13 @@ p <- ggplot() +
             fill = nodes$fill, colour = nodes$edge, linewidth = 0.6) +
   geom_text(data = nodes, aes(x = x, y = y, label = lbl),
             family = FONT, size = 3.2, lineheight = 0.92, fontface = 2) +
+  # No mask under these labels, deliberately. Round 8 tried two fixes for one problem: a white
+  # rich-text mask (an opaque RECTANGLE drawn last, which erased the corner of the Adiposity box and
+  # thinned the red arrow), then a glyph halo. But the labels were ALSO lifted clear of every box and
+  # shaft in the same pass, so there is nothing left to mask - and the halo put nine copies of every
+  # word into the PDF text layer, which Gate F reported as 25 overprinted pairs. The label positions
+  # above are what keeps the strokes out of the glyphs; move one and it is the geometry that must
+  # change, not a mask that hides the collision.
   geom_text(data = alab, aes(x = x, y = y, label = txt), colour = alab$col,
             family = FONT, size = alab$sz, lineheight = 0.95, fontface = 2) +
   geom_text(data = blocked, aes(x = x, y = y, label = txt), colour = "grey35",

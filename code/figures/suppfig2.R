@@ -30,9 +30,12 @@ spec <- data.frame(
 # `[...] TJ` arrays - it was invisible, not overlooked.
   role = c("Positive control","Positive control","Positive control","Positive control","Positive control",
            "Canonical","Canonical","Canonical","Canonical","Correlated-marker control"),
-  expect = c("LDL causal (statin / PCSK9 RCTs)","Adiposity strongly causal","Glycaemia definitional",
-             "Adiposity causal","BP causal (per mmHg)","Atherogenic cholesterol causal",
-             "TG-rich lipoprotein causal","Adiposity causal","BP causal (per mmHg)",
+  # Round 7b: "X causal" read as this study asserting causality; these are the CANONICAL
+             # expectations the pipeline is checked against, so they say "established".
+             expect = c("LDL established (statin / PCSK9 RCTs)","Adiposity established (strong)",
+             "Glycaemia definitional","Adiposity established","BP established (per mmHg)",
+             "Atherogenic cholesterol established","TG-rich lipoprotein established",
+             "Adiposity established","BP established (per mmHg)",
              # Round 5 (M2). Two defects in one label. "Non-causal … confounded" asserts more than
              # the design gives — MVMR shows attenuation under conditioning, not non-causality, and
              # the manuscript says so. And "Fig 6" is a stale main-figure reference: the 2026-07-25
@@ -70,8 +73,8 @@ sf2 <- ggplot(d, aes(b, ypos, colour=role)) +
   scale_colour_manual(values=ROLE_COL, name=NULL) +
   scale_shape_manual(values=c(sig=16, ns=1), guide="none") +
   scale_y_continuous(breaks=d$ypos, labels=d$edge, expand=expansion(add=c(0.6, 1.1))) +
-  labs(x="IVW causal estimate (per-SD / per-unit exposure; log-OR disease outcome)", y=NULL,
-       title="Pipeline recovers canonical causal estimates and controls") +
+  labs(x="IVW MR estimate (per-SD / per-unit exposure; log-OR disease outcome)", y=NULL,
+       title="Pipeline recovers canonical MR estimates and controls") +
   coord_cartesian(xlim=c(-0.45, 3.15), clip="off") +
   theme_ckm(legend="top") +
   theme(legend.position="top", plot.margin=margin(11,8,4,4))

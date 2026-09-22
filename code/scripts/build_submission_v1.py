@@ -48,7 +48,7 @@ SD_F1 = os.path.join(FIG, "data")
 # v1 = the 111-edge pre-peer-review package, now SUPERSEDED and deliberately left untouched on disk
 # as a historical record. v2 = the 132-edge rewrite. Because PKG is derived from this constant, the
 # clear-and-rebuild block below can only ever empty the directory of the version being cut.
-PKG_VERSION = "v4.3"
+PKG_VERSION = "v4.5"   # round 8 (final integrity review + figure addendum): a uniquely named frozen package
 PKG = os.path.join(ROOT, f"submission package {PKG_VERSION}")
 
 PROBLEMS = []
@@ -76,7 +76,9 @@ VAN_MASTER, VAN_ORDER, VAN_AMAP = VAN.numbering()
 # copy2 preserves mtime, so mtime tells us nothing about COPIES; it is still the right signal for
 # GENERATED artifacts, which must not predate the sources they were generated from.
 SECTION_MD = ["INTRODUCTION", "METHODS", "RESULTS", "DISCUSSION", "CONCLUSIONS", "ABBREVIATIONS",
-              "ABSTRACT", "FIGURE_LEGENDS", "FRONT_MATTER", "REFERENCES_MASTER"]
+              "ABSTRACT", "FIGURE_LEGENDS", "FRONT_MATTER", "REFERENCES_MASTER",
+              # round 7c: both are rendered into the docx, so the docx must not predate them
+              "RESEARCH_INSIGHTS", "TABLES"]
 docx_path = os.path.join(MAN, "CKM_Paper4_manuscript.docx")
 newest_src, newest_name = 0, ""
 for n in SECTION_MD:
@@ -313,10 +315,23 @@ def render_md(doc, md):
         else:
             p = doc.add_paragraph(); add_inline(p, " ".join(buf))
 
-def new_doc():
+def new_doc(compact=False):
     d = Document(); n = d.styles["Normal"]
     n.font.name = "Calibri"; n.font.size = Pt(10.5)
     n.paragraph_format.space_after = Pt(6)
+    if compact:
+        # Round 7b: the review found the title page and the cover letter each spilling a few lines
+        # onto a second page. python-docx's template has 1.25-inch side margins; these two documents
+        # are meant to be read as one page each.
+        # Measured by rendering in Word: 0.9/0.8-inch margins at 10.5 pt still left the letter's
+        # closing block (~12 lines) on page 2.
+        for s in d.sections:
+            s.left_margin = s.right_margin = Inches(0.75)
+            s.top_margin = s.bottom_margin = Inches(0.6)
+        n.font.size = Pt(10)
+        n.paragraph_format.space_after = Pt(3)
+        # Word's Heading 1 carries 24 pt before; on a one-page document that is two lines of body.
+        d.styles["Heading 1"].paragraph_format.space_before = Pt(0)
     return d
 
 def finalize(d, path, title):
@@ -373,7 +388,14 @@ cd = os.path.join(PKG, "02_cover_declarations")
 for src, out, title in [("COVER_LETTER.md", "COVER_LETTER", "CKM Paper 4 cover letter"),
                         ("STROBE_MR_CHECKLIST.md", "STROBE_MR_CHECKLIST", "CKM Paper 4 STROBE-MR checklist")]:
     txt = rd(os.path.join(FIG, src))
-    d = new_doc(); render_md(d, txt); finalize(d, os.path.join(cd, out + ".docx"), title)
+    if out == "COVER_LETTER":
+        # Round 8b (review): the date was a literal in the source, so a rebuild left the letter
+        # dated four days before the package. It is stamped from the same date the README carries.
+        txt, _n = re.subn(r"^[A-Z][a-z]+ \d{1,2}, \d{4}$", date.today().strftime("%B %-d, %Y")
+                          if os.name != "nt" else date.today().strftime("%B %#d, %Y"),
+                          txt, count=1, flags=re.M)
+        require(_n == 1, "COVER_LETTER.md has no date line to stamp")
+    d = new_doc(compact=(out == "COVER_LETTER")); render_md(d, txt); finalize(d, os.path.join(cd, out + ".docx"), title)
     open(os.path.join(cd, out + ".md"), "w", encoding="utf-8").write(clean_md(txt))
 
 title_md = front_filled.split("# Declarations")[0]
@@ -392,10 +414,33 @@ if _m_metrics:
 require("see ABSTRACT.md" not in title_md and "short variant" not in title_md,
         "the title page still points at an editable source file or names an unshipped abstract variant")
 decl_md = "# Declarations" + front_filled.split("# Declarations")[1] if "# Declarations" in front_filled else ""
-d = new_doc(); render_md(d, title_md); finalize(d, os.path.join(cd, "TITLE_PAGE.docx"), "CKM Paper 4 title page")
+d = new_doc(compact=True); render_md(d, title_md); finalize(d, os.path.join(cd, "TITLE_PAGE.docx"), "CKM Paper 4 title page")
 d = new_doc(); render_md(d, decl_md); finalize(d, os.path.join(cd, "DECLARATIONS.docx"), "CKM Paper 4 declarations")
 open(os.path.join(cd, "TITLE_PAGE.md"), "w", encoding="utf-8").write(clean_md(title_md))
 open(os.path.join(cd, "DECLARATIONS.md"), "w", encoding="utf-8").write(clean_md(decl_md))
+
+# ---- authorship metadata on the figure PDFs (global rule 8; round 7c) -----------------------------
+# cairo_pdf records no author. Stamp it in the BUILD TREE, so each package copy stays byte-identical to
+# its source (Gate B), with an incremental save, and restore the file times, so the render-staleness
+# gates and the graphical-abstract twin check (both read mtimes) are unaffected. Idempotent.
+import fitz as _fitz8
+_AUTH = "Bertrand Chin-Ming Tan"
+for _pdf in sorted(glob.glob(os.path.join(FIG, "Figure[0-9].pdf")) + glob.glob(os.path.join(FIG, "SupplFig[0-9].pdf"))
+                   + [os.path.join(FIG, "GraphicalAbstract.pdf")]):
+    _d = _fitz8.open(_pdf)
+    _m = _d.metadata or {}
+    if _m.get("author") != _AUTH:
+        _st = os.stat(_pdf)
+        _d.set_metadata({"title": _m.get("title") or os.path.splitext(os.path.basename(_pdf))[0],
+                         "author": _AUTH, "creator": f"{_AUTH} (R, ggplot2)",
+                         "producer": _m.get("producer", ""), "creationDate": _m.get("creationDate", ""),
+                         "modDate": _m.get("modDate", "")})
+        _d.saveIncr()
+        _d.close()
+        os.utime(_pdf, (_st.st_atime, _st.st_mtime))
+    else:
+        _d.close()
+    _chk = _fitz8.open(_pdf); require(_chk.metadata.get("author") == _AUTH, f"{os.path.basename(_pdf)}: author not stamped"); _chk.close()
 
 # ============================ 6. 03_main_figures ============================
 mf = os.path.join(PKG, "03_main_figures")
@@ -445,12 +490,28 @@ for i in range(1, n_supp + 1):
     if os.path.exists(img):
         si.add_picture(img, width=Inches(6.5))
         si.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        # Round 8 (figure addendum): bind the image to the legend that follows it. They are separate
+        # paragraphs, so Word was free to break between them - S6 and S7 split, and the last page
+        # held only the tail of the S7 legend.
+        si.paragraphs[-1].paragraph_format.keep_with_next = True
+        # ... and give the drawing alt text. Round 8 first wrote a pointer ("see the legend below"),
+        # which is not the "concise descriptive alt text" the figure addendum asked for. It is now
+        # DERIVED from this figure's own legend title, so it describes the figure and cannot drift.
+        _lt = re.search(rf"\*\*Supplementary Figure S{i} \|\s*([^*]+?)\*\*", legtext)
+        require(bool(_lt), f"no legend title to build alt text for Supplementary Figure S{i}")
+        _alt = f"Supplementary Figure S{i}: " + " ".join(_lt.group(1).split()).rstrip(".") + "."
+        _inl = si.paragraphs[-1].runs[0]._r.findall(
+            ".//{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr")
+        for _d in _inl:
+            _d.set("descr", _alt)
+            _d.set("title", f"Supplementary Figure S{i}")
         embedded += 1
     m = re.search(rf"\*\*Supplementary Figure S{i} \|.*?(?=\n\n|\*\*Supplementary Figure|\Z)",
                   legtext, flags=re.S)
     require(bool(m), f"no legend found for Supplementary Figure S{i}")
     if m:
         p = si.add_paragraph(); add_inline(p, " ".join(m.group(0).split()))
+        p.paragraph_format.keep_together = True      # a legend does not split across pages by itself
         for r_ in p.runs:
             r_.font.size = Pt(9)
 require(embedded == n_supp, f"embedded {embedded} supplementary figures, expected {n_supp}")
@@ -509,7 +570,11 @@ RENDER_OUT = {}
 READS = scripts_reading()
 SEARCH_DIRS = [RES, SD_FIG, SD_F1]
 TABLE_ONLY = ["edges_standardised.csv", "koges_triangulation.csv", "steiger_lor.csv",
-              "network_eas_meta_fixed.csv", "network_eas_meta_random.csv"]
+              "network_eas_meta_fixed.csv", "network_eas_meta_random.csv",
+              # Round 8 (queue A3): the six kidney ancestry-interaction tests the Abstract, Results,
+              # Discussion, Table 1 and the Figure 4 legend quote. Without it the only shipped
+              # interaction numbers were the Biobank Japan arm, which the text does not lean on.
+              "renal_interaction.csv"]
 
 wanted = sorted({f for fs in READS.values() for f in fs} | set(TABLE_ONLY))
 sd = os.path.join(PKG, "05_source_data")
@@ -591,12 +656,14 @@ Everything below needs information only the authors hold, or a decision only the
 scientific content, figures, tables, references and package structure are complete and verified.
 
 ## Required
-- [ ] Mint the GitHub repository and Zenodo DOI for the analysis code, then insert both
-      (DECLARATIONS.docx; STROBE-MR item 20).
+- [ ] Commit and push the deposit repository after this build (the concept DOI already cited
+      resolves to the latest Zenodo version; a new GitHub release archives the updated code).
 - [ ] Confirm TPMI and KoGES data-access wording (DECLARATIONS.docx; Supplementary Table S1).
-      TPMI is now cited via its cohort-descriptor paper (Yang HC et al., Nature 2025;648:117-127) added
-      in round 6; the data-access wording itself is unchanged.
-- [ ] Cover-letter date, and any suggested or excluded reviewers (COVER_LETTER.docx).
+      TPMI is cited via its cohort-descriptor paper (Yang HC et al., Nature 2025;648:117-127);
+      the data-access wording itself is author-supplied.
+- [ ] Any suggested or excluded reviewers (COVER_LETTER.docx). The letter is dated with the day the
+      package was assembled ({date.today().isoformat()}); submitting on a different date needs a
+      rebuild, a new manifest and a new archive.
 - [ ] Confirm the large-language-model disclosure in Methods, "Software and reproducibility"
       (METHODS.md; CKM_Paper4_manuscript.docx). Cardiovascular Diabetology requires that LLM use be
       documented in the Methods section. A draft statement is in place naming the assistance given
@@ -607,7 +674,10 @@ scientific content, figures, tables, references and package structure are comple
 - [x] Target journal chosen: **Cardiovascular Diabetology**. Citations are converted to numbered
       Vancouver at build time by `scripts/lib_vancouver.py` ({F['references_cited']} references, ordered by
       first appearance); the shipped .docx and .md carry the numbers, and the gate re-derives them.
-- [x] Abstract is {F['abstract_full_words']} words against the journal's 350-word limit{'' if not over_full else ' — STILL OVER, FIX BEFORE SUBMITTING'},
+- [x] Abstract is {F['abstract_full_words']} words by this package's whitespace convention. The count the
+      journal applies is Microsoft Word's, which splits en-dash compounds and so runs higher.
+      The package's own Word-count check opens the shipped .docx in Word and measures it
+      against the 350-word limit{'' if not over_full else ' — STILL OVER, FIX BEFORE SUBMITTING'},
       structured Background / Methods / Results / Conclusions as the journal requires. A shorter
       {F['abstract_cap_words']}-word variant is kept in the build source for a journal with a
       stricter cap; it is deliberately NOT shipped, so the package contains one abstract only.
@@ -692,7 +762,7 @@ submission package {PKG_VERSION}/
 ├── 04_supplementary/
 │   ├── SUPPLEMENTARY_INFORMATION.docx  {n_supp} supplementary figures embedded with legends
 │   ├── SupplFig1–SupplFig{n_supp}             PNG + vector PDF
-│   └── Supplementary_Tables.xlsx       S1–S{F['supp_tables']} across {F['supp_table_sheets']} worksheets
+│   └── Supplementary_Tables.xlsx       S1–S{F['supp_tables']} across {F['supp_table_sheets'] - 1} table worksheets
 ├── 05_source_data/                     per-figure source values + SOURCE_DATA_MANIFEST.md
 ├── _author_todo/AUTHOR_TODO.md         the only outstanding work
 ├── renv.lock                           R environment the analysis ran in (R {r_ver}, {n_pkgs} packages)
@@ -715,7 +785,7 @@ asserted by `scripts/gate_package.py`; none is hand-maintained.
 | Main text total | {F['main_text_words']:,} words |
 | Main figures | {n_main} figures, {F['total_panels']} panels |
 | Supplementary figures | {n_supp} |
-| Supplementary tables | S1–S{F['supp_tables']} in {F['supp_table_sheets']} worksheets |
+| Supplementary tables | S1–S{F['supp_tables']} across {F['supp_table_sheets'] - 1} table worksheets ({F['supp_table_sheets']} sheets including the contents index) |
 | References | {F['references_cited']} cited, {F['references_uncited']} uncited, {F['references_unmatched']} unmatched |
 | Causal network | {F['network_edges_total']} directed edges tested; {F['edges_passing_bonferroni']} pass Bonferroni (0.05/{F['network_edges_total']} = {F['bonferroni_threshold']:.1e}) |
 
@@ -727,13 +797,22 @@ per-figure source data. The gates below check provenance, cross-file identity, c
 and claims against the current analysis; they are not a substitute for scientific review.
 
 The journal is chosen (Cardiovascular Diabetology), references are built in numbered Vancouver
-order by first appearance, and the abstract is complete at {abs_w} words against the 350-word limit.
+order by first appearance, and the abstract is {abs_w} words by this package's whitespace
+convention. The binding count is Microsoft Word's, which splits en-dash compounds and therefore
+runs a little higher; it was measured under the journal's 350-word limit before this build.
 Outstanding work is author-supplied only, and `_author_todo/AUTHOR_TODO.md` is the authoritative
-list: the code
-repository URL and archived DOI, and the data-access wording for the East Asian cohorts.
+list: the data-access wording for the East Asian cohorts, the large-language-model disclosure,
+and pushing and releasing the deposit. The repository URL and the archived concept DOI are
+already filled in the Declarations, the Methods and the cover letter.
+
+## What goes to the journal
+The numbered folders are journal-facing: `01_manuscript`, `02_cover_declarations`,
+`03_main_figures`, `04_supplementary` and `05_source_data`. `_author_todo/AUTHOR_TODO.md`,
+this README, `MANIFEST_checksums.txt` and `renv.lock` are internal build records: they travel
+with the archive so the package is self-describing, and they are NOT uploaded to the portal.
 
 ## How this package is verified
-`scripts/gate_package.py` runs four gate families over **every file in this package**, not a subset:
+`scripts/gate_package.py` runs its gate families (A-F) over **every file in this package**, not a subset:
 
 - **Gate A — no internal provenance.** No workflow IDs, verification notes, draft markers, local
   paths or unresolved placeholders in any shipped file, including inside .docx and .xlsx text.
@@ -746,6 +825,12 @@ repository URL and archived DOI, and the data-access wording for the East Asian 
   letter, the STROBE checklist and the workbook, is scanned for superseded numbers, retracted
   wording and revision-history language, and every figure PDF is scanned in its text layer for the
   same. `scripts/scan_claims.py` runs that scan standalone.
+- **Gate E — claims against the rendered numbers.** Statements the manuscript makes about its own
+  figures and tables are re-derived from the result files they came from, so a number cannot drift
+  between the analysis and the sentence that quotes it.
+- **Gate F — the rendered panels must not contradict the text.** The largest family: every figure's
+  PDF text layer, glyph coverage and page geometry, the dialect and cross-representation twins of
+  every document, the deposit identifiers and the LLM-use declaration.
 
 ## Reproducing the package
 From `paper 4/independent_build/`, in order:
@@ -753,8 +838,8 @@ From `paper 4/independent_build/`, in order:
 `build_numbered_refs.py` → `qa_manuscript.py` → `build_manuscript_docx.py` →
 `build_supp_tables.py` → `build_submission_v1.py` → `gate_package.py`.
 Figures are rendered by the scripts below — the mapping is derived from each script's own
-`save_fig()` call, because after Figures 5 and 6 became Supplementary S6 and S7 the file names no
-longer match the display-item numbers:
+`save_fig()` call, because the script names do not all match the display-item numbers (fig5.R
+renders Supplementary Figure S6 and fig6.R renders S7):
 
 {fig_map}
 

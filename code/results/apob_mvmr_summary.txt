@@ -1,5 +1,5 @@
 ============================================================================================
-ITEM 1 — ApoB atherogenic-axis MVMR: resolving the HDL->CAD CAUSE false positive (Milestone 6.10)
+ITEM 1 — ApoB atherogenic-axis MVMR: resolving the HDL->CAD CAUSE false positive
 ============================================================================================
 
 BACKGROUND: CAUSE returned HDL->CAD = CAUSAL (z=-2.46) = a FALSE POSITIVE at its documented boundary
@@ -26,12 +26,12 @@ ApoB_CAD            LDL        +0.508    8.1e-03    13.6   LDL retains +0.51 but
 ApoB_CAD            HDL        -0.139    5.6e-02    44.2   attenuates to -0.139 (p0.056)
 ApoB_LDL            ApoB       +0.049    7.8e-01     9.6   head-to-head: both weak; cannot separate ApoB from LDL
 ApoB_LDL            LDL        +0.346    6.7e-02    16.0   
-# ★ FULL-DENSITY reference (630 SNPs, NO ApoB-coverage restriction; verifier-prompted, independently reproduced):
+# ★ FULL-DENSITY reference (630 SNPs, NO ApoB-coverage restriction; independently reproduced):
 LDL_HDL_TG_630      LDL        +0.499    2.3e-47   117.3   LDL survives strongly
 LDL_HDL_TG_630      HDL        -0.165    1.2e-05    58.5   ★ HDL RESIDUAL SURVIVES (not null)
 LDL_HDL_TG_630      TG         +0.140    9.0e-04    47.6   TG survives
 --------------------------------------------------------------------------------------------
-VERDICT (CALIBRATED after adversarial verification, wf_b1e5d2ce item1-lens = PARTIALLY_REFUTED):
+VERDICT (calibrated bound):
   1. The atherogenic lipoprotein axis is the causal lipid driver of CAD: ApoB direct +0.292 (p3.9e-5,
      condF 57.7) representing the axis; LDL direct +0.499 (p2e-47, condF 117) at full density. Both survive
      strongly. HONEST BOUND: ApoB & LDL are too collinear to separate (ApoB condF collapses to 9.2 in the

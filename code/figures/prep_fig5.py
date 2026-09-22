@@ -23,6 +23,25 @@ SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shar
 # ------------------------------------------------------------------------------------------------
 
 import csv, io, os, re
+from statistics import NormalDist
+
+
+def se_from_p(b, p):
+    """The SE implied by an estimate and its two-sided P: se = |b| / z(1 - p/2).
+
+    Round 8 (N1), corrected in 8b: koges_triangulation.csv carries no wm_se column, and the SE
+    used here is the one the reported P implies. results/h4_leandiabetes.txt DOES report a
+    bootstrap weighted-median SE for the population DM->BMI arm (0.0153 against the 0.0160 implied
+    here); the implied SE is used so that each interval is consistent with the P shipped beside it
+    in the same row, and the two agree to within 5%, and this script
+    used to draw them with a hand-typed se = 0.015 (and a hand-typed b for the TWB row). A literal in
+    a SHIPPED source-data file is a value no script derives, so the CI could not be checked against
+    anything. The reported weighted-median P is in results/, so the interval it implies is derivable.
+    """
+    z = NormalDist().inv_cdf(1 - float(p) / 2)
+    if z <= 0:
+        raise SystemExit("FIG5 PREP: non-positive z from p=%r" % (p,))
+    return abs(float(b)) / z
 
 BASE = P4_BASE
 RES = os.path.join(BASE, "results")
@@ -102,14 +121,23 @@ add("b", "BBJ+TPMI meta (random)", "BBJ+TPMI meta (random)", H, mran["ivw_b"], m
     "results/network_eas_meta_random.csv")
 add("b", "KoGES DM→BMI (IVW)", "KoGES DM→BMI (IVW)", P, k_bmi["ivw_b"], k_bmi["ivw_se"], k_bmi["ivw_p"],
     "results/koges_triangulation.csv")
-# The weighted-median arms have no SE column in the triangulation table; the figure draws the SE the
-# KoGES diagnostic reported. Kept here with the source named rather than silently re-typed in the .R.
-add("b", "KoGES DM→BMI (WM)", "KoGES DM→BMI (WM)", P, k_bmi["wm_b"], 0.015, k_bmi["wm_p"],
-    "results/koges_triangulation.csv (wm_b; SE from 29b_koges_diag.R)")
-add("b", "KoGES DM→Waist (WM)", "KoGES DM→Waist (WM)", P, k_wst["wm_b"], 0.015, k_wst["wm_p"],
-    "results/koges_triangulation.csv (wm_b; SE from 29b_koges_diag.R)")
-add("b", "KoGES-DM→TWB-Waist (WM)", "KoGES-DM→TWB-Waist (WM)", P, -0.043, 0.016, None,
-    "results/triangulation_summary.txt (30b_twb_edge_mr.R)")
+# The weighted-median arms have no SE column in the triangulation table. Their intervals are DERIVED
+# from the estimate and its reported P (see se_from_p) instead of being typed. These intervals are
+# the ones the reported weighted-median P implies; they do NOT absorb the Q = 264 overdispersion that
+# results/triangulation_summary.txt records, which is why the IVW-random arm is the honest primary
+# and why the S6 legend says so.
+add("b", "KoGES DM→BMI (WM)", "KoGES DM→BMI (WM)", P, k_bmi["wm_b"], se_from_p(k_bmi["wm_b"], k_bmi["wm_p"]),
+    k_bmi["wm_p"], "results/koges_triangulation.csv (wm_b, wm_p; SE implied by wm_p)")
+add("b", "KoGES DM→Waist (WM)", "KoGES DM→Waist (WM)", P, k_wst["wm_b"], se_from_p(k_wst["wm_b"], k_wst["wm_p"]),
+    k_wst["wm_p"], "results/koges_triangulation.csv (wm_b, wm_p; SE implied by wm_p)")
+# The TWB two-sample arm lives only in the triangulation summary; b and P are PARSED from its row.
+_twb = re.search(r"^KoGES-DM->TWB-Waist\s+2smpl\s+DM->Waist\s+(\d+)\s+\S+\s+\S+\s+([-+]?[\d.]+)\s+(\S+)",
+                 io.open(os.path.join(RES, "triangulation_summary.txt"), encoding="utf-8").read(), flags=re.M)
+if not _twb:
+    raise SystemExit("FIG5 PREP: could not parse the KoGES-DM->TWB-Waist row of triangulation_summary.txt")
+_twb_b, _twb_p = float(_twb.group(2)), float(_twb.group(3))
+add("b", "KoGES-DM→TWB-Waist (WM)", "KoGES-DM→TWB-Waist (WM)", P, _twb_b, se_from_p(_twb_b, _twb_p), _twb_p,
+    "results/triangulation_summary.txt (30b_twb_edge_mr.R; wm_b, wm_p; SE implied by wm_p)")
 
 add("d", "Fixed-effect IVW", "Fixed-effect IVW", "survives", mfix["ivw_b"], mfix["ivw_se"], mfix["ivw_p"],
     "results/network_eas_meta_fixed.csv")

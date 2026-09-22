@@ -128,8 +128,25 @@ def main():
     node = [r for r in port if r["stat"] == "Sign concordance" and r["block"] == "Node-level"][0]
     eur_sbp = [r for r in renal if r["exposure"] == "SBP" and r["source"] == "EUR"][0]
     zero_sbp = [r for r in renal if r["exposure"] == "SBP" and r["source"] == "EAS_ZERO"][0]
+    _ri = rows(os.path.join(RES, "renal_interaction.csv"))
+    _sbp_p = [float(r["p"]) for r in _ri if r["exposure"] == "SBP"]
+    assert len(_sbp_p) == 3, "renal_interaction.csv must hold SBP against all three East Asian estimates"
+    _sbp_lo, _sbp_hi = min(_sbp_p), max(_sbp_p)
+    _bmi_zero = [float(r["p"]) for r in _ri if r["exposure"] == "BMI" and r["comparator"] == "EAS_ZERO"][0]
+    _bmi_bbj = [float(r["p"]) for r in _ri if r["exposure"] == "BMI" and r["comparator"] == "EAS_BBJ"][0]
     apob = [r for r in rows(os.path.join(RES, "mvmr_apob.csv"))
             if r.get("exposure") == "ApoB" and r.get("model", "").startswith("ApoB_HDL_TG")]
+
+    # Round 8b (review): the bounded-null row gave ONE bound for TWO arms. 21-23 is the CKD
+    # arm; the eGFR arm carries an order of magnitude more instruments and is bounded by
+    # heterogeneity instead. Both ranges are read from the result files so neither can be typed.
+    _ckdn = sorted(int(r["nsnp"]) for r in rows(os.path.join(RES, "network_ckd.csv"))
+                   if r["exposure"] == "CKD")
+    _egfrn = sorted(int(r["nsnp"]) for r in rows(fwd)
+                    if r["exposure"] == "eGFR" and r["outcome"] in ("CAD", "HF", "Stroke"))
+    assert len(_ckdn) == 3 and len(_egfrn) == 3, (len(_ckdn), len(_egfrn))
+    _ckd_n_lo, _ckd_n_hi, _egfr_n_lo, _egfr_n_hi = _ckdn[0], _ckdn[-1], _egfrn[0], _egfrn[-1]
+    assert _egfr_n_lo > 10 * _ckd_n_hi, "the two kidney arms are no longer an order of magnitude apart"
 
     T = [
         ("Higher confidence",
@@ -137,7 +154,7 @@ def main():
          f"Direct BMI→HF effect in MVMR conditioning on T2D and CAD (+{float(casc['BMI']['direct_b']):.2f}, "
          f"*P* = {psci(bmi['direct_p'])}); about {bmi_direct_pct:.0f}% of the total effect is not mediated "
          f"through CAD (mediated {float(bmi['pm_product']):.0f}%, 95% CI {bmi_lo:.0f}–{bmi_hi:.0f}%)",
-         "Covariance sweep (15–27% mediated); replicates a CAD-independent adiposity effect first reported by HERMES"),
+         "Covariance sweep (15–27% mediated); replicates a CAD-independent adiposity effect previously reported by HERMES"),
         ("Higher confidence",
          "Coronary disease acts on heart failure (CAD→HF)",
          f"+{float(cadhf['ivw_b']):.3f}, *P* = {psci(cadhf['ivw_p'])}; IVW, MR-Egger and weighted median concordant; "
@@ -150,9 +167,12 @@ def main():
          "ApoB direct effect on CAD retained when HDL and triglycerides are co-modelled",
          "Axis-level only: ApoB and LDL are too collinear to separate (conditional F falls to 9.2)"),
         ("Higher confidence",
-         "The forward risk-factor→disease cascade replicates in East Asians edge by edge",
-         "SBP, LDL, total cholesterol, BMI and HbA1c edges hold in Biobank Japan and TPMI, and in a "
-         "design sharing no participants",
+         "Most forward risk-factor→disease directions are concordant in East Asians",
+         # Round 7c: SBP->CAD and SBP->HF are null in the zero-overlap design (Results), so the SBP
+         # edges may not be listed as holding there.
+         # Round 7d: BMI->CAD is null in Biobank Japan (TPMI only), so BMI may not be listed wholesale.
+         "SBP→CAD/HF/stroke, LDL and total-cholesterol→CAD, BMI→HF and HbA1c→T2D hold in Biobank Japan and "
+         "TPMI, with BMI→CAD in TPMI only; with no participant overlap all but SBP→CAD and SBP→HF hold",
          "Magnitudes comparable only where scales permit; HbA1c and eGFR read on sign alone"),
         ("Supportive",
          "The AHA stage ordering is descriptively concordant with the genetics in Europeans",
@@ -166,12 +186,17 @@ def main():
          f"*P* = {float(t2d['direct_p']):.2f})",
          f"Mediated proportion imprecise and covariance-dependent ({t2d_lo:.0f}–{t2d_hi:.0f}% "
          f"under independence); no single fraction is reportable"),
+        # Round 7c: the interaction is read against EVERY East Asian estimate (results/renal_interaction.csv).
+        # The old caveat ("no ancestry interaction") held only against the 2,117-case Biobank Japan outcome;
+        # BMI->CKD is larger in East Asians, and Zheng et al.'s hypertension contrast was not re-analysed.
         ("Supportive",
-         "Blood pressure and adiposity act on kidney damage in both ancestries",
+         "Blood pressure and adiposity are associated with kidney damage in both ancestries",
          f"SBP→CKD in Europeans +{float(eur_sbp['b_perSD']):.2f} per SD (*P* = {psci(eur_sbp['p'])}) and in the "
          f"zero-overlap East Asian design +{float(zero_sbp['b_perSD']):.2f} (*P* = {psci(zero_sbp['p'])}); BMI→CKD "
-         f"positive in every dataset",
-         "No ancestry interaction on the common per-SD scale; the earlier ancestry contrast reflects outcome size"),
+         f"positive in every design",
+         f"No SBP→CKD ancestry interaction against any East Asian estimate (*P* = {_sbp_lo:.2f}–{_sbp_hi:.2f}); "
+         f"BMI→CKD East Asian estimates larger, significantly only within TPMI (*P* = {_bmi_bbj:.2f} "
+         f"against Biobank Japan, {_bmi_zero:.4f} with zero overlap)"),
         ("Supportive",
          "Graph-level portability from Europeans to East Asians",
          f"Sign concordance {float(node['estimate']):.2f} on the shared subgraph",
@@ -191,7 +216,12 @@ def main():
         ("Bounded null",
          "Kidney function and kidney disease as exposures for cardiovascular outcomes",
          "eGFR→CVD and CKD→CVD show no detectable effect",
-         "21–23 instruments and pleiotropy-inflated heterogeneity: absence of evidence, not evidence of absence"),
+         # Round 8b: one bound was given for two arms. The instrument range is the CKD arm's;
+         # the eGFR arm carries an order of magnitude more, and is bounded by heterogeneity
+         # instead. Both ranges are READ from the result files so neither can drift.
+         f"CKD→CVD rests on {_ckd_n_lo}–{_ckd_n_hi} instruments, eGFR→CVD on "
+         f"{_egfr_n_lo}–{_egfr_n_hi} with substantial heterogeneity: absence of evidence, "
+         f"not evidence of absence"),
         ("Bounded null",
          "LDL→stroke and a direct type 2 diabetes→heart-failure effect",
          "Both dissolve under multivariable conditioning",
@@ -224,8 +254,9 @@ def main():
              "(consistent evidence that does not clear every bound); exploratory (directionally suggestive, "
              "underpowered or open to an alternative explanation); bounded null (no effect detected, with the "
              "precision stated); not interpretable (the evidence is internally inconsistent or confounded by "
-             "pleiotropy). All effects are per standard deviation of the exposure unless stated, on the log-odds "
-             "scale for disease outcomes.")
+             "pleiotropy). Effects are reported on each exposure's native scale: continuous exposures are per "
+             "standard deviation unless stated, whereas binary-exposure estimates are per unit increase in "
+             "log-odds liability; disease outcomes are on the log-odds scale.")
     L.append("")
     L.append("| Tier | Claim | Key evidence | What bounds it |")
     L.append("|---|---|---|---|")

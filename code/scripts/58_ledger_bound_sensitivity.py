@@ -120,7 +120,8 @@ A("")
 A("THE LOAD-BEARING CLAIM IS BOUND-INVARIANT. The ledger's falsification claim is not the concordant")
 A("count but the direction of every reverse effect that is real. Under every scenario above, each")
 A("transition in the discordant family has a reverse edge running from a stage-4 disease into a")
-A("stage-2 trait — feedback or an index-event effect — and none reverses the staging order:")
+A("stage-2 trait — compatible with feedback, index-event bias and/or residual pleiotropy — and none")
+A("reverses the staging order:")
 for s in SCENARIOS:
     disc = [t for t, v in RESULTS[s].items() if v in ("DISCORDANT", "DISCORDANT_CAVEATED")]
     detail = []

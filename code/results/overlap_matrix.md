@@ -25,7 +25,7 @@ participants. Per-GWAS UKB membership (⚠ = author-confirm against the source's
 partial-overlap MR (most risk-factor→CAD/HF/T2D/stroke headline edges, and the eGFR edges via
 Stanzick). Only the **CKD (Wuttke)** kidney outcome is closer to non-overlapping.
 
-**Already mitigated:** the outcome-side **UKB-free sensitivity** (Milestone 8; `results/sensitivity_noukb_*`)
+**Already mitigated:** the outcome-side **UKB-free sensitivity** (`results/sensitivity_noukb_*`)
 re-estimated the headline edges against UKB-free outcome GWAS (CARDIoGRAM CAD, Mahajan-2018 T2D,
 MEGASTROKE stroke, etc.); all 13 forward edges retained sign and Bonferroni significance against the
 UKB-free main providers. FinnGen R12 (an additional fully independent check) supplies CAD/HF/T2D

@@ -7,7 +7,7 @@ __pycache__/
 Thumbs.db
 *.log
 # raw third-party summary statistics are NEVER tracked here
-data/
+/data/
 *.tsv.gz
 *.vcf.gz
 *.tmp

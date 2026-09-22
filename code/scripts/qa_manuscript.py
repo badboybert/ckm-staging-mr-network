@@ -205,7 +205,13 @@ KEY = {
   "mediation covariance range": (["RESULTS","FIGURE_LEGENDS"], "44–116"),
   "mediation CI 16-25%":  (["RESULTS","FIGURE_LEGENDS"], "16–25"),
   "CAC staging 0.941":    (["RESULTS","FIGURE_LEGENDS"], "0.941"),
-  "SBP->CKD interaction ns 0.55": (["RESULTS","DISCUSSION","ABSTRACT"], "0.55"),
+  # Round 7c: 0.55 is Europe vs the 2,117-case Biobank Japan outcome. The Abstract sits its interaction
+  # beside the ZERO-OVERLAP estimate, so it must print that comparison, read from the file that computes it.
+  "SBP->CKD interaction ns 0.55 (vs BBJ)": (["RESULTS","DISCUSSION"], "0.55"),
+  "SBP->CKD interaction vs zero-overlap": (["ABSTRACT"], "{:.2f}".format(float(next(
+      r["p"] for r in __import__("csv").DictReader(open(os.path.join(os.path.dirname(os.path.dirname(
+          os.path.abspath(__file__))), "results", "renal_interaction.csv"), encoding="utf-8"))
+      if r["exposure"] == "SBP" and r["comparator"] == "EAS_ZERO")))),
   # Was "1.1 × 10⁻³" over ["RESULTS","METHODS"] — the 111-edge value, which this gate went on
   # asserting after the network was completed. The UKB-free staging is now rebuilt on 132 edges.
   "UKBfree staging MAIN":  (["RESULTS"], "0.960"),

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Step 34 (ITEM 1 correction check): FULL-DENSITY LDL+HDL+TG -> CAD MVMR, no ApoB coverage restriction.
-Tests the verifier's claim that HDL RETAINS a significant direct effect (~-0.166, p1.3e-5) at full
+Tests the review claim that HDL RETAINS a significant direct effect (~-0.166, p1.3e-5) at full
 instrument density, i.e. the 124-SNP 'HDL dissolves' was a power artifact of the ApoB complete-case funnel.
 All of LDL/HDL/TG/CAD are rsID-keyed on the hg19 panel -> NO liftover needed."""
 # --- portable roots -----------------------------------------------------------------------------

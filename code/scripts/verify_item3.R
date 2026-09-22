@@ -12,7 +12,7 @@ CKM_ROOT <- Sys.getenv("CKM_ROOT");   if (!nzchar(CKM_ROOT)) CKM_ROOT <- dirname
 SHARED_LIB <- Sys.getenv("CKM_SHARED_LIB")
 if (!nzchar(SHARED_LIB)) SHARED_LIB <- file.path(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
-## Independent adversarial reproduction of KoGES DM->BMI (ITEM 3)
+## Independent re-derivation of KoGES DM->BMI from raw inputs (ITEM 3)
 ## Recomputes WM point, WM bootstrap SE, IVW fixed/random, Q, I2, sign test,
 ## heterogeneity-inflated WM SE. NO reliance on the committed CSV.
 suppressMessages({library(TwoSampleMR)})

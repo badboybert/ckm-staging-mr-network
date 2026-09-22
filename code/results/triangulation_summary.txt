@@ -28,7 +28,7 @@ PER-SNP STRUCTURE of KoGES DM->BMI (9 analysed after harmonise; rs11257657 dropp
      (all beta-cell loci) = one shared insulin->adiposity pathway represented many times, NOT an independent
      valid majority. Q=264 (I2=0.97, p1.5e-52). LOO: no sign flip; dropping MC4R -> IVW-random -0.067 (p0.052).
 
-VERDICT  (CALIBRATED after adversarial verification, wf_b1e5d2ce stats-lens = PARTIALLY_REFUTED):
+VERDICT  (calibrated bound):
   The population KoGES DM->BMI IVW POINT ESTIMATE (-0.043) MATCHES the hospital TPMI edge (-0.046) in sign
   and magnitude => the negative ->BMI edge is NOT FALSIFIED in a population EAS cohort; it does not vanish as
   a pure selection/collider would predict. **HOSPITAL SELECTION IS THEREFORE NOT REQUIRED** to explain the

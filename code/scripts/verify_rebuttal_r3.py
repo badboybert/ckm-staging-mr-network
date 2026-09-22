@@ -214,10 +214,20 @@ else:
         check(f"§3 {_t} carries a reverse effect at all five bound settings",
               _t in _data and all(v.startswith("REVERSE_") for v in _data[_t]),
               str(_data.get(_t)))
+    # The letter's claim is about transitions CONCORDANT at the primary bounds. The earlier form of
+    # this check flagged anything not REVERSE_ at primary, i.e. indeterminate ones too, and so tested
+    # a stronger statement than the letter makes. See the note in the round-8 letter, Section 7.
     _flip = [k for k, v in _data.items()
-             if not v[2].startswith("REVERSE_") and any(x.startswith("REVERSE_") for x in v)]
+             if v[2] == "CONCORDANT" and any(x.startswith("REVERSE_") for x in v)]
     check("§3 no primary-concordant transition acquires a reverse effect at any setting", not _flip,
           f"{_flip}")
+    # Pinned by name: one INDETERMINATE-at-primary transition does turn reverse-supported at the two
+    # tightest bounds. It appeared when the sweep was recomputed on the corrected HbA1c input, and it
+    # is a fact about the data, not a defect - but it must not drift back unnoticed.
+    _ind_rev = sorted(k for k, v in _data.items()
+                      if v[2] == "INDETERMINATE" and any(x.startswith("REVERSE_") for x in v))
+    check("§3 the only indeterminate-at-primary transition that turns reverse at tighter bounds is HbA1c→CAD",
+          _ind_rev == ["HbA1c→CAD"] or _ind_rev == ["HbA1c->CAD"], f"{_ind_rev}")
 
 # ---------------------------------------------------------------- 5. section 5.2, mediation
 absent("§3 'direct driver' is absent everywhere", r"direct driver")
@@ -274,14 +284,18 @@ absent("§3 'directions are not biased' is gone", r"directions are not biased")
 # The on-panel label carries a line break between "aligns" and "with the EUR direction". The
 # needle assumed one text run because the retired local reader concatenated across the break; the
 # shared reader preserves it. Match across whitespace instead of assuming the run boundary.
-present("§3 Figure 4e marks the anomaly the second cohort resolves", r"TPMI recovers the", "Figure4.pdf")
+# Round 7b: the anomaly panel moved from Figure 4e to Supplementary Figure S6a (the kidney panel took
+# its place in Figure 4), so the label is looked for where the panel now is.
+present("§3 Supplementary Figure S6a marks the anomaly the second cohort resolves", r"TPMI recovers the",
+        "SupplFig6.pdf")
 
 # ---------------------------------------------------------------- 9. section 4, reorder + numbers
 res = SURF["01_manuscript/RESULTS.md"]
 check("§4 the Results open on coverage",
       res.lstrip().split("\n")[0].startswith("# Results") and
       "We estimated all 132 non-self directed relationships" in res.split("##")[0])
-check("§4 the opening states 58 Bonferroni-significant", "Fifty-eight met network-wide" in res)
+# Round 7b joined the opening's first two sentences, so the count is now a mid-sentence numeral.
+check("§4 the opening states 58 Bonferroni-significant", re.search(r"\b(Fifty-eight|58) met network-wide", res) is not None)
 check("§4 the opening states 54 after Steiger gating", "54 remained after Steiger gating" in res)
 edges_csv = os.path.join(PKG, "05_source_data", "fig1_edges.csv")
 n_graph = sum(1 for _ in csv.DictReader(io.open(edges_csv, encoding="utf-8")))
