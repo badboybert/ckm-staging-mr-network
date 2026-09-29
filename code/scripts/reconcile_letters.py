@@ -15,10 +15,10 @@ here touches a bare number; every pattern is anchored on its surrounding words.
 Run after derive_facts.py, then rebuild the letter .docx twins.
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -51,20 +51,25 @@ PKG_DIR = os.path.join(os.path.dirname(BASE), f"submission package {PKG_VERSION}
 PKG_FILES = sum(len(_f) for _, _, _f in os.walk(PKG_DIR)) if os.path.isdir(PKG_DIR) else None
 assert PKG_FILES, f"reconcile_letters: no package at {PKG_DIR} to count"
 TRIM = (BASELINE - MAIN) / BASELINE * 100
+# 28 September 2026: signed, because round 11 took the main text above the baseline; the fixed "−" prefix
+# printed "−-0.2%" for a 0.2% increase.
+TRIM_TXT = f"{'−' if TRIM > 0 else '+'}{abs(TRIM):.1f}%"
 
 SUBS = [
     # "main text **11,518** words"  /  "Main text **11,518 words**"
     (re.compile(r"(main text \*\*)[\d,]+(\*\* words)", re.I), lambda m: f"{m.group(1)}{MAIN:,}{m.group(2)}"),
     (re.compile(r"(Main text \*\*)[\d,]+( words\*\*)"), lambda m: f"{m.group(1)}{MAIN:,}{m.group(2)}"),
     # "(Introduction 703, Methods 4,024, Results 4,294, Discussion 2,283, Conclusions 263)"
-    (re.compile(r"Introduction [\d,]+, Methods [\d,]+, Results [\d,]+, Discussion [\d,]+, "
-                r"Conclusions [\d,]+"),
+    # Round 10: \s+, not a space - R8 wraps this list across a line break, so the literal-space pattern
+    # updated R8's total and left its section counts behind (12,012 beside Methods 4,021).
+    (re.compile(r"Introduction\s+[\d,]+,\s+Methods\s+[\d,]+,\s+Results\s+[\d,]+,\s+Discussion\s+[\d,]+,\s+"
+                r"Conclusions\s+[\d,]+"),
      lambda m: (f"Introduction {w['INTRODUCTION']:,}, Methods {w['METHODS']:,}, "
                 f"Results {w['RESULTS']:,}, Discussion {w['DISCUSSION']:,}, "
                 f"Conclusions {w['CONCLUSIONS']:,}")),
     # "12,436 → 11,518 words, −7.0%"
-    (re.compile(r"(12,436 → )[\d,]+( words, )−?[\d.]+%"),
-     lambda m: f"{m.group(1)}{MAIN:,}{m.group(2)}−{TRIM:.1f}%"),
+    (re.compile(r"(12,436 → )[\d,]+( words, )[−+-]*[\d.]+%"),
+     lambda m: f"{m.group(1)}{MAIN:,}{m.group(2)}{TRIM_TXT}"),
     # "Abstract **324** words"
     (re.compile(r"(Abstract \*\*)\d{3}(\*\* words)"), lambda m: f"{m.group(1)}{AB}{m.group(2)}"),
     # round 7b: the same statement in the other two shapes the letters use -- "Abstract **324 words**"
@@ -96,7 +101,15 @@ SUBS = [
     # the letters use for the package being shipped, and the two fixed phrases that introduce it.
     (re.compile(r"(\*\*submission package )v\d+(?:\.\d+)*(\*\*)"),
      lambda m: f"{m.group(1)}{PKG_VERSION}{m.group(2)}"),
-    (re.compile(r"(frozen as (?:\*\*)?submission package )v\d+(?:\.\d+)*"),
+    # Round 10: the "**Package:**" header line names the package being SHIPPED, in backticks rather than
+    # bold, so the rule above missed it and left R4/R5 naming v4.5 beside a v4.6 archive.
+    (re.compile(r"(\*\*Package:\*\* `submission package )v\d+(?:\.\d+)*(`)"),
+     lambda m: f"{m.group(1)}{PKG_VERSION}{m.group(2)}"),
+    # Round 10: \s+ - R7 breaks "frozen as" and "submission package" across a line, so the literal space
+    # missed it; and R7's front-matter row uses a third shape, "package frozen as vX".
+    (re.compile(r"(frozen\s+as\s+(?:\*\*)?submission\s+package\s+)v\d+(?:\.\d+)*"),
+     lambda m: f"{m.group(1)}{PKG_VERSION}"),
+    (re.compile(r"(package frozen as )v\d+(?:\.\d+)*"),
      lambda m: f"{m.group(1)}{PKG_VERSION}"),
     (re.compile(r"(folders 01\u201305 of the )v\d+(?:\.\d+)*( package)"),
      lambda m: f"{m.group(1)}{PKG_VERSION}{m.group(2)}"),
@@ -157,6 +170,8 @@ def sync_qa_tally():
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     m = re.search(r"QA RESULTS: (\d+) PASS, (\d+) FAIL", r.stdout or "")
     assert m, "qa_manuscript.py printed no QA RESULTS line"
+    # round 10 (final audit m-22): as for the scripts below, never copy a red tally into a letter
+    assert m.group(2) == "0", f"qa_manuscript.py is red ({m.group(2)} failed) - fix it before reconciling"
     for p in sorted(glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md"))):
         t0 = io.open(p, encoding="utf-8").read()
         t = re.sub(r"(\| `qa_manuscript\.py` \| )\d+ / \d+( \|)",
@@ -166,8 +181,33 @@ def sync_qa_tally():
             print(f"  {os.path.basename(p):38s} qa tally -> {m.group(1)} / {m.group(2)}")
 
 
+def sync_script_tallies():
+    """R4 section 6 quotes other checking scripts' tallies ("| `verify_rebuttal_r3.py` | 99 / 0 |"). Adding a
+    check to one of them (round 10 added two to r3) left the quote stale. Run each quoted script and
+    write what it returns; verify_rebuttal_r4.py still re-runs them independently and compares them."""
+    import subprocess
+    quoted = set()
+    for p in sorted(glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md"))):
+        quoted |= set(re.findall(r"\| `(verify_rebuttal_r\w+\.py)` \| \d+ / \d+ \|",
+                                 io.open(p, encoding="utf-8").read()))
+    for script in sorted(quoted):
+        r = subprocess.run([sys.executable, os.path.join(BASE, "scripts", script)],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        m = re.search(r"RESULT: (\d+) verified, (\d+) FAILED", (r.stdout or "") + (r.stderr or ""))
+        assert m, f"{script} printed no RESULT line"
+        # a letter quotes a GREEN tally; never copy a failing one into it
+        assert m.group(2) == "0", f"{script} is red ({m.group(2)} failed) - fix it before reconciling"
+        for p in sorted(glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md"))):
+            t0 = io.open(p, encoding="utf-8").read()
+            t = re.sub(rf"(\| `{re.escape(script)}` \| )\d+ / \d+( \|)",
+                       lambda k: f"{k.group(1)}{m.group(1)} / {m.group(2)}{k.group(2)}", t0)
+            if t != t0:
+                io.open(p, "w", encoding="utf-8", newline="\n").write(t)
+                print(f"  {os.path.basename(p):38s} {script} tally -> {m.group(1)} / {m.group(2)}")
+
+
 def main():
-    print(f"canonical: main {MAIN:,} | abstract {AB} | refs {REFS} | trim −{TRIM:.1f}% | "
+    print(f"canonical: main {MAIN:,} | abstract {AB} | refs {REFS} | trim {TRIM_TXT} | "
           f"sections {dict(w)}")
     sync_r3_abstract()
     sync_qa_tally()
@@ -188,6 +228,9 @@ def main():
             print(f"  {os.path.basename(p):38s} {n} rewritten")
             total += n
     print(f"{total} statement(s) re-derived")
+    # LAST, not first: the quoted scripts re-check the letters' counts, so they can only be green once the
+    # counts above have been re-derived (run first, the green-tally guard deadlocked on its own input).
+    sync_script_tallies()
 
     # the graph size must survive untouched -- it is a 54 that is NOT a reference count
     r4 = os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R4.md")

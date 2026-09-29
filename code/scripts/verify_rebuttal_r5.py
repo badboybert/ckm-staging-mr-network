@@ -21,10 +21,10 @@ both ways. Every check below is designed to be able to FAIL; add a mutation test
 Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r5.py
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -51,6 +51,15 @@ PKG_VERSION = _m.group(1)
 # derived from the real builder, so the §1 version check still compares the letter to the true cut.
 PKG = os.environ.get("CKM_R5_PKG") or os.path.join(ROOT, f"submission package {PKG_VERSION}")
 LETTER = os.environ.get("CKM_R5_LETTER") or os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R5.md")
+# 28 September 2026: where a later round deliberately retired a state this letter describes (Round 11
+# removed the Taiwan Biobank comparator), the letter's statement is checked against HIST and the successor
+# state against PKG. HIST is v4.5, the LAST PACKAGE CUT BEFORE ROUND 11 -- not the package the letter's
+# audit ran on. That 2026-08-15 audit ran on v4.3 (the round-5 and round-6 reviews both name v4.3, and the
+# letter's §6 counts its 101 files; v4.5 has 102), and its August bytes are not on disk: the v4.3 folder
+# was rebuilt on 2026-09-17. The "v4.5" in the letter's header comment matches reconcile_letters.py's
+# pre-Round-9 rule, which rewrote bare package names; the letter carries a dated correction (§1 below).
+# Labels therefore say "[v4.5, pre-Round-11]", never "as audited". Overridable for the mutation ladder.
+HIST = os.environ.get("CKM_R5_HIST") or os.path.join(ROOT, "submission package v4.5")
 
 sys.path.insert(0, SHARED_LIB)
 from pdftext import pdf_text                                                # noqa: E402
@@ -121,20 +130,33 @@ print(f"  {len(SURF)} shipped surfaces read "
 check("§0 the package was fully read", len(SURF) >= 60, f"{len(SURF)} text-bearing")
 check("§0 the docx reader recovered real content", "Additional file" in SURF.get(
     "01_manuscript/CKM_Paper4_manuscript.docx", ""))
-check("§0 the xlsx reader recovered real content", "Waist circumference" in SURF.get(
+# 28 September 2026: the probe was "Waist circumference", whose only occurrence was the Taiwan Biobank S1
+# row that Round 11 removed. A liveness probe must be a string KNOWN to be in the file, so it is now the
+# KoGES population cohort cell of S1, which Round 11 left in place (§4 asserts that row separately).
+check("§0 the xlsx reader recovered real content", "KoGES (population)" in SURF.get(
     "04_supplementary/Supplementary_Tables.xlsx", ""))
 _pdfs = [len(v) for k, v in SURF.items() if k.endswith(".pdf")]
 check("§0 every figure PDF is in the plausible 200–6,000 char band",
       _pdfs and min(_pdfs) > 200 and max(_pdfs) < 6000, f"{min(_pdfs)}–{max(_pdfs)}")
 
 # ---- 1. package identity, parsed from the letter -----------------------------------------------
-_v = re.search(r"submission package (v[\d.]+)", LET)
+# Round 10: anchored on the **Package:** header - the statement of what SHIPS. The bare first match
+# landed on a retrospective note inside the letter's own HTML comment (an audit dated 2026-08-15).
+_v = re.search(r"\*\*Package:\*\* `submission package (v[\d.]+)`", LET)
 check("§1 the letter names the package the build cuts", _v and _v.group(1) == PKG_VERSION,
       f"letter={_v and _v.group(1)} build={PKG_VERSION}")
 _nf = re.search(r"submission package v[\d.]+` \((\d+) files\)", LET)
 _actual = sum(1 for p in glob.glob(os.path.join(PKG, "**", "*"), recursive=True) if os.path.isfile(p))
 check("§1 the file count in the letter matches the package",
       _nf and int(_nf.group(1)) == _actual, f"letter={_nf and _nf.group(1)} package={_actual}")
+# 28 September 2026: the header comment says the 2026-08-15 audit verified "the SHIPPED submission package
+# v4.5", which did not exist until September (see HIST above). That sentence is history and stays as
+# written; the comment must carry the dated correction naming the package the audit actually ran on.
+_hdrc = re.match(r"<!--(.*?)-->", LET, flags=re.S)
+_hdrc = " ".join(_hdrc.group(1).split()) if _hdrc else ""
+check("§1 the header's audit-provenance sentence carries the dated correction (the 2026-08-15 audit ran "
+      "on v4.3, not v4.5)",
+      "[28 September 2026: correction — the 2026-08-15 audit ran on v4.3" in _hdrc, _hdrc[-200:])
 
 # ---- 2. MUST-FIX items M1-M10 -------------------------------------------------------------------
 # M1: calibrated language — the superseded phrases are gone from the SHIPPED package.
@@ -154,9 +176,24 @@ check("§2 M3: 'Bonferroni survives' is present in full on Supplementary Figure 
 # M4: workbook title rows expanded (>30pt, wrapped) on the flagged sheets, no revision-history wording.
 import openpyxl                                                            # noqa: E402
 _wb = openpyxl.load_workbook(os.path.join(PKG, "04_supplementary", "Supplementary_Tables.xlsx"))
-for sh in ["S14_overlap", "S17_HF_subtypes", "S18_WHRadjBMI", "S21_SBP_strict_primary"]:
+_M4_SHEETS = ["S14_overlap", "S17_HF_subtypes", "S18_WHRadjBMI", "S21_SBP_strict_primary"]
+for sh in _M4_SHEETS:
     _h = _wb[sh].row_dimensions[1].height
     check(f"§2 M4: {sh} title row is expanded above the clipping 30pt", _h and _h > 30, f"height={_h}")
+# 28 September 2026: the letter's "44–107 pt" was never checked, and it had gone stale: later workbook
+# rebuilds re-sized these rows (v4.6 S14 157 pt; v4.7 53–116 pt). It is what the four rows measure in
+# v4.5, the last package cut before Round 11 (v4.3 and v4.4 as now on disk measure the same; the August
+# v4.3 bytes the audit read are gone), so it is checked THERE; the live workbook is held to the
+# requirement itself (above 30 pt, the loop above). The letter's M4 paragraph must carry the dated note
+# saying so, or a reader takes the range for the shipped state.
+_wb45 = openpyxl.load_workbook(os.path.join(HIST, "04_supplementary", "Supplementary_Tables.xlsx"))
+_h45 = [_wb45[sh].row_dimensions[1].height or 0 for sh in _M4_SHEETS]
+_rng = re.search(r"carry title rows of (\d+)[–-](\d+) pt", LET)
+_m4p = re.search(r"\*\*M4 — .*?(?=\n\s*\n)", LET, flags=re.S)
+check("§2 M4: the letter's title-row range is what v4.5 measured, and is marked superseded",
+      _rng is not None and (int(_rng.group(1)), int(_rng.group(2))) == (round(min(_h45)), round(max(_h45)))
+      and _m4p is not None and "[28 September 2026: superseded" in _m4p.group(0),
+      f"letter={_rng and _rng.groups()} v4.5={_h45}")
 for phr in ["earlier implementation", "now the PRIMARY", "primary analysis replaces",
             "replace an earlier"]:
     check(f"§2 M4: revision-history phrase '{phr}' absent from the workbook",
@@ -221,11 +258,17 @@ check("§2 M9: README does not present journal choice as outstanding",
 # ---- 3. RECOMMENDED items R1-R10 ----------------------------------------------------------------
 _abs = SURF["01_manuscript/ABSTRACT.md"]
 # R1 applied — the two rewordings are in the abstract.
+# 28 September 2026: the letter's R1 bullet quoted the pre-round-7 wordings ("pointed from", "a 1-SD higher
+# BMI"); it now carries a dated note quoting the shipped ones, so each pin must ALSO occur in the letter
+# (whitespace-collapsed: the letter hard-wraps) -- the note cannot drift from what these checks pin.
+_LETn = " ".join(LET.split())
 check("§3 R1: the reworded staging phrase is in the abstract",
       # round 7 re-led the Results paragraph with adiposity and tightened this clause
-      "25 of 27 cross-stage edges ran from lower to higher stages" in _abs)
+      "25 of 27 cross-stage edges ran from lower to higher stages" in _abs
+      and "25 of 27 cross-stage edges ran from lower to higher stages" in _LETn)
 check("§3 R1: the reworded MVMR phrase is in the abstract",
-      "a 1-SD higher body mass index (BMI) retained associations" in _abs)
+      "a 1-SD higher body mass index (BMI) retained associations" in _abs
+      and "a 1-SD higher body mass index (BMI) retained associations" in _LETn)
 # R2-R5 applied — each targeted phrase is gone from the package.
 check("§3 R2: 'directed causal graph' is gone (checked under M1 too)", "directed causal graph" not in ALLTXT)
 check("§3 R3: the categorical 'does not manufacture' claim is gone", "does not manufacture" not in ALLTXT)
@@ -257,19 +300,114 @@ for phr in ["body-mass index", "under-powered"]:
           _got == 0, f"package={_got}")
 
 # ---- 4. Taiwan Biobank consistency + data-access wording (§4) -----------------------------------
-for k, lbl in [("01_manuscript/METHODS.md", "Methods"),
-               ("02_cover_declarations/DECLARATIONS.md", "Declarations Availability"),
-               ("04_supplementary/Supplementary_Tables.xlsx", "Supplementary Table S1"),
-               ("04_supplementary/SUPPLEMENTARY_INFORMATION.md", "Supplementary Methods")]:
-    check(f"§4 Taiwan Biobank is named in the {lbl}", "Taiwan Biobank" in SURF[k])
+# 28 September 2026: Round 11 (review item 3, option B, author-approved) REMOVED the Taiwan Biobank
+# population comparator -- its value was a typed literal from an unsaved run -- and with it every place
+# that named the cohort: the S1 waist row, the Methods and Declarations clauses, the Supplementary Methods
+# liftover list, and reference Wei 2021. The letter's §4 ("Taiwan Biobank is now named consistently
+# across ...") therefore describes the packages from that pass until Round 11 and is checked against HIST
+# (v4.5, the last of them). The live package is held to the SUCCESSOR, as a pair: the cohort is named in none of those
+# places, AND each clause that used to name it still exists and still names the remaining East Asian
+# controlled-access sources -- so neither a revert nor the deletion of the whole clause can pass.
+def _clause(t, rx, grp=0):      # whitespace collapsed: the .md sources hard-wrap mid-name
+    m = re.search(rx, t, flags=re.S)
+    return " ".join(m.group(grp).split()) if m else ""
+
+
+# The cohort is matched by the BUILD'S OWN pattern, lib_package.TWB_ANY_RX (case-insensitive; the name, or
+# TWB as a label, including "TWB_WAIST", where the underscore defeats \b), never a local copy of it. The
+# text is normalised first: a run of whitespace/hyphens becomes one "-" (if it has a hyphen, incl. U+2010/
+# U+2011) or one space, so a hard-wrapped "Taiwan\nBiobank" and v4.5's "Taiwan-Biobank" both still match.
+sys.path.insert(0, SCR)
+import lib_package as _LP                                                  # noqa: E402
+
+
+def _twb(t):
+    return _LP.TWB_ANY_RX.search(
+        re.sub(r"[\s‐‑-]+", lambda m: "-" if re.search(r"[‐‑-]", m.group()) else " ", t))
+_CL = {  # label: (package file, clause regex, group, names the clause must still carry)
+    "Methods": ("01_manuscript/METHODS.md", r"Data availability:[^.]*\.", 0, ["TPMI", "KoGES"]),
+    "Declarations Availability": ("02_cover_declarations/DECLARATIONS.md",
+                                  r"\*\*Availability of data and materials\.\*\*(.*?)(?:\n\s*\n|\Z)", 1,
+                                  ["hum0014", "Taiwan Precision Medicine Initiative (TPMI)", "KoGES"]),
+    "Supplementary Methods": ("04_supplementary/SUPPLEMENTARY_INFORMATION.md",
+                              r"Datasets keyed by chromosome:position rather than rsID \(([^)]*)\)", 1, ["TPMI"]),
+}
+for lbl, (k, rx, g, keep) in _CL.items():
+    _old = _clause(io.open(os.path.join(HIST, k), encoding="utf-8").read(), rx, g)
+    _new = _clause(SURF[k], rx, g)
+    check(f"§4 [v4.5, pre-Round-11] Taiwan Biobank was named in the {lbl}", "Taiwan Biobank" in _old,
+          _old[:120] or "clause not found")
+    check(f"§4 [Round 11] Taiwan Biobank is gone from the {lbl}, which still names {', '.join(keep)}",
+          not _twb(SURF[k]) and _new != "" and all(x in _new for x in keep),
+          (_new[:160] or "clause not found") + f" | whole file names the cohort: {bool(_twb(SURF[k]))}")
+
+
 # The workbook reader joins each CELL on its own line, so a same-line regex over it cannot see a row;
-# scan the S1 sheet's rows directly for one that carries both the trait and the cohort.
-_s1 = _wb["S1_data_sources"]
-_twb_row = any(
-    any(isinstance(c, str) and "Waist circumference" in c for c in row) and
-    any(isinstance(c, str) and "Taiwan Biobank" in c for c in row)
-    for row in _s1.iter_rows(values_only=True))
-check("§4 Supplementary Table S1 carries a Taiwan Biobank waist source row", _twb_row)
+# scan the S1 sheet's rows directly.
+def _s1_rows(wb):
+    return [[c for c in row if isinstance(c, str)] for row in wb["S1_data_sources"].iter_rows(values_only=True)]
+
+
+def _row_with(rows, *needles):
+    return any(all(any(n in c for c in row) for n in needles) for row in rows)
+
+
+_s1_45, _s1 = _s1_rows(_wb45), _s1_rows(_wb)
+check("§4 [v4.5, pre-Round-11] Taiwan Biobank was named in the Supplementary Table S1",
+      _row_with(_s1_45, "Taiwan Biobank"))
+check("§4 [v4.5, pre-Round-11] Supplementary Table S1 carried a Taiwan Biobank waist source row",
+      _row_with(_s1_45, "Waist circumference", "Taiwan Biobank"))
+check("§4 [Round 11] Taiwan Biobank is gone from the Supplementary Table S1 workbook, whose S1 note still "
+      "names TPMI and KoGES as controlled access",
+      not _twb(SURF["04_supplementary/Supplementary_Tables.xlsx"])
+      and _row_with(_s1, "available under controlled access", "TPMI", "KoGES"))
+check("§4 [Round 11] Supplementary Table S1 carries no Taiwan Biobank or waist-circumference row, and keeps "
+      "its TPMI and KoGES controlled-access rows",
+      not _row_with(_s1, "Taiwan Biobank") and not _row_with(_s1, "Waist circumference")
+      and _row_with(_s1, "Taiwan Precision Medicine Initiative (TPMI)", "controlled access")
+      and _row_with(_s1, "KoGES (population)", "controlled access"))
+# The whole upload, not four files: folders 01-05 (text layers of every .md/.csv/.docx/.xlsx/.pdf) plus the
+# members of Source_Data.zip. README_SUBMISSION.md is the private author README and legitimately records
+# that this version does not report the comparator, so it is outside the scope, which the label states.
+import zipfile                                                             # noqa: E402
+_up = {k: v for k, v in SURF.items() if re.match(r"0[1-5]_", k)}
+with zipfile.ZipFile(os.path.join(PKG, "04_supplementary", "Source_Data.zip")) as _z:
+    _zm = [n for n in _z.namelist() if n.lower().endswith((".csv", ".md", ".txt"))]
+    for _n in _zm:
+        _up["Source_Data.zip:" + _n] = _z.read(_n).decode("utf-8", "replace")
+_twb_hits = sorted(k for k, v in _up.items() if _twb(v))
+check(f"§4 [Round 11] Taiwan Biobank / TWB is named in none of the {len(_up)} upload surfaces "
+      f"(folders 01–05 + {len(_zm)} Source_Data.zip members; the private README is out of scope)",
+      len(_up) >= 60 and len(_zm) >= 1 and not _twb_hits, f"{_twb_hits}")
+# 28 September 2026: the letter's §7 deferred a Wei 2021 cohort-descriptor citation (true at the audit); a
+# later round added it (reference 47 in v4.5) and Round 11 removed it with the comparator. The dated note
+# says so; check both halves of what the note states.
+_ref45 = io.open(os.path.join(HIST, "01_manuscript", "REFERENCES_NUMBERED.md"), encoding="utf-8").read()
+check("§7 [v4.5, pre-Round-11] Wei 2021 was reference 47; [Round 11] no upload surface cites it",
+      re.search(r"^47\. Wei CY\b", _ref45, flags=re.M) is not None
+      and not any("Wei CY" in v for v in _up.values()),
+      f"{[k for k, v in _up.items() if 'Wei CY' in v]}")
+
+
+# 28 September 2026: each paragraph whose status a later round superseded must CARRY its dated note --
+# checking a note's content against the packages says nothing if the note can be deleted and every check
+# stays green, leaving the paragraph to read as present tense. Blocks are cut between fixed anchors of the
+# letter, whitespace-collapsed (the letter hard-wraps).
+def _let_block(start, end):     # from `start` to the next `end`, or to the end of the letter
+    i = LET.find(start)
+    if i < 0:
+        return ""
+    j = LET.find(end, i + len(start))
+    return " ".join(LET[i:j if j > i else len(LET)].split())
+
+
+_b4 = _let_block("**One item the review did not raise", "\n---")
+check("§4 the letter's Taiwan Biobank paragraph carries the dated Round-11 note",
+      "[28 September 2026: superseded — Round 11 removed the Taiwan Biobank" in _b4, _b4[-160:] or "block not found")
+_b7w = _let_block("**Optional polish, deferred as non-blocking:**", "\n\n")
+check("§7 the letter's Wei 2021 deferral carries the dated note that it was added, then removed",
+      "Wei CY" in _b7w and "[28 September 2026: superseded — the citation was later added as reference 47" in _b7w,
+      _b7w[-160:] or "block not found")
 check("§4 the East-Asian data-access wording is calibrated (no 'no-DUA' claim)",
       "no institutional data-use agreement" not in ALLTXT
       and "European summary statistics are publicly available" in _decl)
@@ -282,6 +420,12 @@ check("§5 the Methods LLM statement names Anthropic Claude", "Anthropic Claude"
 check("§5 the LLM disclosure is publication-facing (R6: confirmation instruction removed)",
       "confirm that this statement covers every tool" not in _meth
       and "No AI system accessed raw data" in _meth)
+# 28 September 2026: the letter's §5 still says the confirmation gate "is left in place". That was the state
+# at the audit; the check above proves it is gone, so the section must carry the dated note saying so.
+_b5 = _let_block("## 5. The one substantive open item", "\n---")
+check("§5 the letter's confirmation-gate section carries the dated note that round 6 removed the gate",
+      "left in place" in _b5 and "[28 September 2026: superseded — round 6 removed the confirmation gate" in _b5,
+      _b5[-160:] or "block not found")
 
 # ---- 6. the summary tallies and placeholder count, parsed from the letter -----------------------
 _m8 = re.search(r"Must-fix \(M1[–-]M10\) closed \| (\d+) of 10", LET)
@@ -326,8 +470,22 @@ if not os.environ.get("CKM_R5_SKIP_RERUN"):
 # ---- 8. the letter must not over-claim: no minted DOI, no build-tree path in reader text ---------
 check("§8 the letter does not claim a DOI is already minted",
       not re.search(r"10\.\d{4,}/zenodo", LET))
-check("§8 the letter states the repository/DOI are pending",
-      "inserted on issuance" in LET)
+# 28 September 2026: this pinned "inserted on issuance" as if the DOI were still pending, while §2 M8 above
+# asserts the Declarations carry the archived concept DOI -- two checks certifying contradictory states.
+# The letter's pending wording is the state at the 2026-08-15 audit and stays as written (the check above
+# still forbids a DOI in the letter); M8 and the §7 residual list must each carry the dated note that the
+# items were later resolved. The note's content is what §2 M8 and §5 above assert on the package.
+_b8 = _let_block("**M8 — Author-supplied fields.**", "**M9 —")
+check("§8 the letter's 'pending' repository/DOI wording stands as history, and M8 carries the dated note "
+      "that it was resolved",
+      "inserted on issuance" in _b8 and "being minted" in _b8
+      and "[28 September 2026: superseded — both items were later resolved" in _b8 and "concept DOI" in _b8,
+      _b8[-200:] or "block not found")
+_b7r = _let_block("**Author-supplied or upload-only", "**Optional polish")
+check("§8 the letter's §7 residual items 1–2 carry the dated note that they were resolved",
+      "DOI being minted" in _b7r
+      and "[28 September 2026: superseded — items 1 and 2 were later resolved" in _b7r,
+      _b7r[-200:] or "block not found")
 
 print("\n" + "=" * 96)
 print(f"RESULT: {len(OK)} verified, {len(BAD)} FAILED")

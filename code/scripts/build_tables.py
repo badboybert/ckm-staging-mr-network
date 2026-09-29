@@ -16,10 +16,10 @@ Writes: figures/TABLES.md   (rendered into the manuscript by build_manuscript_do
         into the package by build_submission_v1.py)
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -101,6 +101,8 @@ def main():
     # surface prints the canonical +0.42 — the round-6 graphical-abstract defect, in a new place.
     casc = {r["exposure"]: r for r in rows(os.path.join(RES, "mvmr_cascade.csv"))
             if r["outcome"] == "HF" and r["model"] == "HF_via_CAD"}
+    _strk = {r["exposure"]: r for r in rows(os.path.join(RES, "mvmr_cascade.csv"))
+             if r["outcome"] == "Stroke" and r["model"] == "Stroke_full"}
 
     # The MEDIATED PROPORTIONS have the same defect as the direct effects above, and fixing one and
     # not the other is how 37.61 shipped as "37" in Table 1 against "38" in the Discussion, Results
@@ -123,6 +125,11 @@ def main():
     t2d_lo, t2d_hi = pm_independence("T2D")
     bmi_lo, bmi_hi = pm_independence("BMI")
     bmi_direct_pct = 100 - float(bmi["pm_product"])
+    # Round 10: the headline row's bound now carries the UK-Biobank-free refit of the same model
+    # (scripts 80/80b), read from its output, never typed.
+    _nu = {(r["fit"], r["exposure"]): r for r in rows(os.path.join(RES, "mvmr_hf_noukb.csv"))}
+    _nu_bmi = sorted(float(_nu[(f, "BMI")]["direct_b"]) for f in ("HERMESnoUKB", "FinnGen"))
+    assert all(b > 0 for b in _nu_bmi)
     cadhf = edge(fwd, "CAD", "HF")
     ldlt2d = edge(fwd, "LDL", "T2D")
     node = [r for r in port if r["stat"] == "Sign concordance" and r["block"] == "Node-level"][0]
@@ -149,14 +156,20 @@ def main():
     assert _egfr_n_lo > 10 * _ckd_n_hi, "the two kidney arms are no longer an order of magnitude apart"
 
     T = [
+        # Round 10 (internal review 5.1): claim labels in the estimator-specific wording of the Abstract
+        # and Results, not unqualified causal verbs; no terminal full stop, as in every other claim cell.
         ("Higher confidence",
-         "Adiposity acts on heart failure beyond coronary disease",
+         "Adiposity retains a CAD-independent association with heart failure",
          f"Direct BMI→HF effect in MVMR conditioning on T2D and CAD (+{float(casc['BMI']['direct_b']):.2f}, "
          f"*P* = {psci(bmi['direct_p'])}); about {bmi_direct_pct:.0f}% of the total effect is not mediated "
          f"through CAD (mediated {float(bmi['pm_product']):.0f}%, 95% CI {bmi_lo:.0f}–{bmi_hi:.0f}%)",
-         "Covariance sweep (15–27% mediated); replicates a CAD-independent adiposity effect previously reported by HERMES"),
+         # "replicates" overstated: the primary HF GWAS is itself a HERMES release, so this is consistency
+         # with the earlier HERMES report, not independent replication.
+         f"Covariance sweep (15–27% mediated); +{_nu_bmi[0]:.2f} and +{_nu_bmi[1]:.2f} against "
+         f"UK-Biobank-free heart-failure outcomes; consistent with a CAD-independent adiposity effect "
+         f"previously reported by HERMES"),
         ("Higher confidence",
-         "Coronary disease acts on heart failure (CAD→HF)",
+         "Evidence strongly favours CAD→HF",
          f"+{float(cadhf['ivw_b']):.3f}, *P* = {psci(cadhf['ivw_p'])}; IVW, MR-Egger and weighted median concordant; "
          f"Egger intercept *P* = {float(cadhf['egger_intercept_p']):.2f}",
          "Liability-scale Steiger and MR-PRESSO favour this direction; the reverse (HF→CAD) is unresolved"),
@@ -167,7 +180,9 @@ def main():
          "ApoB direct effect on CAD retained when HDL and triglycerides are co-modelled",
          "Axis-level only: ApoB and LDL are too collinear to separate (conditional F falls to 9.2)"),
         ("Higher confidence",
-         "Most forward risk-factor→disease directions are concordant in East Asians",
+         # Round 10: "Most" had no denominator and only 7 of the 23 European-significant forward edges hold
+         # in both East Asian cohorts; the Conclusions and cover letter already said "Selected".
+         "Selected forward risk-factor→disease directions are concordant in East Asians",
          # Round 7c: SBP->CAD and SBP->HF are null in the zero-overlap design (Results), so the SBP
          # edges may not be listed as holding there.
          # Round 7d: BMI->CAD is null in Biobank Japan (TPMI only), so BMI may not be listed wholesale.
@@ -209,7 +224,7 @@ def main():
          "GWAS is not excluded; meta-analysis sits on a fixed-versus-random borderline"),
         ("Exploratory",
          "The East Asian stage ordering",
-         f"Concordant in direction but not beyond chance: meta-analysed concordance "
+         f"Concordant in direction but not beyond its exact label-permutation null: meta-analysed concordance "
          f"{float(easmeta[0]['concordance']):.3f} (exact *P* = {float(easmeta[0]['exact_p']):.3f}) and "
          f"{float(easmeta[1]['concordance']):.3f} (exact *P* = {float(easmeta[1]['exact_p']):.3f})",
          "Underpowered rather than falsified; the East Asian graph is small and bipartite"),
@@ -224,7 +239,10 @@ def main():
          f"not evidence of absence"),
         ("Bounded null",
          "LDL→stroke and a direct type 2 diabetes→heart-failure effect",
-         "Both dissolve under multivariable conditioning",
+         # 2026-09-28: the evidence cell carries both statistics, read from the MVMR output.
+         f"Neither is detected as a direct effect after multivariable conditioning (LDL→stroke "
+         f"{float(_strk['LDL']['direct_b']):+.2f}, *P* = {float(_strk['LDL']['direct_p']):.2f}; "
+         f"T2D→HF {float(casc['T2D']['direct_b']):+.2f}, *P* = {float(casc['T2D']['direct_p']):.2f})",
          "Bounded as null within the precision of these models"),
         ("Not interpretable",
          "LDL cholesterol→type 2 diabetes",
@@ -248,7 +266,17 @@ def main():
     L.append("")
     L.append("# Tables")
     L.append("")
-    L.append("**Table 1. Graded synthesis of the study's claims.** Each claim is placed in the evidence tier it "
+    # 2026-09-28: the journal wants the table TITLE above the table and its LEGEND underneath. The bold
+    # title line stays first (the .docx keeps it with the table); the legend paragraph follows the rows.
+    TITLE1 = "**Table 1. Graded synthesis of the study's claims.**"
+    L.append(TITLE1)
+    L.append("")
+    L.append("| Tier | Claim | Key evidence | What bounds it |")
+    L.append("|---|---|---|---|")
+    for tier, claim, ev, bound in T:
+        L.append(f"| **{tier}** | {claim} | {ev} | {bound} |")
+    L.append("")
+    L.append("Each claim is placed in the evidence tier it "
              "reaches, with the statistic that supports it and the analysis that bounds it. Tiers are: higher "
              "confidence (concordant across estimators and robust to the study's sensitivity analyses); supportive "
              "(consistent evidence that does not clear every bound); exploratory (directionally suggestive, "
@@ -257,11 +285,6 @@ def main():
              "pleiotropy). Effects are reported on each exposure's native scale: continuous exposures are per "
              "standard deviation unless stated, whereas binary-exposure estimates are per unit increase in "
              "log-odds liability; disease outcomes are on the log-odds scale.")
-    L.append("")
-    L.append("| Tier | Claim | Key evidence | What bounds it |")
-    L.append("|---|---|---|---|")
-    for tier, claim, ev, bound in T:
-        L.append(f"| **{tier}** | {claim} | {ev} | {bound} |")
     L.append("")
 
     out = os.path.join(FIG, "TABLES.md")
@@ -280,6 +303,14 @@ def main():
         ("the exact EAS meta P-values come from the enumerator",
          f"{float(easmeta[0]['exact_p']):.3f}" in body and f"{float(easmeta[1]['exact_p']):.3f}" in body),
         ("no tier outside the declared vocabulary", all(t[0] in TIERS for t in T)),
+        # title above the table, legend underneath it (2026-09-28)
+        ("the bold title is the line directly above the table",
+         L[L.index("| Tier | Claim | Key evidence | What bounds it |") - 2] == TITLE1
+         and L[L.index("| Tier | Claim | Key evidence | What bounds it |") - 1] == ""),
+        ("the legend is the paragraph directly under the last row",
+         L[L.index("| Tier | Claim | Key evidence | What bounds it |") + 2 + len(T)] == ""
+         and L[L.index("| Tier | Claim | Key evidence | What bounds it |") + 3 + len(T)].startswith(
+             "Each claim is placed in the evidence tier")),
     ]:
         print(f"  [{'PASS' if cond else 'FAIL'}] {name}")
         ok &= bool(cond)

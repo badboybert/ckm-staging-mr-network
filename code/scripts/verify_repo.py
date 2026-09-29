@@ -9,12 +9,19 @@ deposit alone, with the working tree's absolute paths gone, and its output compa
 figure. A deposit that passes a grep and cannot run is the failure mode this exists to catch.
 
 Run:  PYTHONIOENCODING=utf-8 python scripts/verify_repo.py
+      python scripts/verify_repo.py --release     (online; after the cited release is published)
+
+--release is a separate, network-dependent check of the PUBLISHED archive and is never part of the
+default run. Before the release exists it prints "NOT RUN (pre-release: ...)" and exits 0 having
+asserted nothing; once the tag or the Zenodo version exists, every assertion applies and any failure
+exits 1. If GitHub rate-limits the requests it prints "NOT RUN (GitHub API rate limit ...)" and exits 2;
+set GITHUB_TOKEN to authenticate (sent to GitHub hosts only).
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -23,13 +30,14 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import ast, csv, glob, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile
+import ast, glob, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
 ROOT = P4_ROOT
 BASE = os.path.join(ROOT, "independent_build")
-REPO = os.path.join(ROOT, "repo")
+# The deposit folder; overridable only so a test can point the checks at a scratch copy (2026-09-28).
+REPO = os.environ.get("CKM_REPO_OVERRIDE") or os.path.join(ROOT, "repo")
 _bsv = io.open(os.path.join(BASE, "scripts", "build_submission_v1.py"), encoding="utf-8").read()
 PKG = os.path.join(ROOT, "submission package " +
                    re.search(r'^PKG_VERSION\s*=\s*"([^"]+)"', _bsv, flags=re.M).group(1))
@@ -46,6 +54,202 @@ def md5(p):
         for b in iter(lambda: fh.read(1 << 20), b""):
             h.update(b)
     return h.hexdigest()
+
+
+# ==================================== --release (2026-09-28) ====================================
+# The manuscript names release <cited_version> of the deposit (manifest/DEPOSIT.json) under the Zenodo
+# CONCEPT DOI, which resolves to whatever was released last. Whether that release exists, and holds what
+# the statements say it holds, can only be checked online after the authors publish it. This mode does
+# that and nothing else.
+_RELEASE_FILES = ("code/scripts/80_mvmr_hf_noukb_extract.py", "code/scripts/80b_mvmr_hf_noukb.R",
+                  "code/scripts/80c_mediation_noukb.py", "code/scripts/81_cause_cadhf_seed_spread.R",
+                  "code/results/mvmr_hf_noukb_PRESPEC.txt", "code/results/mvmr_hf_noukb_DEVIATIONS.txt")
+
+
+class RateLimited(Exception):
+    """GitHub refused the request for its API rate limit: nothing can be concluded about the release."""
+
+
+def _http_json(url, raw=False):
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    host = urllib.parse.urlparse(url).hostname or ""
+    github = host == "github.com" or host.endswith(".github.com") or host == "raw.githubusercontent.com"
+    headers = {"User-Agent": "verify-repo (ckm-staging-mr-network)",
+               "Accept": "application/vnd.github+json" if github else "application/json"}
+    # An unauthenticated client gets 60 GitHub API calls an hour per address. GITHUB_TOKEN, when set, is
+    # sent to GitHub hosts only (2026-09-28).
+    if github and os.environ.get("GITHUB_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            body = r.read()
+            return r.status, (body if raw else json.loads(body.decode("utf-8")))
+    except urllib.error.HTTPError as e:
+        if github and e.code in (403, 429):
+            try:
+                _b = e.read().decode("utf-8", errors="replace").lower()
+            except Exception:                                          # noqa: BLE001
+                _b = ""
+            if e.headers.get("X-RateLimit-Remaining") == "0" or "rate limit" in _b or e.code == 429:
+                raise RateLimited(f"HTTP {e.code} from {host}; X-RateLimit-Remaining="
+                                  f"{e.headers.get('X-RateLimit-Remaining')}, reset at epoch "
+                                  f"{e.headers.get('X-RateLimit-Reset')}")
+        return e.code, None
+
+
+def contents_sheet_files(xlsx_path):
+    """File names the workbook's Contents sheet gives as sources (column C). Handles the shorthand
+    'network_eas_meta_fixed.csv / _random.csv' (a suffix sharing the previous file's stem)."""
+    import openpyxl
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True)
+    ws = wb["Contents"]
+    names = []
+    for row in ws.iter_rows(min_row=3, values_only=True):
+        cell = row[2] if len(row) > 2 else None
+        if not isinstance(cell, str):
+            continue
+        prev = None
+        for part in [x.strip() for x in cell.split("/")]:
+            for tok in re.findall(r"[\w.-]+\.(?:csv|txt|md|py|R|sh)\b", part):
+                if tok.startswith("_") and prev:
+                    tok = prev.rsplit("_", 1)[0] + tok
+                names.append(tok)
+                prev = tok
+    wb.close()
+    return names
+
+
+def release_check():
+    """Exit code: 0 = verified, or NOT RUN because the release does not exist yet; 1 = a check failed or a
+    service could not be queried; 2 = NOT RUN because GitHub rate-limited the requests."""
+    try:
+        return _release_check()
+    except RateLimited as exc:
+        print("\n" + "=" * 92)
+        print(f"NOT RUN (GitHub API rate limit; retry later or set GITHUB_TOKEN): {exc}")
+        if OK or BAD:
+            print(f"The run stopped part-way ({len(OK)} checks had passed and {len(BAD)} had failed); "
+                  f"none of it is a verdict on the release.")
+        print("=" * 92)
+        return 2
+
+
+def _release_check():
+    dep = json.load(open(os.path.join(BASE, "manifest", "DEPOSIT.json"), encoding="utf-8"))
+    # CKM_RELEASE_AS points the check at an EXISTING release, to prove that each assertion runs and can
+    # fail; the default is the release the manuscript cites.
+    cited = os.environ.get("CKM_RELEASE_AS") or dep["cited_version"]
+    m = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+?)/?", dep["repository_url"])
+    owner, name = m.group(1), m.group(2)
+    rec = dep["concept_doi"].rsplit(".", 1)[1]
+    gh = f"https://api.github.com/repos/{owner}/{name}"
+    print(f"verify_repo --release: release {cited} of {dep['repository_url']} under Zenodo concept record {rec}\n")
+    try:
+        st_tag, refs = _http_json(f"{gh}/git/matching-refs/tags/{cited}")
+        hits, page = [], 1
+        while True:
+            st_z, zen = _http_json(f"https://zenodo.org/api/records?q=conceptrecid:{rec}&all_versions=true"
+                                   f"&size=25&page={page}")
+            if st_z != 200 or not zen:
+                raise RuntimeError(f"Zenodo search returned HTTP {st_z}")
+            hits += zen["hits"]["hits"]
+            if len(hits) >= zen["hits"]["total"] or not zen["hits"]["hits"]:
+                break
+            page += 1
+    except RateLimited:
+        raise
+    except Exception as exc:                                     # noqa: BLE001
+        print(f"  ✗ FAILED: could not query GitHub/Zenodo ({exc}); nothing was checked")
+        return 1
+    if st_tag != 200 or refs is None:
+        print(f"  ✗ FAILED: GitHub tag lookup returned HTTP {st_tag}; nothing was checked")
+        return 1
+    has_tag = any(r.get("ref") == f"refs/tags/{cited}" for r in refs)
+    by_version = {h["metadata"].get("version"): h for h in hits}
+    last = [h for h in hits
+            if any(v.get("is_last") for v in h["metadata"].get("relations", {}).get("version", []))]
+    newest = max(hits, key=lambda h: h["created"]) if hits else None
+    if not has_tag and cited not in by_version:
+        print("=" * 92)
+        print(f"NOT RUN (pre-release: GitHub has no tag {cited}, and the latest Zenodo version under concept "
+              f"record {rec} is {newest['metadata'].get('version') if newest else 'none'})")
+        print("Nothing was asserted. Run this again after the tag is pushed and its GitHub Release is published.")
+        print("=" * 92)
+        return 0
+
+    # ---- Zenodo ------------------------------------------------------------------------------------
+    chk(f"Zenodo marks exactly one version as the latest under concept record {rec}", len(last) == 1,
+        f"{len(last)} marked latest")
+    latest = last[0] if len(last) == 1 else newest
+    chk(f"the latest Zenodo version is {cited}", latest is not None and latest["metadata"].get("version") == cited
+        and latest is newest, f"latest={latest and latest['metadata'].get('version')} "
+                              f"newest={newest and newest['metadata'].get('version')}")
+    _rel = [r.get("identifier") for r in (latest or {}).get("metadata", {}).get("related_identifiers", [])
+            if r.get("relation") == "isSupplementTo"]
+    chk(f"its related identifier points at {dep['repository_url']}/tree/{cited}",
+        f"{dep['repository_url']}/tree/{cited}" in _rel, str(_rel))
+    chk("it sits under the concept DOI the manuscript cites",
+        latest is not None and latest.get("conceptdoi") == dep["concept_doi"], latest and latest.get("conceptdoi"))
+    _mt = re.search(r"\|\s*\*\*[^*]+\*\*\s*\|\s*[^.|]+\.\s*(.+?) \[Software\]\. Zenodo;[^|]*\|[^|]*\|\s*"
+                    + re.escape(dep["concept_doi"]) + r"\s*\|",
+                    io.open(os.path.join(BASE, "figures", "REFERENCES_MASTER.md"), encoding="utf-8").read())
+    chk("the Zenodo record title is the title the reference list cites",
+        _mt is not None and latest is not None and latest["metadata"].get("title") == _mt.group(1),
+        f"record={latest and latest['metadata'].get('title')!r} reference={_mt and _mt.group(1)!r}")
+
+    # ---- GitHub: the Release and the tag's tree ----------------------------------------------------
+    chk(f"GitHub has the tag {cited}", has_tag)
+    st_r, relobj = _http_json(f"{gh}/releases/tags/{cited}")
+    chk(f"a published GitHub Release exists for {cited} (publishing it is what creates the Zenodo version)",
+        st_r == 200 and relobj is not None and not relobj.get("draft"), f"HTTP {st_r}")
+    st_c, com = _http_json(f"{gh}/commits/{cited}")
+    tag_tree = com["commit"]["tree"]["sha"] if st_c == 200 and com else None
+    local = subprocess.run(["git", "--no-optional-locks", "-C", REPO, "rev-parse", "HEAD^{tree}"],
+                           capture_output=True, text=True).stdout.strip()
+    chk("the tag's tree equals the committed deposit (local HEAD)", tag_tree is not None and tag_tree == local,
+        f"tag tree {tag_tree}, local HEAD tree {local}")
+    _dirty = subprocess.run(["git", "--no-optional-locks", "-C", REPO, "status", "--porcelain"],
+                            capture_output=True, text=True).stdout.split("\n")
+    _dirty = [l for l in _dirty if l.strip()]
+    chk("the deposit folder has nothing uncommitted, so the committed deposit is the one built",
+        not _dirty, f"{len(_dirty)} entries, e.g. {_dirty[:3]}")
+    paths = set()
+    if tag_tree:
+        st_t, tree = _http_json(f"{gh}/git/trees/{tag_tree}?recursive=1")
+        if st_t == 200 and tree and not tree.get("truncated"):
+            paths = {t["path"] for t in tree["tree"] if t.get("type") == "blob"}
+    chk(f"the tag's file listing was read ({len(paths)} files)", len(paths) > 200, f"{len(paths)} files")
+    _miss = [p for p in _RELEASE_FILES if p not in paths]
+    chk("the tag holds the refit scripts (80, 80b, 80c, 81), the refit plan and its deviation note",
+        not _miss, f"missing: {_miss}")
+    # every file the workbook's Contents sheet names. The workbook read is the one the PACKAGE ships (the
+    # journal's Additional file), and the tag must carry that same workbook byte for byte.
+    _pkg_x = os.path.join(PKG, "04_supplementary", "Supplementary_Tables.xlsx")
+    named = contents_sheet_files(_pkg_x) if os.path.exists(_pkg_x) else []
+    chk(f"the package workbook's Contents sheet was read ({len(named)} source files named)", len(named) >= 20,
+        f"{_pkg_x} exists: {os.path.exists(_pkg_x)}; {len(named)} names")
+    st_x, blob = _http_json(f"https://raw.githubusercontent.com/{owner}/{name}/{cited}/supplementary_tables/"
+                            f"Supplementary_Tables.xlsx", raw=True)
+    chk("the tag's workbook is the one the package ships (md5)",
+        st_x == 200 and blob is not None and os.path.exists(_pkg_x)
+        and hashlib.md5(blob).hexdigest() == md5(_pkg_x), f"HTTP {st_x}")
+    _where = lambda n: (f"code/scripts/{n}" if n.endswith((".py", ".R", ".sh")) else f"code/results/{n}")
+    _absent = sorted({n for n in named if _where(n) not in paths})
+    chk("every file the workbook Contents sheet names is in the tag", named and not _absent, f"absent: {_absent[:6]}")
+
+    print("\n" + "=" * 92)
+    print(f"RELEASE RESULT ({cited}): {len(OK)} verified, {len(BAD)} FAILED")
+    for b in BAD:
+        print("  x", b)
+    print("=" * 92)
+    return 1 if BAD else 0
+
+
+if "--release" in sys.argv[1:]:
+    sys.exit(release_check())
 
 ALL = [p for p in glob.glob(os.path.join(REPO, "**", "*"), recursive=True)
        if os.path.isfile(p) and ".git" + os.sep not in p]
@@ -100,16 +304,15 @@ baks += [f for f in _tracked if re.search(r"\.bak\b|\.orig\b|~$", os.path.basena
 chk("no backup/superseded file reached the deposit (on disk or tracked)", not baks, sorted(set(baks))[:5])
 chk("no raw-data directory was copied", not os.path.isdir(os.path.join(REPO, "code", "data"))
     and not os.path.isdir(os.path.join(REPO, "data")))
-CTRL = re.compile(r"tpmi|taiwan|koges|biobank[ _]japan", re.I)
-PER_SNP = re.compile(r"^(snp|rsid|variant|marker)$", re.I)
-risky = []
-for p in [x for x in ALL if x.lower().endswith(".csv")]:
-    with io.open(p, encoding="utf-8", errors="replace", newline="") as fh:
-        hdr = next(csv.reader(fh), [])
-        body = fh.read(40000)
-    if any(PER_SNP.match(h.strip()) for h in hdr) and CTRL.search(body):
-        risky.append(rel(p))
-chk("no per-variant file from a controlled-access cohort", not risky, risky[:5])
+sys.path.insert(0, os.path.join(BASE, "scripts"))
+import lib_package as _LP
+# The per-variant test and the list of confirmed files are lib_package's (2026-09-28), the same ones
+# build_repo.py applies, so the builder and this check cannot disagree about which files need a
+# confirmation. The test reads the file NAME as well as the body; a confirmed file is listed by name.
+_pv = [p for p in ALL if _LP.per_variant_controlled(p)]
+risky = [rel(p) for p in _pv if os.path.basename(p) not in _LP.PER_VARIANT_CONFIRMED]
+chk(f"no per-variant file from a controlled-access cohort, unless the authors confirmed it "
+    f"({len(_pv) - len(risky)} confirmed)", not risky, risky[:5])
 
 # Round 8b (adversarial): Gate A ran over the submission package and never over the DEPOSIT, so five
 # tracked files published a workflow ID, an agent ID and three PARTIALLY_REFUTED verdicts - inside
@@ -176,15 +379,26 @@ for p in glob.glob(os.path.join(REPO, "code", "**", "*.py"), recursive=True):
 chk("every Python file in the deposit parses", not bad, bad[:5])
 rs = glob.glob(os.path.join(REPO, "code", "**", "*.R"), recursive=True)
 if shutil.which("Rscript"):
+    # The file list goes to R in a file (2026-09-28): on a long command line Rscript stops with "command
+    # line too long" and parses nothing, which an empty FAIL list reported as a pass. R counts what it parsed.
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as fh:
+        fh.write("\n".join(rs) + "\n")
+        lst = fh.name
     with tempfile.NamedTemporaryFile("w", suffix=".R", delete=False, encoding="utf-8") as fh:
-        fh.write('for (f in commandArgs(TRUE)) tryCatch(invisible(parse(f)), '
-                 'error=function(e) cat("FAIL", basename(f), "\\n"))\n')
+        fh.write('n <- 0L\nfor (f in readLines(commandArgs(TRUE)[1], encoding = "UTF-8")) { n <- n + 1L\n'
+                 '  tryCatch(invisible(parse(f)), error=function(e) cat("FAIL", basename(f), "\\n")) }\n'
+                 'cat("PARSED", n, "\\n")\n')
         t = fh.name
-    out = subprocess.run(["Rscript", "--vanilla", t] + rs, capture_output=True, text=True,
+    out = subprocess.run(["Rscript", "--vanilla", t, lst], capture_output=True, text=True,
                          encoding="utf-8", errors="replace")
     os.remove(t)
+    os.remove(lst)
     bad_r = [l for l in (out.stdout or "").split("\n") if l.startswith("FAIL")]
-    chk(f"every one of the {len(rs)} R files in the deposit parses", not bad_r, bad_r[:5])
+    _parsed = re.search(r"^PARSED (\d+)", out.stdout or "", flags=re.M)
+    chk(f"every one of the {len(rs)} R files in the deposit parses",
+        out.returncode == 0 and _parsed is not None and int(_parsed.group(1)) == len(rs) > 0 and not bad_r,
+        f"exit {out.returncode}; parsed {_parsed.group(1) if _parsed else 'none'} of {len(rs)}; {bad_r[:5]}; "
+        f"{(out.stderr or '').strip()[-200:]}")
 else:
     chk("R parse check ran", False, "Rscript not on PATH — this check did NOT run")
 
@@ -197,10 +411,41 @@ chk("the Zenodo title is the manuscript's canonical title", TITLE in zen["title"
 chk("the README title is the manuscript's canonical title", readme.startswith("# " + TITLE))
 chk("the Zenodo record names the corresponding author with an ORCID",
     any(c.get("orcid") == "0000-0002-2218-7115" for c in zen["creators"]))
-chk("the licence pair is declared (MIT code + CC BY 4.0 data)",
-    zen["license"] == "cc-by-4.0"
-    and "MIT" in io.open(os.path.join(REPO, "LICENSE"), encoding="utf-8").read()
-    and "CC BY 4.0" in io.open(os.path.join(REPO, "LICENSE"), encoding="utf-8").read())
+# 2026-09-28: the record's licence is the CODE licence (MIT); the data licence (CC BY 4.0) is stated in
+# LICENSE, the record notes and the README, and must cover EVERY folder of derived data the deposit holds,
+# found here by walking the deposit rather than by reading the builder's list.
+_lic = io.open(os.path.join(REPO, "LICENSE"), encoding="utf-8").read()
+_cc_clause = _lic.split("---", 1)[1] if "---" in _lic else ""
+# Every folder holding a data file, found by walking the deposit (2026-09-28): any file below the top level
+# that is not code, a figure render or a README. A new data folder is therefore covered without anyone
+# listing it here.
+_DATA_EXT = (".csv", ".tsv", ".txt", ".xlsx", ".xls", ".json", ".md", ".rds", ".rda", ".rdata", ".parquet",
+             ".gz", ".zip")
+_data_dirs = sorted({os.path.dirname(rel(p)) + "/" for p in ALL
+                     if "/" in rel(p) and p.lower().endswith(_DATA_EXT)
+                     and os.path.basename(p).lower() != "readme.md"})
+_lic_sec = re.search(r"^## Licence[ \t]*\n(.*?)(?=^## |\Z)", readme, flags=re.M | re.S)
+
+
+def _lic_named(d):
+    """A data folder is covered when it, or a data folder above it, is named in all three places."""
+    parts = d.rstrip("/").split("/")
+    for a in ("/".join(parts[:i]) + "/" for i in range(len(parts), 0, -1)):
+        if a in _data_dirs and f"`{a}`" in _cc_clause and a in zen.get("notes", "") \
+                and _lic_sec is not None and f"`{a}`" in _lic_sec.group(1):
+            return True
+    return False
+
+
+chk(f"the licence pair is declared (MIT code in LICENSE and the Zenodo record; CC BY 4.0 data)",
+    zen["license"] == "mit" and _lic.startswith("MIT License") and "CC BY 4.0" in _cc_clause
+    and "CC BY 4.0" in zen.get("notes", "") and "MIT" in zen.get("notes", ""),
+    f"record licence {zen.get('license')!r}; LICENSE has a '---' data clause: {bool(_cc_clause)}")
+chk("the README has a '## Licence' section", _lic_sec is not None)
+chk(f"the CC BY 4.0 clause, the record notes and the README Licence section name every deposited data "
+    f"folder ({len(_data_dirs)})",
+    len(_data_dirs) >= 5 and all(_lic_named(d) for d in _data_dirs),
+    f"folders {_data_dirs}; not covered: {[d for d in _data_dirs if not _lic_named(d)]}")
 chk("the README states that raw summary statistics are NOT redistributed",
     "not redistributed" in readme and "controlled-access" in readme)
 # Co-authors are now supplied in .zenodo.json (2026-08-14), so the only pre-release item the deposit
@@ -295,6 +540,35 @@ if shutil.which("git"):
             shutil.rmtree(_tmp, ignore_errors=True)
 else:
     chk("git available for the clone check", False, "git not on PATH — the clone check did NOT run")
+
+# ---- 7. THE DEPOSIT IS NOT OLDER THAN ITS SOURCES (round 10 final audit, m-14) --------------------------
+# A build-tree script edited after build_repo.py last ran is deposited in its OLD form, and every check above
+# stays green, because each reads the deposit as it is. The r7 mutation ladder was retargeted at 17:20 while
+# the staged deposit still carried the 16:47 copy. Two assertions: no source is newer than its deposited copy,
+# and the git index holds what the working tree holds (a file rebuilt but not re-staged is the same hole).
+_pairs = []
+for _sd, _dd, _pats in ((os.path.join(BASE, "scripts"), "code/scripts", (".py", ".R", ".sh")),
+                        (os.path.join(BASE, "figures"), "code/figures", (".R", ".py")),
+                        (os.path.join(BASE, "results"), "code/results", None)):
+    for _n in os.listdir(_sd):
+        _s = os.path.join(_sd, _n)
+        _d = os.path.join(REPO, *_dd.split("/"), _n)
+        if os.path.isfile(_s) and os.path.isfile(_d) and (_pats is None or _n.endswith(_pats)):
+            _pairs.append((_s, _d))
+for _n in os.listdir(os.path.join(REPO, "code", "scripts", "provenance")):
+    _s = os.path.join(BASE, "scripts", _n)
+    if os.path.isfile(_s):
+        _pairs.append((_s, os.path.join(REPO, "code", "scripts", "provenance", _n)))
+_stale = [os.path.relpath(_d, REPO).replace("\\", "/") for _s, _d in _pairs
+          if os.path.getmtime(_s) > os.path.getmtime(_d) + 1]
+chk(f"no build-tree source is newer than its deposited copy ({len(_pairs)} pairs)",
+    len(_pairs) > 200 and not _stale,        # 285 pairs on 2026-09-24; the floor only catches a blind scan
+    f"{len(_pairs)} pairs; stale: {_stale[:5]} - re-run build_repo.py")
+if shutil.which("git"):
+    _unstaged = subprocess.run(["git", "--no-optional-locks", "-C", REPO, "diff", "--name-only"],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()
+    chk("the git index holds what the deposit folder holds (nothing rebuilt but not re-staged)",
+        not _unstaged, "run `git -C repo add -A` | " + " ".join(_unstaged[:4]))
 
 print("\n" + "=" * 92)
 print(f"RESULT: {len(OK)} verified, {len(BAD)} FAILED")

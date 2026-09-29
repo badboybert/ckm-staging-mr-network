@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -74,30 +74,45 @@ funD$edge  <- factor(funD$edge,  levels=lev, labels=disp_edge(lev))
 funR$edge  <- factor(funR$edge,  levels=lev, labels=disp_edge(lev))
 
 MCOL <- c("IVW"="#B2182B", "MR-Egger"="#4393C3", "Weighted median"="#E69F00")
+# Redundant encoding (2026-09-28): each estimator line also has its own linetype, so the lines separate in
+# grayscale. The same map is used for Figure 3f (fig3.R). The keys are widened so a dash pattern shows in them.
+MLTY <- c("IVW"="solid", "MR-Egger"="22", "Weighted median"="42")
+.lkey <- guide_legend(theme=theme(legend.key.width=grid::unit(7, "mm")))
 
 p_scat <- ggplot(scatD, aes(bx, by)) +
   geom_hline(yintercept=0, linewidth=0.2, colour="grey80") + geom_vline(xintercept=0, linewidth=0.2, colour="grey80") +
   geom_errorbar(aes(ymin=by-sy, ymax=by+sy), width=0, linewidth=0.2, colour="grey70") +
   geom_errorbarh(aes(xmin=bx-sx, xmax=bx+sx), height=0, linewidth=0.2, colour="grey70") +
   geom_point(size=0.7, colour="grey30", alpha=0.7) +
-  geom_abline(data=slpD, aes(slope=slope, intercept=intercept, colour=method), linewidth=0.6) +
+  geom_abline(data=slpD, aes(slope=slope, intercept=intercept, colour=method, linetype=method), linewidth=0.6) +
   facet_wrap(~edge, scales="free", nrow=1) +
   scale_colour_manual(values=MCOL, name=NULL) +
+  scale_linetype_manual(values=MLTY, name=NULL) +
+  guides(colour=.lkey, linetype=.lkey) +
   labs(x="SNP effect on exposure", y="SNP effect on outcome",
        title="Per-SNP scatter with IVW / MR-Egger / weighted-median slopes") +
-  theme_ckm(legend="top")
+  theme_ckm(legend="top") +
+  # Typography pass (2026-09-25): tick labels 10 -> 8 pt, the house size for axis ticks (set per panel, not
+  # with & at assembly, so it cannot interact with free() on b). Titles, strips and legend stay at 10 pt.
+  theme(axis.text=element_text(size=8))
 
 p_fun <- ggplot(funD, aes(biv, inv_se)) +
-  geom_vline(data=funR, aes(xintercept=x, colour=method), linewidth=0.6) +
+  # key_glyph "path" (2026-09-28): a horizontal key, 7 mm long, shows the dash; the default vertical key is 9 pt.
+  geom_vline(data=funR, aes(xintercept=x, colour=method, linetype=method), linewidth=0.6, key_glyph="path") +
   geom_point(size=0.8, colour="grey30", alpha=0.7) +
   facet_wrap(~edge, scales="free", nrow=1) +
   scale_colour_manual(values=c("IVW"="#B2182B","MR-Egger"="#4393C3"), name=NULL) +
+  scale_linetype_manual(values=MLTY[c("IVW","MR-Egger")], name=NULL) +
+  guides(colour=.lkey, linetype=.lkey) +
   # plotmath, not the R variable name "beta_iv", which shipped on this axis through round 4.
   labs(x=expression("Single-SNP Wald ratio (" * beta[IV] * ")"), y="Instrument strength  1 / SE",
        title="Funnel plot: symmetry indicates no directional pleiotropy") +
-  theme_ckm(legend="top")
+  theme_ckm(legend="top") +
+  theme(axis.text=element_text(size=8))   # Typography pass (2026-09-25): as panel a
 
-sf3 <- (p_scat / p_fun) +
+# Layout pass (2026-09-24): patchwork aligned b's y title to a's, whose '-0.05' ticks are twice as wide, so
+# 'Instrument strength 1 / SE' stood ~16 pt off its ticks (a: ~4 pt). free(type="label") frees only b's title.
+sf3 <- (p_scat / free(p_fun, type="label", side="l")) +
   plot_annotation(tag_levels="a", theme=theme(plot.tag=element_text(size=FS_TAG, face="bold")))
 save_fig(sf3, "SupplFig3", 170, 143)
 cat("SF3 done\n")

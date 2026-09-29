@@ -34,10 +34,10 @@ USAGE
     python scripts/verify_all.py --self-test  # prove --fast actually notices a change
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -57,6 +57,11 @@ sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="repla
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCR = os.path.join(BASE, "scripts")
 MANIFEST = os.path.join(BASE, "manifest", "VERIFY_FINGERPRINT.json")
+# 28 September 2026 (round 11): every full pass, green or red, writes a record of what it ran. A letter's "N / N
+# green" row was checked only for the suite's SIZE, so it read true while two members were red. The record gives
+# each script's pass/fail and md5, and the hashes of the read-set as the run found it, so a check can require the
+# claimed green run to describe the current scripts and inputs (verify_rebuttal_r11.py F6).
+LASTRUN = os.path.join(BASE, "manifest", "VERIFY_LASTRUN.json")
 
 # The suite, with the result line each gate must print when it passes. The EXPECTED string is part
 # of the check: a gate that dies before printing, or prints a different tally, is not green.
@@ -70,9 +75,13 @@ SUITE = [
     ("verify_rebuttal_r6.py",  "0 FAILED"),
     ("verify_rebuttal_r7.py",  "0 FAILED"),
     ("verify_rebuttal_r8.py",  "0 FAILED"),
-    ("verify_rebuttal_r9.py",  "0 FAILED"),
+    ("verify_rebuttal_r9b.py", "0 FAILED"),
+    ("verify_rebuttal_r10.py", "0 FAILED"),
     ("scan_claims.py",         "CLAIM SCAN CLEAN"),
     ("verify_repo.py",         "0 FAILED"),
+    # LAST, and on purpose (28 September 2026): its F6 reads the run record, which run_suite() writes just before
+    # the final member runs, so one pass settles every other member's result before this one is judged.
+    ("verify_rebuttal_r11.py", "0 FAILED"),
 ]
 
 
@@ -97,15 +106,47 @@ def expects(out, expect):
 
 def run_one(script, expect):
     t0 = time.time()
+    # Round 10: the child inherits the cp950 console codepage unless told otherwise, and a gate whose RED
+    # path prints a check mark then dies with UnicodeEncodeError before naming the failed check.
     r = subprocess.run([sys.executable, os.path.join(SCR, script)], capture_output=True,
-                       text=True, encoding="utf-8", errors="replace")
+                       text=True, encoding="utf-8", errors="replace",
+                       env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     out = (r.stdout or "") + (r.stderr or "")
     return {"script": script, "rc": r.returncode, "ok": r.returncode == 0 and expects(out, expect),
-            "secs": round(time.time() - t0, 1), "out": out}
+            "secs": round(time.time() - t0, 1), "out": out, "md5": md5(os.path.join(SCR, script))}
 
 
-def run_suite():
-    return [run_one(s, e) for s, e in SUITE]
+def md5(p):
+    return hashlib.md5(open(p, "rb").read()).hexdigest()
+
+
+def stored_reads():
+    """The read-set of the last --record/--discover, whatever suite it was recorded for (empty if none)."""
+    try:
+        return list(json.load(io.open(MANIFEST, encoding="utf-8")).get("reads") or [])
+    except Exception:
+        return []
+
+
+def save_run(results, reads):
+    """Write LASTRUN: each script run so far (pass/fail, rc, md5) and the read-set's hashes as they stand now."""
+    rec = {"recorded": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "complete": len(results) == len(SUITE), "suite": [s for s, _ in SUITE],
+           "results": {r["script"]: {"ok": r["ok"], "rc": r["rc"], "md5": r["md5"]} for r in results},
+           "inputs": fingerprint(reads)}
+    os.makedirs(os.path.dirname(LASTRUN), exist_ok=True)
+    io.open(LASTRUN, "w", encoding="utf-8").write(json.dumps(rec, indent=1))
+
+
+def run_suite(reads=None):
+    reads = stored_reads() if reads is None else reads
+    results = []
+    for i, (s, e) in enumerate(SUITE):
+        if i == len(SUITE) - 1:
+            save_run(results, reads)          # the final member reads this: every other member's result, this run
+        results.append(run_one(s, e))
+    save_run(results, reads)
+    return results
 
 
 def report(results, header):
@@ -183,12 +224,13 @@ def fingerprint(reads):
     # The record must not contain the record. A gate opens VERIFY_FINGERPRINT.json, so it lands in
     # the discovered read-set; writing the file then changes it, and the next --fast sees it as
     # changed and falls through to a full pass every time. The fast path could never say UNCHANGED.
+    # The same holds for the run record, which verify_rebuttal_r11.py opens and every full pass rewrites.
     return {p: sha(p) for p in reads
-            if os.path.isfile(p) and os.path.abspath(p) != os.path.abspath(MANIFEST)}
+            if os.path.isfile(p) and os.path.abspath(p) not in (os.path.abspath(MANIFEST), os.path.abspath(LASTRUN))}
 
 
 def cmd_record(reads=None):
-    results = run_suite()
+    results = run_suite(reads)
     rc = report(results, "full pass")
     if rc:
         print("\nNOT RECORDED — the fingerprint only ever describes a GREEN run.")
@@ -196,6 +238,14 @@ def cmd_record(reads=None):
     if reads is None:
         prev = load_manifest()
         reads = list(prev["reads"]) if prev else discover()
+        # Round 10: a reused read-set describes the PREVIOUS package. After a version bump it watches none
+        # of the new package's files, so --fast would report UNCHANGED while the shipped files moved.
+        _pv = re.search(r'^PKG_VERSION\s*=\s*"([^"]+)"',
+                        io.open(os.path.join(SCR, "build_submission_v1.py"), encoding="utf-8").read(), re.M).group(1)
+        if not any(f"submission package {_pv}" in p.replace("\\", "/") for p in reads):
+            print(f"NOT RECORDED - the stored read-set does not cover submission package {_pv}; "
+                  f"run --discover to re-derive it")
+            return 1
     fp = fingerprint(reads)
     os.makedirs(os.path.dirname(MANIFEST), exist_ok=True)
     json.dump({"recorded": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -227,8 +277,8 @@ def cmd_fast():
         return report(run_suite(), "full pass")
     changed, gone = [], []
     for p, h in m["hashes"].items():
-        if os.path.abspath(p) == os.path.abspath(MANIFEST):
-            continue          # an older record may still list itself; ignore that entry
+        if os.path.abspath(p) in (os.path.abspath(MANIFEST), os.path.abspath(LASTRUN)):
+            continue          # an older record may still list itself (or the run record); ignore that entry
         if not os.path.isfile(p):
             gone.append(p)
         elif sha(p) != h:

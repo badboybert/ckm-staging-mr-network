@@ -13,10 +13,10 @@ results file the number came from — never against the letter itself.
 Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r3.py
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -25,7 +25,7 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import io, os, re, sys, csv, glob, json, zlib, hashlib
+import io, os, re, sys, csv, glob, json, zlib, hashlib, subprocess
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
@@ -107,7 +107,9 @@ n_files = sum(len(fs) for _, _, fs in os.walk(PKG))
 # Round 7 added main-text Table 1 (TABLES.md + its .docx rendering), so the package grew from 99
 # files to 101. The letter states the count, so compare the two rather than pinning a literal.
 _letter_txt = io.open(LETTER, encoding="utf-8").read()
-_m_files = re.search(r"(\d+)\s+files", _letter_txt)
+# Round 10: anchored on the present-state line. The bare first match landed on the HISTORICAL line
+# (the package under review in July) and forced the current count onto it.
+_m_files = re.search(r"\*\*Package this response describes:\*\* \*\*submission package v[\d.]+\*\* \((\d+) files\)", _letter_txt)
 _claimed_files = int(_m_files.group(1)) if _m_files else None
 check(f"§1 the package file count matches the letter ({n_files})", n_files == _claimed_files,
       f"letter says {_claimed_files}, package has {n_files}")
@@ -151,8 +153,9 @@ for pat, label, actual in [
         check(f"§1 {label} in the letter matches the package ({actual})", v == actual, f"letter says {v}")
 
 _pct_actual = round(100 * (F["main_text_words"] - 12436) / 12436, 1)
-# the manuscript writes a typographic minus; accept either sign glyph
-_m = re.search(r"12,436 → ([\d,]+) words, ([−-]?[\d.]+)%", lt_head)
+# the manuscript writes a typographic minus; accept either sign glyph, and a plus (28 September 2026:
+# round 11 took the main text above the 12,436-word baseline)
+_m = re.search(r"12,436 → ([\d,]+) words, ([−+-]?[\d.]+)%", lt_head)
 check("§4 the trim figure in the letter is the one the package supports",
       bool(_m) and int(_m.group(1).replace(",", "")) == F["main_text_words"]
       and abs(float(_m.group(2).replace("−", "-")) - _pct_actual) < 0.05,
@@ -175,15 +178,26 @@ check("§4 every relocated block is reproduced verbatim in the shipped supplemen
 
 # ---------------------------------------------------------------- 4. section 5.1, staging
 present("§3 degree-null P = 0.27 is reported", r"0\.27", "RESULTS.md")
-present("§3 the 8.9% acceptance rate is disclosed", r"8\.9%")
-present("§3 the mixing range 0.245-0.295 is reported", r"0\.245.{0,3}0\.295")
+# Round 10: these two pinned LITERALS ("8.9%", "0.245-0.295") that only STROBE 12b still carried -
+# stale values from before the 50-swap chain, while Table S22, the Methods and the Results said 8.5% and
+# 0.252-0.283. The suite passed only because STROBE was wrong. The values are now DERIVED from the
+# mixing table, and every surface that states them must agree.
+_mix = list(csv.DictReader(io.open(os.path.join(BASE, "results", "degree_null_mixing.csv"), encoding="utf-8")))
+_acc = f"{sum(float(r['accept_pct']) for r in _mix) / len(_mix):.1f}%"
+_plo, _phi = f"{min(float(r['p']) for r in _mix):.3f}", f"{max(float(r['p']) for r in _mix):.3f}"
+present(f"§3 the {_acc} acceptance rate is disclosed (derived from degree_null_mixing.csv)", re.escape(_acc))
+present(f"§3 the mixing range {_plo}-{_phi} is reported (derived)", re.escape(_plo) + ".{0,3}" + re.escape(_phi))
+absent("§3 no surface still carries the stale mixing values", r"8\.9% acceptance|0\.245.{0,3}0\.295")
 present("§3 edge turnover near 30% is reported", r"turnover near 30")
 absent("§3 the superseded degree-null 0.31 is gone", r"degree-preserving[^.]{0,60}0\.31")
 for sec in ["01_manuscript/RESULTS.md", "01_manuscript/DISCUSSION.md", "01_manuscript/CONCLUSIONS.md"]:
     check(f"§3 'no more concordant than degree-matched' in {sec.split('/')[-1]}",
           bool(re.search(r"no more concordant than degree-matched", SURF.get(sec, ""), re.I)))
 absent("§3 'inserts cleanly' is gone", r"inserts cleanly")
-present("§3 'no backward CAC edge' is on the Figure 1 panel", r"no backward CAC edge", "Figure1.pdf")
+# 2026-09-25 (author's annotation rule): notes longer than a few words left the panels for the legends that already
+# carried them, so this round-3 finding is now asserted in the Figure 1 legend, where "no CAC edge ran backward" stands.
+present("§3 'no backward CAC edge' is stated for Figure 1 (legend g, since the 2026-09-25 annotation rule)",
+        r"no CAC edge ran backward among the directions tested", "FIGURE_LEGENDS.md")
 
 # The ledger bound sweep, read from the shipped workbook sheet rather than pattern-matched. The
 # first version of this check used a regex over a flattened text dump and reported a FAILURE for a
@@ -250,7 +264,9 @@ if os.path.exists(het):
     check("§3 BMI subtype difference P = 0.74", abs(float(rows["BMI"]["p_rho_0.00"]) - 0.74) < 5e-3,
           rows["BMI"]["p_rho_0.00"])
     check("§3 the shared control set is 456,520", "456,520" in ALLTEXT)
-present("§3 the nominal-only subtype caveat is on the Figure 2 panel", r"nominal only", "Figure2.pdf")
+# 2026-09-25 (author's annotation rule): the panel-f note moved to legend f, which already said it.
+present("§3 the nominal-only subtype caveat is stated for Figure 2 (legend f, since the 2026-09-25 annotation rule)",
+        r"a contrast the formal between-subtype test supports only nominally", "FIGURE_LEGENDS.md")
 for banned in ["pan-subtype", "reaches both subtypes comparably", "HFrEF-restricted"]:
     absent(f"§3 '{banned}' is gone", re.escape(banned))
 absent("§3 'attenuates rather than inflates' is gone from the subtype text",
@@ -259,7 +275,8 @@ absent("§3 'genuine null' is gone", r"genuine null")
 present("§3 the WHRadjBMI wording is 'no WHRadjBMI-HF association'", r"[Nn]o WHRadjBMI.{0,3}HF association")
 
 # ---------------------------------------------------------------- 7. section 5.4, CAUSE / PRESSO
-present("§3 Figure 3b reads 'causal model favoured'", r"causal model favoured", "Figure3.pdf")
+# round 10: the panel-b label now breaks over two lines ("causal model" / "favoured") so it clears a point
+present("§3 Figure 3b reads 'causal model favoured'", r"causal model\s+favoured", "Figure3.pdf")
 absent("§3 'true causal' is gone", r"true causal")
 absent("§3 'false positive' is gone", r"false positive")
 present("§3 the correlated-marker calibration label is used", r"correlated.marker")
@@ -342,21 +359,89 @@ check("§6 the LLM disclosure is publication-facing (R6: no author-supplied mark
       "[AUTHOR-SUPPLIED" not in meth and "No AI system accessed raw data" in meth)
 
 # ---------------------------------------------------------------- 12. section 8, the four not-done
-NOTDONE = {"10.1-2 'is genetically untested' remains": r"is genetically untested",
-           "10.1-3 'assessed its portability' remains": r"assessed its portability",
+# 28 September 2026: round 11 (author-approved) replaced the Abstract Background's "is genetically
+# untested" with "is genetically unresolved", a word-neutral change: the absence claim sat beside the
+# Discussion's own citation of prior CAD-independent adiposity-HF evidence (HERMES). Row 10.1-2 is
+# therefore no longer "not done". The letter's round-3 statement is checked against v4.6, the last
+# package that carried the phrase (fixed path, never PKG_VERSION); the round-11 successor is asserted
+# on the live package, paired with the absence of the retired wording, so neither a revert nor a
+# silent third wording can pass. The other two rows below are still live claims about the package.
+V46 = os.path.join(ROOT, "submission package v4.6")
+# A missing v4.6 raises here, wherever this runs; it is never skipped. (A same-day guard that skipped this
+# check inside verify_rebuttal_r7.py's sandbox was removed: it made the tally depend on where the script
+# ran, so the tally verify_rebuttal_r4.py compares went red there. That sandbox must carry v4.6 instead,
+# as verify_rebuttal_r5.py (v4.5) and verify_rebuttal_r6.py (v4.6) also require.)
+_ab46 = io.open(os.path.join(V46, "01_manuscript", "ABSTRACT.md"), encoding="utf-8").read()
+_ms46 = docx_text(os.path.join(V46, "01_manuscript", "CKM_Paper4_manuscript.docx"))
+check("§8 10.1-2 'is genetically untested' stood through v4.6 (round 3's not-done state, historical)",
+      "is genetically untested" in _ab46 and "is genetically untested" in _ms46,
+      "v4.6 does not carry the phrase the letter says round 3 left in place")
+_untested_live = sorted(k for k, t in SURF.items() if re.search(r"is genetically untested", t, re.I))
+check("§8 10.1-2 round-11 successor: 'is genetically unresolved' ships in the abstract (.md and "
+      "manuscript .docx) and 'is genetically untested' is gone from every live surface",
+      not _untested_live
+      and all("whether this generalises across ancestry, is genetically unresolved."
+              in SURF.get(k, "") for k in ("01_manuscript/ABSTRACT.md",
+                                           "01_manuscript/CKM_Paper4_manuscript.docx")),
+      f"retired wording in {_untested_live[:4]}" if _untested_live
+      else "the round-11 wording is missing from the abstract")
+NOTDONE = {"10.1-3 'assessed its portability' remains": r"assessed its portability",
            "10.4-12 lean-diabetes remains in the Conclusions": r"lean-diabetes signature"}
 for lab, pat in NOTDONE.items():
     check("§8 " + lab, any(re.search(pat, t, re.I) for t in SURF.values()),
           "the letter says this row was NOT done; it is absent, so the letter is wrong")
+# 28 September 2026: section 8 says scripts/audit_round3_prose.py "produces those counts" (54 done, 2 done
+# differently, 5 declined, 1 partial, 4 not done), but re-run today it gives that split for none of the
+# packages v4 to v4.7, and round 11 closed 10.1-2. The letter's dated notes now give the audit's
+# current split and the rows still not done. Both are compared here with the audit itself, run on the
+# live package, never with numbers typed into this file.
+_ra = subprocess.run([sys.executable, os.path.join(BASE, "scripts", "audit_round3_prose.py")],
+                     capture_output=True, text=True, encoding="utf-8", errors="replace",
+                     env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+_aud = (_ra.stdout or "") + (_ra.stderr or "")
+_mt = re.search(r"^TALLY: (.+)$", _aud, flags=re.M)
+_tal = {k.strip(): int(v) for k, v in (x.rsplit("=", 1) for x in _mt.group(1).split(" | "))} if _mt else {}
+_nd_aud = set(re.findall(r"^\[NOT DONE\s*\]\s+(\S+)", _aud, flags=re.M))
+_s8 = re.search(r"^## 8\..*?(?=^## 9\.)", _letter_txt, flags=re.M | re.S)
+_s8 = re.sub(r"\s+", " ", _s8.group(0)) if _s8 else ""     # the notes wrap across lines
+_rows8 = re.search(r"Of the \*\*(\d+) rows\*\*", _s8)
+_split8 = re.search(r"\[28 September 2026: superseded — re-run on the current package, the audit returns "
+                    r"(\d+) done, (\d+) done differently, (\d+) declined, (\d+) partial and (\d+) not done\.",
+                    _s8)
+_nd8 = re.search(r"\[28 September 2026: superseded for 10\.1-2 — .*?rows remain not done \(([^)]*)\)",
+                 _s8, flags=re.S)
+_nd_let = set(re.findall(r"10\.\d+-\d+", _nd8.group(1))) if _nd8 else set()
+check("§8 the dated notes give the audit's current split and not-done rows, as audit_round3_prose.py "
+      "returns them on the live package",
+      _ra.returncode == 0 and bool(_rows8 and _split8 and _nd8)
+      and tuple(int(x) for x in _split8.groups())
+      == tuple(_tal.get(k) for k in ("DONE", "DONE-DIFF", "DECLINED", "PARTIAL", "NOT DONE"))
+      and sum(_tal.values()) == int(_rows8.group(1))
+      and _nd_let == _nd_aud and len(_nd_aud) == _tal.get("NOT DONE"),
+      f"rc={_ra.returncode} letter split={_split8 and _split8.groups()} not-done={sorted(_nd_let)} "
+      f"| audit {_tal} not-done={sorted(_nd_aud)}")
 
 # ---------------------------------------------------------------- 12b. items 11 and 12
 # The letter claims the PDF extractor now reads BOTH text operators. Prove it on a string that is
 # only reachable through a TJ array: Figure 4a's legend. If this check ever passes trivially again,
 # the extractor has regressed to Tj-only and every figure claim in this letter is unverified.
 _f4 = SURF.get("PDF:Figure4.pdf", "")
-check("§2 item 11 the extractor recovers TJ-array text (Figure 4a legend)",
-      "not significant" in _f4 and "beyond chance" in _f4,
-      "the legend is drawn with TJ arrays; missing it means the extractor is Tj-only again")
+# Round 10: the panel-a key now names its null ("exceeds label-permutation null") and wraps to two
+# rows, and a two-row key is drawn with plain Tj, so it no longer exercises the TJ path. The probe
+# moves to the panel-c key, which is still one TJ array ("both significant" / "EUR-anchored only");
+# that was confirmed against the raw content stream of the re-rendered PDF before re-pointing.
+# Layout pass (2026-09-24): the panel-c key now wraps to two rows and is drawn with plain Tj, so it no
+# longer proves anything about TJ. The probe is a string the content stream draws ONLY inside a TJ array,
+# and that status is re-derived from the stream on every run (scripts/pdfops.py) instead of assumed.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pdfops                                                                   # noqa: E402
+_tjo = pdfops.tj_only(os.path.join(PKG, "03_main_figures", "Figure4.pdf"))
+check("§2 item 11 the extractor recovers TJ-array text (Figure 4f annotation, drawn only inside a TJ array)",
+      {"36/52", "EUR-significant"} <= _tjo
+      and "36/52 EUR-significant edges concordant" in re.sub(r"\s+", " ", _f4),
+      f"TJ-only parts {sorted(_tjo)[:8]}; missing the annotation means the extractor is Tj-only again")
+check("§2 item 11b Figure 4a names the null it tests, and 'beyond chance' is gone",
+      "exceeds label-permutation null" in _f4 and "beyond chance" not in _f4)
 check("§2 item 12 SupplFig2 reads 'Correlated-marker control'",
       "Correlated-marker control" in SURF.get("PDF:SupplFig2.pdf", ""))
 _bare = []

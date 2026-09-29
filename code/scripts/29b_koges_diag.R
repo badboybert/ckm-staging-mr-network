@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -29,6 +29,15 @@ w <- data.frame(SNP=h$SNP, bx=h$beta.exposure, by=h$beta.outcome,
                 wse=abs(h$se.outcome/h$beta.exposure))
 w <- w[order(w$wald),]
 print(w, row.names=FALSE, digits=3)
+# Per-SNP Wald ratios saved as a results file (2026-09-28); figures/prep_fig5.py reads it for
+# Supplementary Figure S6c. The values printed above (first-order SE, |se_outcome / bx|), written at
+# 3 dp, the precision of the Supplementary Figure S6c source data. Only the derived ratios are written,
+# not the per-variant cohort summary statistics they come from. Rounded half away from zero: rs11558471's
+# SE is 0.0325, which round() would take to the even 0.032.
+r3 <- function(x) sign(x) * floor(abs(x) * 1000 + 0.5) / 1000
+write.csv(data.frame(SNP=w$SNP, wald=r3(w$wald), wald_se=r3(w$wse)),
+          file.path(BASE, "results", "koges_dm_bmi_persnp_wald.csv"), row.names=FALSE)
+cat("wrote results/koges_dm_bmi_persnp_wald.csv\n")
 cat(sprintf("\nInstruments: %d | DM-raising alleles oriented; wald = per-log-OR-DM effect on BMI(SD)\n", nrow(h)))
 cat(sprintf("median wald = %+.4f | mean wald = %+.4f\n", median(w$wald), mean(w$wald)))
 

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Machine-check every factual assertion in RESPONSE_TO_INTERNAL_REVIEW_R9.md.
+"""Machine-check every factual assertion in RESPONSE_TO_INTERNAL_REVIEW_R9b.md.
 
-R9 answers the round-8b ADVERSARIAL PASS over the round-8 fixes. There was no external reviewer this
+R9b answers three internal passes: the round-8b adversarial pass over the round-8 fixes, the
+round-9 post-release audit, and the round-9b positioning review. There was no external reviewer this
 round, which changes what this verifier has to do: there is no review document to parse the item
 count out of, so the letter's own tallies are checked for internal consistency AND every claim it
 makes about the artifact is re-derived from the artifact.
@@ -15,13 +16,13 @@ Inherited rules, same as r7 and r8:
   * CROSS-REPRESENTATION. Every "> " quotation must occur verbatim in a shipped .md.
   * THE LETTER'S OWN ARITHMETIC MUST CLOSE. applied + declined + refuted must equal the verdicts.
 
-Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r9.py
+Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r9b.py
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -49,9 +50,9 @@ RES = os.path.join(BASE, "results")
 
 _bsv = io.open(os.path.join(SCR, "build_submission_v1.py"), encoding="utf-8").read()
 PKG_VERSION = re.search(r'^PKG_VERSION\s*=\s*"([^"]+)"', _bsv, flags=re.M).group(1)
-PKG = os.environ.get("CKM_R9_PKG") or os.path.join(ROOT, f"submission package {PKG_VERSION}")
-LETTER = os.environ.get("CKM_R9_LETTER") or os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R9.md")
-REPO = os.environ.get("CKM_R9_REPO") or os.path.join(ROOT, "repo")
+PKG = os.environ.get("CKM_R9B_PKG") or os.path.join(ROOT, f"submission package {PKG_VERSION}")
+LETTER = os.environ.get("CKM_R9B_LETTER") or os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R9b.md")
+REPO = os.environ.get("CKM_R9B_REPO") or os.path.join(ROOT, "repo")
 for _p in (PKG, LETTER):
     assert os.path.exists(_p), f"missing {_p}"
 
@@ -98,6 +99,13 @@ def res_rows(name):
 
 
 F = json.load(io.open(os.path.join(BASE, "manifest", "CANONICAL_FACTS.json"), encoding="utf-8"))
+# Round 10. Some checks below assert the STATE OF THE PACKAGE THIS LETTER DESCRIBES - wording round 9
+# added, and the "none applied" state of the section-9 recommendations. Round 10 deliberately changed
+# that state in a new package (v4.6), so those snapshot checks read v4.5, which is kept on disk
+# unchanged as the R9b record, instead of turning red on the live package and arguing for a revert.
+# Every check about the CURRENT build (suite size, cover-letter date, deposit) still reads the live one.
+PKG45 = os.path.join(ROOT, "submission package v4.5")
+assert os.path.isdir(PKG45), "the v4.5 package this letter describes is missing"
 
 SURF = {}
 for _p in sorted(glob.glob(os.path.join(PKG, "**", "*"), recursive=True)):
@@ -181,11 +189,11 @@ for _e, _o in (("HDL", "CAD"), ("TG", "CAD")):
           (_e, _o) in _sig and _r and float(_r["ivw_p"]) < 0.05,
           f"{_r and _r['ivw_p']}")
 check("§2 the Results names four, not two",
-      "Four further edges replicated in Biobank Japan alone" in norm(rd("01_manuscript/RESULTS.md")),
+      "Four further edges replicated in Biobank Japan alone" in norm(rd("01_manuscript/RESULTS.md", PKG45)),
       "the Results still says two")
 
 check("§2 the Abstract carries the quantifier this round added",
-      "Most forward directions were concordant" in norm(rd("01_manuscript/ABSTRACT.md")))
+      "Most forward directions were concordant" in norm(rd("01_manuscript/ABSTRACT.md", PKG45)))
 _l_abs = lint(r"Word's count moves (\d+) \u2192 (\d+) against the (\d+) limit")
 check("§2 the abstract word-count move is stated with the limit it is measured against",
       _l_abs and int(_l_abs.group(2)) == int(_l_abs.group(1)) + 1
@@ -347,9 +355,29 @@ check("§8 no letter claims a past reviewer read the current package",
               for t_ in [io.open(p_, encoding="utf-8").read()
                          for p_ in glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md"))]))
 _r6 = io.open(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R6.md"), encoding="utf-8").read()
-_r6_counts = {int(x) for x in re.findall(r"\*\*(\d+)\*\* references", _r6)}
-check("§8 R6 gives ONE reference count for its list, and it is CANONICAL_FACTS'",
-      _r6_counts <= {F["references_cited"]}, f"{sorted(_r6_counts)}")
+# 28 September 2026 (non-vacuity pass): this was `counts <= {live count}` over ONE regex shape, so it
+# passed on an empty match and could never see a second count - "ONE count" was untestable. It also
+# compared a dated sentence with the live list, and passed only because v4.5 and v4.7 both have 56
+# entries (v4.7 dropped Wei 2021 and added the Zenodo deposit). R6 prints its count in three shapes:
+# "**N references**" and "| N / N" are rewritten to the live count by reconcile_letters.py (and checked
+# live by verify_rebuttal_r6.py); "renumbered automatically to **N** references" is round-6 history,
+# which reconcile does not touch. Each group must be found, each must be one number, the history must
+# equal the numbered list of the package this letter describes (v4.5), and the reconciled ones the live
+# count. A round that changes the live count therefore leaves the history alone and stays green.
+def _numbered(pkg):
+    _l = [int(x) for x in re.findall(r"^(\d+)\. ", rd("01_manuscript/REFERENCES_NUMBERED.md", pkg), flags=re.M)]
+    return len(_l) if _l and _l == list(range(1, len(_l) + 1)) else None      # unreadable -> None, never 0
+
+
+REFS45 = _numbered(PKG45)
+_r6_hist = [int(x) for x in re.findall(r"\*\*(\d+)\*\* references", _r6)]
+_r6_live = ([int(x) for x in re.findall(r"\*\*(\d+) references\*\*", _r6)]
+            + [int(x) for p in re.findall(r"resolved against PubMed/Crossref \| (\d+) / (\d+)", _r6) for x in p])
+check("§8 R6 gives ONE reference count per list: its round-6 sentence is the v4.5 list's, its reconciled "
+      "counts the live list's",
+      REFS45 is not None and len(_r6_hist) >= 1 and set(_r6_hist) == {REFS45}
+      and len(_r6_live) >= 3 and set(_r6_live) == {F["references_cited"]},
+      f"history={_r6_hist} v4.5={REFS45} reconciled={_r6_live} live={F['references_cited']}")
 _r8 = io.open(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R8.md"), encoding="utf-8").read()
 _r8_ab = set(re.findall(r"\| Word: Abstract \| (\d+) words", _r8))
 _r9_ab = lint(r"Word's count moves \d+ \u2192 (\d+)")
@@ -362,23 +390,124 @@ check("§8 the cover-letter date in R7 is the one the build stamped, not a typed
       _cl_date is not None and f"dated {_cl_date.group(1)}" in _r7let,
       f"shipped={_cl_date and _cl_date.group(1)}")
 
+# ================================== 6c. the positioning review (round 9b) =========================
+_p_tot = num(r"(\d+) findings: \d+ refuted, \d+ standing")
+_p_ref = num(r"\d+ findings: (\d+) refuted, \d+ standing")
+_p_std = num(r"\d+ findings: \d+ refuted, (\d+) standing")
+check("§9 the positioning tallies close (findings = refuted + standing)",
+      None not in (_p_tot, _p_ref, _p_std) and _p_tot == _p_ref + _p_std,
+      f"{_p_tot} vs {_p_ref}+{_p_std}")
+check("§9 the summary table and the section agree on the positioning tallies",
+      lint(rf"Positioning review \(round 9b\) \| {_p_tot} findings, {_p_ref} refuted, {_p_std} standing")
+      is not None, "table and section disagree")
+check("§9 the letter states no desk-reject risk survived, in both the opening and the section",
+      LETN.count("desk-reject risk") >= 2 and "none of them a desk-reject risk" in LETN,
+      f"{LETN.count('desk-reject risk')} mentions")
+
+# the four anchored observations, each against the SHIPPED text
+_ab = norm(rd("01_manuscript/ABSTRACT.md", PKG45))
+check("§9 the abstract really does end on 'suggestive', as the section says",
+      _ab.rstrip(".").split()[-1].lower() == "suggestive", f"ends: {_ab.rstrip('.').split()[-1]!r}")
+check("§9 the Introduction really does rank ancestry as a secondary structural question",
+      "as secondary structural questions" in norm(rd("01_manuscript/INTRODUCTION.md")))
+check("§9 the Research Insights box really does credit HERMES 2020",
+      "HERMES, 2020" in rd("01_manuscript/RESEARCH_INSIGHTS.md")
+      or "HERMES 2020" in rd("01_manuscript/RESEARCH_INSIGHTS.md"))
+_kw = "degree-matched null"
+_pkg_md = " ".join(norm(v) for k, v in SURF.items() if k.endswith(".md"))
+check("§9 the methodological caution appears exactly once in the package, and not in the abstract",
+      _pkg_md.count(_kw) == 1 and _kw not in _ab,
+      f"{_pkg_md.count(_kw)} occurrence(s)")
+
+# the MVMR overlap-free claim, re-derived from the workbook rather than taken from the letter
+try:
+    import openpyxl                                                          # noqa: E402
+    # Round 10 (midpoint audit): the detector read only the first 60 rows of each sheet, and the v4.6
+    # refit block starts at row 86 - so it could not have seen the thing it looks for. It now reads every
+    # row, and a POSITIVE CONTROL proves it flags the v4.6 S12 block before its 'absent in v4.5' verdict
+    # is believed.
+    def _ukb_mvmr_sheets(_path):
+        _wb = openpyxl.load_workbook(_path, read_only=True)
+        _hits = []
+        for _n in _wb.sheetnames:
+            _ws = _wb[_n]
+            _txt = " ".join(str(c.value) for r in _ws.iter_rows() for c in r if c.value)
+            if re.search(r"UKB[- ]?free|UK-Biobank-free|noUKB", _txt, re.I) and \
+               re.search(r"\bMVMR\b|direct effect|mediated proportion|Mediated via CAD", _txt, re.I):
+                _hits.append(_n)
+        _wb.close()
+        return [s for s in _hits if not s.startswith("Contents")]
+    _ukb_mvmr = _ukb_mvmr_sheets(os.path.join(PKG45, "04_supplementary", "Supplementary_Tables.xlsx"))
+    _ctrl = _ukb_mvmr_sheets(os.path.join(PKG, "04_supplementary", "Supplementary_Tables.xlsx"))
+    check("§9 positive control: the detector flags the v4.6 S12 refit block",
+          "S12_UKBfree_sensitivity" in _ctrl, f"{_ctrl}")
+    check("§9 no workbook sheet carries an overlap-free MVMR or direct-effect estimate, as the section states",
+          not _ukb_mvmr, f"{_ukb_mvmr}")
+except ImportError:
+    check("§9 MVMR overlap-free claim (openpyxl unavailable)", False, "install openpyxl")
+
+# the section says NOTHING was applied - so the artifact must still show the un-applied state
+check("§9 recommendation 1 is genuinely un-applied: the shipped abstract still ends on 'suggestive'",
+      "suggestive" in _ab.rstrip(".").split()[-1].lower()
+      and "does not exceed a degree-preserving null." not in _ab,
+      "the abstract was changed but the letter still says no recommendation was applied")
+check("§9 the letter says its recommendations are open, not applied",
+      "OPEN, none applied" in LET and "Nothing in this section has been actioned" in LETN)
+# The letter states a specific size difference between its drafted Conclusions and the shipped one.
+# Measure both and compare, rather than asserting a proxy.
+_ship_c = re.search(r"\*\*Conclusions?\.?\*\*(.*?)(?=\n\n|\Z)",
+                    rd("01_manuscript/ABSTRACT.md", PKG45), re.S)
+# The blockquote is indented inside a numbered list item, so an anchored '^>' never matches. Collect
+# the quote lines of Section 9 instead and take the drafted sentence from them.
+_sec9 = LET.split("## 9.")[-1].split("## 10.")[0]
+_qlines = [re.sub(r"^\s*>\s?", "", _l) for _l in _sec9.split("\n") if re.match(r"^\s*>", _l)]
+_draft = " ".join(_qlines).strip()
+_n_draft = len(_draft.split()) if _draft.startswith("Genetic evidence supports") else None
+_n_ship = len(norm(_ship_c.group(1)).split()) if _ship_c else None
+_stated = lint(r"is \*{0,2}(\w+) words shorter\*{0,2} than the shipped sentence")
+_WORDNUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+check("§9 the drafted Conclusions is shorter than the shipped one by the stated amount",
+      None not in (_n_ship, _n_draft) and _stated is not None
+      and _n_ship - _n_draft == _WORDNUM.get(_stated.group(1).lower()),
+      f"shipped={_n_ship} drafted={_n_draft} stated={_stated and _stated.group(1)}")
+
 # ================================== 7. verification table ========================================
 _va = io.open(os.path.join(SCR, "verify_all.py"), encoding="utf-8").read()
-_n_suite = len(re.findall(r'\("([A-Za-z0-9_]+\.py)"',
-                          re.search(r"^SUITE = \[(.*?)^\]", _va, re.S | re.M).group(1)))
+# A dated verification table states the suite as it stood THEN. Round 10 had rewritten these tables to
+# the live size, which made a dated record false; the size is now the suite minus the scripts later
+# rounds added.
+# 28 September 2026: verify_rebuttal_r11.py is listed ahead of its entry into SUITE, so the dated count
+# does not go red the moment round 11's verifier joins the suite. _LATER only filters; a name not in
+# SUITE changes nothing.
+_LATER = {"verify_rebuttal_r10.py", "verify_rebuttal_r11.py"}
+_n_suite = len([s for s in re.findall(r'\("([A-Za-z0-9_]+\.py)"',
+                          re.search(r"^SUITE = \[(.*?)^\]", _va, re.S | re.M).group(1)) if s not in _LATER])
 check("§8 the letter's suite size is verify_all.py's",
       f"({_n_suite} scripts)" in LETN and f"{_n_suite} / {_n_suite} green" in LETN,
       f"suite={_n_suite}")
 check("§8 this verifier is in the suite",
-      "verify_rebuttal_r9.py" in _va, "r9 is not in SUITE")
+      "verify_rebuttal_r9b.py" in _va, "r9b is not in SUITE")
+# 28 September 2026: "Gates A–F clean over all N files" is a row of this letter's dated verification
+# table - the round-9b run over v4.5, the package the letter names as frozen and as the upload - like the
+# suite-size row above, which already subtracts the scripts later rounds added. reconcile_letters.py has
+# no rule for this shape, so the row stayed at v4.5's 102 while round 11 added a source-data file
+# (v4.7: 103), and the check went red against the live package. It now counts the package the table
+# verified (PKG45), so the letter's number must still equal a real folder's count, and a wrong number
+# still fails.
 _l_pkgfiles = num(r"clean over all (\d+) files")
-_n_files = sum(1 for p in glob.glob(os.path.join(PKG, "**", "*"), recursive=True)
+_n_files = sum(1 for p in glob.glob(os.path.join(PKG45, "**", "*"), recursive=True)
                if os.path.isfile(p))
-check("§8 the package file count is the number of files in the package",
+check(f"§8 the package file count is the number of files in the package "
+      f"(the one this letter verified, {os.path.basename(PKG45)[len('submission package '):]})",
       _l_pkgfiles == _n_files, f"letter={_l_pkgfiles} disk={_n_files}")
+# 28 September 2026 (non-vacuity pass): "refcheck.py ... N entries, CLEAN" is the same dated table's
+# record of the round-9b run over v4.5's list, but it was compared with the live CANONICAL_FACTS and
+# passed only because v4.5 and v4.7 both hold 56 entries - different lists (v4.5 [47] is Wei 2021,
+# v4.7 [47] is Swerdlow and [56] the Zenodo deposit). It now counts the numbered list of the package
+# the table verified, so a change to the live count cannot turn it red and invite a rewrite of history.
 _l_refs = num(r"(\d+) entries, CLEAN")
-check("§8 the reference count is CANONICAL_FACTS'",
-      _l_refs == F["references_cited"], f"letter={_l_refs} facts={F['references_cited']}")
+check("§8 the reference count is the numbered list's (the package this letter verified, v4.5)",
+      REFS45 is not None and _l_refs == REFS45, f"letter={_l_refs} v4.5 list={REFS45}")
 _l_rel = lint(r"Deposit release \| (v[\d.]*\d), archived at `(10\.5281/zenodo\.\d+)`")
 check("§8 the release the letter names exists in the deposit and carries the panel data",
       _l_rel is not None
@@ -397,6 +526,52 @@ check("§8 the concept DOI the letter names is the one all four journal-facing d
 check("§8 the concept DOI is NOT the version DOI (they must differ)",
       _l_rel and _l_concept and _l_rel.group(2) != _l_concept.group(1),
       "the letter gives the same DOI for both")
+
+# 28 September 2026: two dated notes record what round 11 changed on the four surfaces Sections 4 and 11
+# describe. Each is read against the package the note names (a fixed path, not the live one) AND against
+# the package before it on disk, so "from vX" is tested as a change rather than as a presence - and the
+# v4.5 surfaces must still show the URL, which proves the detector can see it.
+_DOCS4 = ("01_manuscript/METHODS.md", "02_cover_declarations/COVER_LETTER.md",
+          "02_cover_declarations/DECLARATIONS.md", "02_cover_declarations/STROBE_MR_CHECKLIST.md")
+_vkey = lambda v: tuple(int(x) for x in v.lstrip("v").split("."))            # noqa: E731
+
+
+def _pkg_before(ver):
+    _vs = [os.path.basename(d)[len("submission package "):]
+           for d in glob.glob(os.path.join(ROOT, "submission package v*")) if os.path.isdir(d)]
+    _vs = sorted((v for v in _vs if re.fullmatch(r"v\d+(?:\.\d+)*", v) and _vkey(v) < _vkey(ver)), key=_vkey)
+    return os.path.join(ROOT, f"submission package {_vs[-1]}") if _vs else None
+
+
+_nurl = lint(r"\[28 September 2026: superseded — from (v[\d.]*\d) only the Declarations print the "
+             r"repository URL; the Methods, cover letter and STROBE checklist cite the Zenodo concept DOI")
+_url_ok, _url_det = False, "note not found"
+if _nurl and _l_concept:
+    _np = os.path.join(ROOT, f"submission package {_nurl.group(1)}")
+    _bp = _pkg_before(_nurl.group(1))
+    _with = {f for f in _DOCS4 if "github.com" in rd(f, _np)}
+    _url_ok = (os.path.isdir(_np) and _bp is not None
+               and _with == {"02_cover_declarations/DECLARATIONS.md"}
+               and all(_l_concept.group(1) in rd(f, _np) for f in _DOCS4)
+               and all("github.com" in rd(f, _bp) for f in _DOCS4)
+               and all("github.com" in rd(f, PKG45) for f in _DOCS4))
+    _url_det = f"{_nurl.group(1)} with URL={sorted(_with)} before={_bp and os.path.basename(_bp)}"
+check("§4 the dated note: only the Declarations still print the repository URL, and the change is new",
+      _url_ok, _url_det)
+_nrel = lint(r"\[28 September 2026: superseded — from (v[\d.]*\d) the Methods, cover letter, "
+             r"Declarations and STROBE checklist name release (v[\d.]*\d) beside the same concept DOI")
+_rel_ok, _rel_det = False, "note not found"
+if _nrel and _l_concept:
+    _np = os.path.join(ROOT, f"submission package {_nrel.group(1)}")
+    _bp = _pkg_before(_nrel.group(1))
+    _tok = f"release {_nrel.group(2)}"
+    _rel_ok = (os.path.isdir(_np) and _bp is not None
+               and all(_tok in rd(f, _np) and _l_concept.group(1) in rd(f, _np) for f in _DOCS4)
+               and all(_l_concept.group(1) in rd(f, _bp) for f in _DOCS4)      # read, not merely absent
+               and not any(_tok in rd(f, _bp) for f in _DOCS4))
+    _rel_det = f"{_nrel.groups()} before={_bp and os.path.basename(_bp)}"
+check("§11 the dated note: the four surfaces name the new release beside the same concept DOI, and did not before",
+      _rel_ok, _rel_det)
 
 # ================================== 8. quotations and hygiene ====================================
 _quotes = [norm(m.group(1)) for m in re.finditer(r"^> (.+)$", LET, flags=re.M)]

@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -33,6 +33,10 @@ PAN  <- file.path(FIG, "panels")
 # offset therefore removes 2.85*X points, not X. Use PT() below when a label must land at a known point
 # size; leave the legacy FS/.pt-X forms alone where the size is decorative.
 PT <- function(p) p / .pt              # size= for geom_text/annotate/geom_richtext, given a POINT size
+# Annotation rule (author, 2026-09-25): EVERY in-panel text layer - value labels, P values, notes, node names in
+# the schematics, heatmap cells - is ANNOT = 7 pt, one step below the 8-pt ticks. Notes longer than a few words
+# belong in the legend. Only plotmath/markdown exponents and subscripts print smaller. Gate F27f asserts it.
+ANNOT <- PT(7)
 FONT <- "Arial"; FS <- 10; FS_T <- 11; FS_TAG <- 12   # annotation anchor 10, small-annotation 11, panel label 12 bold
 FLAT_BASE <- 10   # uniform body font (axis text / titles / legend / strip = 10 pt)
 
@@ -108,7 +112,10 @@ theme_ckm_pub <- function(base = FLAT_BASE, legend = "right") {
       axis.title = element_text(size = base, colour = "black"),
       axis.title.x = element_text(margin = margin(t = 3)),
       axis.title.y = element_text(margin = margin(r = 3)),
-      axis.text = element_text(size = base, colour = "black"),
+      # Final check (2026-09-25): the house rule is ticks 8 pt, legend text 8 pt, axis titles and strips 10 pt,
+      # tags 12 pt. It lived in per-script overrides, so a new panel inherited 10-pt ticks and passed every gate;
+      # it is now the theme's default. (Scripts that still set 8 explicitly are harmless.)
+      axis.text = element_text(size = 8, colour = "black"),
       axis.line = element_line(linewidth = 0.4, colour = "black"),
       axis.ticks = element_line(linewidth = 0.4, colour = "black"),
       axis.ticks.length = unit(2, "pt"),
@@ -119,8 +126,8 @@ theme_ckm_pub <- function(base = FLAT_BASE, legend = "right") {
       strip.background = element_rect(fill = "white", colour = NA),   # clean strip, no box
       strip.text = element_text(size = base, face = "plain", margin = margin(2, 2, 2, 2)),
       legend.position = legend,
-      legend.text = element_text(size = base, colour = "black"),
-      legend.title = element_text(size = base, colour = "black"),
+      legend.text = element_text(size = 8, colour = "black"),    # Final check (2026-09-25): was 10 in Figures 2, 4
+      legend.title = element_text(size = 8, colour = "black"),   # and S1-S7 but 8 in Figures 1 and 3
       legend.key = element_rect(fill = "transparent", colour = NA),
       legend.key.size = unit(9, "pt"),
       legend.background = element_rect(fill = "transparent", colour = NA),
@@ -199,12 +206,16 @@ save_panel <- function(p, name, w, h) {  # w,h in mm ; writes PNG(300) + PDF to 
   ragg::agg_png(file.path(PAN, paste0(name, ".png")), width = w, height = h, units = "mm", res = 300, background = "white")
   print(p); invisible(dev.off())
 }
-save_fig <- function(p, name, w, h) {     # composite -> figures/ PNG(400) + PDF
-  ragg::agg_png(file.path(FIG, paste0(name, ".png")), width = w, height = h, units = "mm", res = 400, background = "white")
+save_fig <- function(p, name, w, h) {     # composite -> figures/ PDF + PNG(400) rasterised FROM the PDF
+  # Final check (2026-09-25): the PNG was a separate ragg render. ragg and cairo lay text out with different
+  # metrics, so the PNG twin (which the supplementary .docx embeds) carried label collisions the PDF did not
+  # (Figure 3e 'CAUSE z=-2.46' on its point). Rasterising the PDF gives the PNG exactly the PDF's layout.
+  pdf_path <- file.path(FIG, paste0(name, ".pdf"))
+  grDevices::cairo_pdf(pdf_path, width = w/25.4, height = h/25.4)
   print(p); invisible(dev.off())
-  grDevices::cairo_pdf(file.path(FIG, paste0(name, ".pdf")), width = w/25.4, height = h/25.4)
-  print(p); invisible(dev.off())
-  cat("wrote", name, ".png/.pdf  (", w, "x", h, "mm )\n")
+  bm <- pdftools::pdf_render_page(pdf_path, page = 1, dpi = 400, numeric = TRUE)
+  png::writePNG(bm, file.path(FIG, paste0(name, ".png")), dpi = 400)
+  cat("wrote", name, ".pdf/.png  (", w, "x", h, "mm; PNG rasterised from the PDF )\n")
 }
 
 # ---- data loaders (tidy frames from results/) ----

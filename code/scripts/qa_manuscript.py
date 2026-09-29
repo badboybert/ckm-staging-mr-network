@@ -3,10 +3,10 @@
 citation<->reference correspondence, MR causal-language / calibration-invariant compliance, and
 key-number presence across sections. Deterministic; prints PASS/FAIL per check + a final tally."""
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -15,7 +15,7 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import os, re, glob
+import os, re, glob, csv
 
 BASE = P4_BASE
 FIG  = os.path.join(BASE, "figures")
@@ -39,6 +39,13 @@ SEC = {n: shipped(rd(os.path.join(FIG, f"{n}.md"))) for n in
         "ABSTRACT","FIGURE_LEGENDS","SUPPL_FIGURES"]}
 BODY = (SEC["INTRODUCTION"] + SEC["METHODS"] + SEC["RESULTS"] + SEC["DISCUSSION"]
         + SEC["CONCLUSIONS"])
+# Round 10: ABSTRACT.md holds TWO abstracts - the FULL one that ships and an unshipped CAP variant for a
+# stricter journal. The calibration claims below read the whole file, so the CAP variant satisfied the
+# "portability suggestive" hedge on its own and the check could not see the shipped abstract at all.
+# The claims now read the FULL block only, sliced exactly as derive_facts.py slices it.
+_mf = re.search(r"##\s*FULL abstract[^\n]*\n(.*?)(?:\n---|\Z)", SEC["ABSTRACT"], re.S)
+assert _mf, "qa: no FULL abstract block in ABSTRACT.md"
+SEC["ABSTRACT_FULL"] = _mf.group(1)
 
 fails, warns, oks = [], [], []
 def check(cond, msg):
@@ -177,6 +184,24 @@ for label, pat in SUPERSEDED.items():
     check(not hits, f"superseded '{label}' absent" + (f" -- FOUND in {hits}" if hits else ""))
 
 # ---------- 6. KEY-NUMBER presence across sections ----------
+# 28 September 2026: the HF->CAD liability-scale Steiger P was pinned by its exponent alone
+# ("10⁻⁷⁸"), so the prose could print ANY mantissa and pass -- including the "2 × 10⁻⁷⁸" that
+# Round 11 corrected to 5 (steiger_lor.csv holds 5.48e-78). The value is now read from the file that
+# computes it and the prose must print its 1-significant-figure form; every "× 10⁻⁷⁸" printed in a
+# Steiger context must carry that same mantissa, so the retired value is refused, not merely outvoted.
+def _sci1(p):
+    _m, _e = f"{p:.0e}".split("e")
+    return f"{_m} × 10{str(int(_e)).translate(str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'))}"
+_hfcad = [r for r in csv.DictReader(open(os.path.join(RES, "steiger_lor.csv"), encoding="utf-8"))
+          if r["exposure"] == "HF" and r["outcome"] == "CAD"]
+assert len(_hfcad) == 1, f"qa: expected one HF->CAD row in steiger_lor.csv, found {len(_hfcad)}"
+HFCAD_STEIGER_P = _sci1(float(_hfcad[0]["steiger_p"]))
+_hf_mant, _hf_pow = HFCAD_STEIGER_P.split(" × ")
+_hf_wrong = [(n, mm.group(0)) for n in SEC
+             for mm in re.finditer(r"(\d+(?:\.\d+)?)\s*×\s*" + re.escape(_hf_pow) + r"(?![⁰¹²³⁴⁵⁶⁷⁸⁹])", SEC[n])
+             if "Steiger" in SEC[n][max(0, mm.start() - 200): mm.start()] and mm.group(1) != _hf_mant]
+check(not _hf_wrong, f"every Steiger P printed as '× {_hf_pow}' carries the steiger_lor.csv mantissa "
+                     f"({HFCAD_STEIGER_P})" + (f" -- WRONG: {_hf_wrong}" if _hf_wrong else ""))
 KEY = {
   "CAD->HF 0.285":        (["RESULTS","DISCUSSION","ABSTRACT"], "0.285"),
   "CAD->HF P 1e-119":     (["RESULTS","DISCUSSION","ABSTRACT"], "10⁻¹¹⁹"),
@@ -187,7 +212,8 @@ KEY = {
   # -- that CAD->HF must not read as a resolved direction -- so the number check is replaced there by
   # a claim check on the hedge itself, asserted immediately below. That is a stronger test, not a
   # weaker one: the number could be present while the hedge was dropped.
-  "HF->CAD Steiger 2e-78":(["RESULTS"], "10⁻⁷⁸"),
+  # 28 September 2026: DISCUSSION added (it prints the same P) and the value is derived; see above.
+  "HF->CAD Steiger P (steiger_lor.csv)": (["RESULTS","DISCUSSION"], HFCAD_STEIGER_P),
   "SBP->CKD EUR 9e-7":    (["RESULTS","DISCUSSION","ABSTRACT"], "9 × 10⁻⁷"),
   "SBP->CKD EAS zero-overlap 3e-3": (["RESULTS","DISCUSSION","ABSTRACT"], "3 × 10⁻³"),
   "BMI->HF 1e-31":        (["RESULTS","DISCUSSION","ABSTRACT"], "10⁻³¹"),
@@ -225,16 +251,16 @@ for label,(files,val) in KEY.items():
 # A number can survive while the hedge that makes it honest is trimmed away. These assert the hedge.
 CLAIMS = {
     "abstract hedges the CAD->HF direction as unresolved":
-        ("ABSTRACT", r"reverse direction unresolved|reverse .{0,40}(unresolved|not supported|directionally suspect)"),
+        ("ABSTRACT_FULL", r"reverse direction unresolved|reverse .{0,40}(unresolved|not supported|directionally suspect)"),
     "abstract states the degree-null does not corroborate beyond trait roles":
-        ("ABSTRACT", r"degree-preserving .{0,40}not exceeded"),
+        ("ABSTRACT_FULL", r"degree-preserving .{0,40}not exceeded"),
     "abstract keeps portability suggestive, not established":
-        ("ABSTRACT", r"suggestive"),
+        ("ABSTRACT_FULL", r"portability (is |remains )?(suggestive|uncertain)|portability[^.]{0,40}not established"),
     "abstract keeps the T2D mediated proportion imprecise":
         # The check asserts the HEDGE, not one phrasing of it. Round 4 reworded this to
         # "imprecisely quantified"; the old literal would have failed a sentence that still carries
         # the caveat, which is a gate testing its own memory rather than the claim.
-        ("ABSTRACT", r"imprecise and covariance-dependent|imprecisely (quantified|estimated)"),
+        ("ABSTRACT_FULL", r"imprecise and covariance-dependent|imprecisely (quantified|estimated)"),
     "results reports the node-level interval as the primary one":
         ("RESULTS", r"dependence-robust interval as the primary"),
 }

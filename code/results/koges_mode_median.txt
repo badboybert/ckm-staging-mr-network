@@ -1,3 +1,5 @@
+Note (added 2026-09-25): "->BMI" / "→BMI" below refers to the T2D→BMI (diabetes-to-adiposity) edge.
+
 KoGES population-cohort DM->BMI robust-estimator battery (traceability for the →BMI triangulation).
 Source: scripts/29b_koges_diag.R (re-confirmed 2026-07-15 during pre-submission verification).
 These robust estimators supplement the IVW/weighted-median/MR-Egger values already in koges_triangulation.csv.

@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)

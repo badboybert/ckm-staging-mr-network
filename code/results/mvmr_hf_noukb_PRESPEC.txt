@@ -1,0 +1,42 @@
+PRE-SPECIFICATION - UK-Biobank-free heart-failure outcome sensitivity for the headline MVMR / mediation
+Written 2026-09-24, BEFORE scripts 80/80b/80c were run (this file's mtime must predate their outputs).
+Requested by internal review R10 section 3; decision to run taken by the author 2026-09-24.
+
+QUESTION
+Does the headline HF_via_CAD multivariable model (HF ~ BMI + T2D + CAD) and the BMI/T2D -> CAD -> HF
+mediation it feeds keep its qualitative reading when the heart-failure OUTCOME GWAS contains no
+UK Biobank participants?
+
+DESIGN (fixed before running)
+- Instruments: EXACTLY the 285-SNP harmonised matrix of the primary model (data/mvmr/model_HF_via_CAD.tsv).
+  Exposure columns (bx/se for BMI, T2D, CAD) are reused unchanged; only the outcome columns are replaced.
+- Outcome A (PRIMARY sensitivity, overlap-isolating): HERMES without UK Biobank
+  (data/uploads/eur_noukb/HF_HERMES_noUKB.tsv.gz), looked up by rsid and checked against the panel alleles.
+- Outcome B (SECONDARY, independent-cohort check): FinnGen R12 HF (HF_FinnGenR12_hg19.gz), looked up by
+  chromosome:position + allele set (not by rsid). FinnGen's endpoint definition differs from HERMES; its
+  univariable CAD->HF edge is already lower (+0.185 vs +0.285 primary), so a FinnGen difference can reflect
+  endpoint definition as well as overlap removal. This is stated in advance.
+- Like-for-like: the primary (Henry 2025) model is refitted on exactly the SNP subset available for each
+  outcome, so every comparison is on identical instruments.
+- Estimators: MVMR-IVW (MVMR::ivw_mvmr), conditional F (gencov = 0), Q for pleiotropy; MVMR-Egger as in
+  17_mvmr_robust.R.
+- Mediation: a = exposure -> CAD; b = CAD -> HF | BMI, T2D (refit); total = exposure -> HF univariable
+  IVW against the SAME UK-Biobank-free HF source (results/sensitivity_noukb_edges.csv);
+  direct = exposure -> HF | CAD (refit).
+    * primary specification: a unchanged from the shipped analysis (Aragam CAD), so only the HF side
+      changes and the HF-outcome overlap is isolated;
+    * secondary specification: a taken from the UK-Biobank-free CAD source of the same family
+      (CARDIoGRAM with HERMES-noUKB; FinnGen CHD with FinnGen HF), so no outcome in the decomposition
+      contains UK Biobank.
+  Proportion mediated by BOTH the product (a*b/total) and difference ((total-direct)/total) methods,
+  Monte-Carlo 95% CIs, 100,000 draws, seed 12345 (as scripts 49/65); covariance sweep as script 65.
+  Each is compared with the shipped value of the SAME method (product 20%, difference 21%).
+
+STABILITY CRITERIA (all three required for "directionally stable")
+  S1  BMI -> HF | T2D, CAD is positive with a 95% CI excluding zero.
+  S2  No CAD-independent T2D -> HF effect is detected: the 95% CI of T2D -> HF | BMI, CAD includes zero.
+      (Reported as point estimate + CI, not as "still null".)
+  S3  BMI -> HF stays predominantly non-coronary: the product-method proportion mediated through CAD is
+      below 50% (point estimate).
+Criteria are evaluated for Outcome A (primary). Outcome B is reported against the same criteria, with the
+endpoint caveat above. Whatever the result, it is reported; no criterion is changed after the run.

@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -58,26 +58,51 @@ ROLE_COL <- c("Positive control"="#2E7D32", "Canonical"="#0072B2", "Correlated-m
 
 # DERIVE from the committed edge table (was hardcoded 0.05/111, the superseded denominator).
 BONF <- 0.05/nrow(read.csv(file.path(RES, "forward_local_edges.csv")))
-XT <- 1.52   # left edge of the expectation-text column
+# Layout pass (2026-09-24): the text column was drawn INSIDE the data range, so xlim ran to 3.15 to hold
+# it: the forest used 41% of the panel, ticks 2 and 3 had no data, and the x title sat ~92 pt off the
+# forest. The panel now ends at 1.3 and the column is drawn in the right plot margin (clip="off", the
+# 136-pt margin below); XT is still in data units, so a change to xlim or that margin moves the column.
+XT <- 1.42   # left edge of the expectation-text column (right plot margin; panel edge ~1.39)
+# Annotation rule (2026-09-25): XT was 1.47. At 7 pt the column's longest line ("Marginal inverse association
+# attenuates") ended 0.3 pt from the page edge, so the column moves 0.05 units (~7 pt) left, back to the ~7.6 pt
+# right margin it had at 6.6 pt. The divider (XT-0.04) stays ~20 pt clear of the widest CI (HbA1c → T2D, 1.25).
+# Fix (2026-09-25): at XT-0.04 = 1.38 the divider moved inside the panel edge (1.3875) and stood over the end of
+# the x axis; at XT-0.02 = 1.40 it sits just outside the panel again, between the axis end and the column.
 YTOP <- max(d$ypos)
 
 sf2 <- ggplot(d, aes(b, ypos, colour=role)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
-  annotate("segment", x=XT-0.08, xend=XT-0.08, y=0.4, yend=YTOP+0.6, linewidth=0.3, colour="grey85") +
+  # Layout pass (2026-09-24): x was XT-0.08; y was 0.4, lowered with the HDL block (vjust 0.75 below) so the
+  # divider still runs to the block's last line.
+  annotate("segment", x=XT-0.02, xend=XT-0.02, y=0.2, yend=YTOP+0.6, linewidth=0.3, colour="grey85") +
   geom_errorbar(aes(xmin=lo, xmax=hi), width=0, linewidth=0.55, orientation="y") +
   geom_point(aes(shape=ifelse(p<BONF,"sig","ns")), size=2.3, fill="white", stroke=0.7) +
-  geom_text(aes(label=sprintf("%.2f", b)), vjust=-0.95, size=FS/.pt-1.1, colour="black") +
-  geom_text(aes(x=XT, label=expect), hjust=0, vjust=0.5, size=FS/.pt-1.2, colour="grey20", lineheight=0.9) +
+  # Layout pass (2026-09-24): a label centred on an estimate near zero is crossed by the zero line (both SBP
+  # rows, 0.03); those labels start at the estimate instead.
+  # Annotation rule (2026-09-25): the value labels, the expectation column and its header are all ANNOT (7 pt);
+  # they were 6.9, 6.6 and 7.4 pt.
+  geom_text(aes(label=sprintf("%.2f", b), hjust=ifelse(abs(b) < 0.1, -0.1, 0.5)), vjust=-0.95,
+            size=ANNOT, colour="black") +
+  # Layout pass (2026-09-24): the three-line HDL block was centred on its row and nearly touched the SBP → CAD
+  # line above, reading as its continuation; vjust 0.75 drops it ~5 pt so its first line sits on the row.
+  geom_text(aes(x=XT, label=expect, vjust=ifelse(grepl("\n", expect), 0.75, 0.5)), hjust=0,
+            size=ANNOT, colour="grey20", lineheight=0.9) +
   annotate("text", x=XT, y=YTOP+0.85, label="Canonical expectation", hjust=0, fontface=2,
-           size=FS/.pt-0.9, colour="grey30") +
+           size=ANNOT, colour="grey30") +
   scale_colour_manual(values=ROLE_COL, name=NULL) +
   scale_shape_manual(values=c(sig=16, ns=1), guide="none") +
-  scale_y_continuous(breaks=d$ypos, labels=d$edge, expand=expansion(add=c(0.6, 1.1))) +
+  # Layout pass (2026-09-24): was add=c(0.6, 1.1). The header annotation at YTOP+0.85 already trains the
+  # y range, so the extra 1.1 rows above it left a ~25-pt empty band under the legend. The divider (y=0.2)
+  # trains the bottom, so 0.3 here puts the axis 0.5 row below the old 0.4 end, room for the lowered HDL block.
+  scale_y_continuous(breaks=d$ypos, labels=d$edge, expand=expansion(add=c(0.3, 0.35))) +
   labs(x="IVW MR estimate (per-SD / per-unit exposure; log-OR disease outcome)", y=NULL,
        title="Pipeline recovers canonical MR estimates and controls") +
-  coord_cartesian(xlim=c(-0.45, 3.15), clip="off") +
+  coord_cartesian(xlim=c(-0.45, 1.3), clip="off") +   # Layout pass (2026-09-24): was 3.15 (see XT)
   theme_ckm(legend="top") +
-  theme(legend.position="top", plot.margin=margin(11,8,4,4))
+  theme(legend.position="top", plot.margin=margin(11,136,4,4)) +   # Layout pass (2026-09-24): right 8 -> 136 holds the text column
+  # Typography pass (2026-09-25): tick labels (edge names and x values) 10 -> 8 pt, the house size for axis
+  # ticks. The axis title and the legend stay at the theme's 10 pt.
+  theme(axis.text=element_text(size=8))
 
 save_fig(sf2, "SupplFig2", 170, 103)
 cat("SF2 done:", nrow(d), "edges (", sum(d$p<BONF), "Bonferroni-sig )\n")

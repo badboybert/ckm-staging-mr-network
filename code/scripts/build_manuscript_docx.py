@@ -8,10 +8,10 @@ build_submission_v1.py and gate_package.py apply, so the .docx, the shipped .md 
 expectation are the same function of the same source and cannot drift apart.
 Author/creator metadata = Bertrand Chin-Ming Tan (global rule 8)."""
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -143,7 +143,13 @@ for _line in [x.strip() for x in _maf.group(1).split("\n") if x.strip()]:
 
 _mc = re.search(r"Corresponding author: \*\*(.+?)\*\*\n(.*?)(?:\n\s*\n|\n##)", _front_src, flags=re.S)
 assert _mc, "could not read the corresponding-author block from FRONT_MATTER.md"
-_cblock = " ".join(_mc.group(2).split())
+# (2026-09-28) The block's source lines were joined with plain spaces, so the ORCID line, which carries no
+# terminal punctuation, ran into the address ("ORCID 0000-0002-2218-7115 Department of ..."). A line that
+# ends without punctuation now closes with a full stop; a line ending in , ; or : is a hard-wrapped
+# continuation and joins with a space. The last line keeps its own ending.
+_clines = [" ".join(x.split()) for x in _mc.group(2).split("\n") if x.strip()]
+_cblock = " ".join(x if (_k == len(_clines) - 1 or x[-1] in ".,;:") else x + "."
+                   for _k, x in enumerate(_clines))
 _mail = re.search(r"Email:\s*(\S+)", _cblock)
 assert _mail, "the corresponding-author block carries no email address"
 corr = doc.add_paragraph()
@@ -237,7 +243,10 @@ if mdec:
     # This loop, not add_body, is what renders the Additional-files table, and it had no table
     # branch: the block shipped as seven literal paragraphs, `|---|---|---|---|` included. Two
     # renderers in one file, only one of which was ever taught about tables.
-    _dec = mdec.group(1).split("\n")
+    # 2026-09-28: the Declarations cite the Zenodo deposit, numbered after the Conclusions. They are
+    # converted by the same function build_submission_v1.py applies to DECLARATIONS.md/.docx, which
+    # raises if any author-date citation survives or a bracket is unbalanced.
+    _dec = VAN.convert_declarations(mdec.group(1), AMAP, MASTER).split("\n")
     _i, _n = 0, len(_dec)
     while _i < _n:
         s = _dec[_i].rstrip()
@@ -249,7 +258,16 @@ if mdec:
             while _i < _n and lib_docx.is_table_row(_dec[_i].rstrip()):
                 _blk.append(_dec[_i].rstrip())
                 _i += 1
-            lib_docx.render_md_table(doc, _blk, add_inline)
+            _dtbl = lib_docx.render_md_table(doc, _blk, add_inline)
+            # (2026-09-28) The Additional-files table broke after its first row, leaving the header and one
+            # row at the foot of a page. Its rows already do not split; every paragraph in every row but the
+            # last now keeps with the next, as the Research Insights table does, so the short table stays on
+            # one page (its heading paragraph keeps with it, below).
+            if _dtbl is not None:
+                for _row in _dtbl.rows[:-1]:
+                    for _cell in _row.cells:
+                        for _cp in _cell.paragraphs:
+                            _cp.paragraph_format.keep_with_next = True
             continue
         # Round-7 C051: accumulate consecutive wrapped lines into ONE paragraph. DECLARATIONS.md is
         # hard-wrapped at ~110 characters; emitting a paragraph per source line printed four pages of
@@ -265,6 +283,9 @@ if mdec:
             _para.append(_nxt)
             _i += 1
         p = doc.add_paragraph(); add_inline(p, " ".join(_para))
+        # (2026-09-28) A paragraph that introduces a table ("Additional files.") stays on the table's page.
+        if lib_docx.is_table_row(next((_dec[_j].rstrip() for _j in range(_i, _n) if _dec[_j].strip()), "")):
+            p.paragraph_format.keep_with_next = True
 
 # ================= REFERENCES (numbered Vancouver, by first appearance) =================
 doc.add_heading("References", level=1)
@@ -292,9 +313,22 @@ while _ti < _tn:
         while _ti < _tn and lib_docx.is_table_row(_tb[_ti].rstrip()):
             _blk.append(_tb[_ti].rstrip())
             _ti += 1
-        lib_docx.render_md_table(doc, _blk, add_inline)
+        _tbl1 = lib_docx.render_md_table(doc, _blk, add_inline)
+        # 2026-09-28: the journal places a table's legend UNDERNEATH it (the bold title stays above).
+        # Keep the last row with the legend paragraph that follows, so the legend does not start a
+        # page on its own.
+        _nx = next((_tb[_j].rstrip() for _j in range(_ti, _tn) if _tb[_j].strip()), "")
+        if _tbl1 is not None and _nx and not _nx.startswith("#") and not lib_docx.is_table_row(_nx):
+            for _cell in _tbl1.rows[-1].cells:
+                for _cp in _cell.paragraphs:
+                    _cp.paragraph_format.keep_with_next = True
         continue
     _p = doc.add_paragraph(); add_inline(_p, _s)
+    # Round 10 (fix verification): a caption must not be left at the foot of a page with its table on the
+    # next. Keep it with what follows when the next non-blank line opens a table.
+    _nx = next((_tb[_j].rstrip() for _j in range(_ti + 1, _tn) if _tb[_j].strip()), "")
+    if lib_docx.is_table_row(_nx):
+        _p.paragraph_format.keep_with_next = True
     _ti += 1
 
 # ================= FIGURE LEGENDS =================
@@ -310,16 +344,22 @@ _sect = doc.sections[0]
 _sectPr = _sect._sectPr
 _ln = _El("w:lnNumType")
 _ln.set(_qn("w:countBy"), "1")
-_ln.set(_qn("w:start"), "1")
+# (2026-09-28) No w:start: Word reads it as an offset, so start="1" numbered the first line 2. Without it the
+# numbering starts at 1. The element is placed where the section-properties schema puts it (before
+# pgNumType/cols/.../docGrid) rather than appended after docGrid.
 _ln.set(_qn("w:restart"), "continuous")
-_sectPr.append(_ln)
+_after_ln = [_sectPr.find(_qn(_tag)) for _tag in (
+    "w:pgNumType", "w:cols", "w:formProt", "w:vAlign", "w:noEndnote", "w:titlePg", "w:textDirection",
+    "w:bidi", "w:rtlGutter", "w:docGrid", "w:printerSettings", "w:sectPrChange")]
+_after_ln = [e for e in _after_ln if e is not None]
+if _after_ln:
+    _after_ln[0].addprevious(_ln)
+else:
+    _sectPr.append(_ln)
 
-_footer_p = _sect.footer.paragraphs[0]
-_footer_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-_fld = _El("w:fldSimple")
-_fld.set(_qn("w:instr"), "PAGE")
-_run = _El("w:r"); _t = _El("w:t"); _t.text = "1"; _run.append(_t); _fld.append(_run)
-_footer_p._p.append(_fld)
+# The centred PAGE-field footer is lib_docx's, shared with the STROBE and Supplementary Information builders
+# (2026-09-28).
+lib_docx.add_page_number_footer(_sect)
 
 # ================= metadata (global rule 8) =================
 cp = doc.core_properties
@@ -328,11 +368,14 @@ cp.last_modified_by = "Bertrand Chin-Ming Tan"
 cp.title = title
 cp.comments = ""
 # Otherwise the file advertises python-docx's 2013-12-23 template stamp as its creation date.
+# (2026-09-28) python-docx writes the stamp with a "Z" (UTC) suffix, so it is taken in UTC; local time under
+# that suffix read eight hours late in Taiwan.
 import datetime as _dt
-cp.created = cp.modified = _dt.datetime.now()
+cp.created = cp.modified = _dt.datetime.now(_dt.timezone.utc)
 
 path = os.path.join(OUT, "CKM_Paper4_manuscript.docx")
 doc.save(path)
+lib_docx.scrub_generator_props(path)                     # template app.xml and thumbnail (2026-09-28)
 # quick counts
 print(f"wrote {path}")
 print(f"references rendered: {len(REF_ORDER)} (numbered Vancouver, by first appearance)")

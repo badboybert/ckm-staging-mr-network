@@ -2,10 +2,10 @@
 """Step 31 (ITEM 3): consolidate the population-vs-hospital ->BMI triangulation into one table.
 Pulls the T2D/DM -> adiposity edge across all EAS cohorts + designs and writes the verdict."""
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -14,9 +14,13 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import csv, io, os
+import csv, io, os, sys
 
 BASE = P4_BASE
+# Taiwan Biobank waist comparator (2026-09-28): its row is printed only when lib_package.INCLUDE_TWB is
+# True, the one switch the deposit and package builders also read.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib_package import INCLUDE_TWB
 
 # hospital (disease-ascertained) cohorts, within-cohort T2D->BMI (from prior milestones/results)
 HOSP = [
@@ -60,8 +64,9 @@ def line(name, exp, outc, note):
       f"{int(float(K[e]['nsnp'])):>5}{g(e,'ivw_b'):>9.3f}{g(e,'ivw_p'):>10.1e}{g(e,'wm_b'):>9.3f}{g(e,'wm_p'):>10.1e}  {note}")
 line("KoGES(pop,KR) within",  "KoGES_DM", "KoGES_BMI",   "IVW null(het Q p1e-52) / WM sig NEG")
 line("KoGES(pop,KR) within",  "KoGES_DM", "KoGES_WAIST", "IVW null / WM sig NEG")
-# TWB two-sample (hard-coded from step 30 run; no koges_triangulation row)
-P(f"{'KoGES-DM->TWB-Waist 2smpl':<26}{'DM->Waist':<12}{6:>5}{-0.0189:>9.3f}{0.441:>10.1e}{-0.0432:>9.3f}{0.0065:>10.1e}  no overlap; MC4R absent; WM sig NEG")
+# TWB two-sample (hard-coded from step 30 run; no koges_triangulation row). Off unless INCLUDE_TWB.
+if INCLUDE_TWB:
+    P(f"{'KoGES-DM->TWB-Waist 2smpl':<26}{'DM->Waist':<12}{6:>5}{-0.0189:>9.3f}{0.441:>10.1e}{-0.0432:>9.3f}{0.0065:>10.1e}  no overlap; MC4R absent; WM sig NEG")
 P("-"*96)
 P("POSITIVE CONTROL (forward adiposity->diabetes, must be strongly POSITIVE):")
 line("KoGES(pop,KR) within",  "KoGES_BMI", "KoGES_DM",   "matches TPMI +0.99 / EUR +0.99  [pipeline OK]")

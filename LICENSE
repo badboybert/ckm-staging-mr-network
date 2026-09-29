@@ -10,4 +10,4 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ---
 
-The frozen data files in `source_data/`, `code/results/` and `supplementary_tables/` are released under the Creative Commons Attribution 4.0 International licence (CC BY 4.0).
+The frozen derived data files in `source_data/`, `code/results/`, `code/figures/data/`, `code/figures/suppfig_data/` and `supplementary_tables/` are released under the Creative Commons Attribution 4.0 International licence (CC BY 4.0).

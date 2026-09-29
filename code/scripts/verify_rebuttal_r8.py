@@ -18,10 +18,10 @@ R8 answers the round-8 final integrity review of v4.4 (18 September 2026) and it
 Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r8.py
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -49,8 +49,6 @@ _bsv = io.open(os.path.join(SCR, "build_submission_v1.py"), encoding="utf-8").re
 PKG_VERSION = re.search(r'^PKG_VERSION\s*=\s*"([^"]+)"', _bsv, flags=re.M).group(1)
 PKG = os.environ.get("CKM_R8_PKG") or os.path.join(ROOT, f"submission package {PKG_VERSION}")
 LETTER = os.environ.get("CKM_R8_LETTER") or os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R8.md")
-ZIP = os.path.join(os.path.dirname(os.path.abspath(PKG)),
-                   f"CKM_Paper4_submission_package_{PKG_VERSION}.zip")
 # The package the round-8 review actually read, taken from the review's own file name, never typed.
 _rv = glob.glob(os.path.join(ROOT, "CKM_Paper4_round8_final_integrity_review_*.docx"))
 assert len(_rv) == 1, f"expected exactly one round-8 integrity review, found {_rv}"
@@ -145,17 +143,81 @@ check("§0 the previous package was read too (absence claims are checked against
       "cardiovascular\u2013kidney\u2013metabolic" in PALL and len(PSURF) >= 60, f"{len(PSURF)} surfaces")
 
 # ================================== 1. headline numbers ==========================================
-_files = [p for p in glob.glob(os.path.join(PKG, "**", "*"), recursive=True) if os.path.isfile(p)]
-stated(r"package holds (\d+) files", len(_files), "§1 the file count the letter states is the folder's")
-_man = io.open(os.path.join(PKG, "MANIFEST_checksums.txt"), encoding="utf-8").read()
-_mrows = [l for l in _man.split("\n") if re.match(r"^[0-9a-f]{32}\s+\d+\s+\S", l)]
-stated(r"MANIFEST_checksums\.txt lists (\d+) files", len(_mrows),
-       "§1 the manifest row count the letter states is the manifest's")
-_zent = []
-if os.path.isfile(ZIP):
-    with zipfile.ZipFile(ZIP) as z:
-        _zent = [n for n in z.namelist() if not n.endswith("/")]
-stated(r"archive holds (\d+) entries", len(_zent), "§1 the archive entry count the letter states is the archive's")
+def _pkg_files(pkg):
+    return sorted(os.path.relpath(p, pkg).replace("\\", "/")
+                  for p in glob.glob(os.path.join(pkg, "**", "*"), recursive=True) if os.path.isfile(p))
+
+
+def _man_rows(pkg):
+    _m = io.open(os.path.join(pkg, "MANIFEST_checksums.txt"), encoding="utf-8").read()
+    return [l for l in _m.split("\n") if re.match(r"^[0-9a-f]{32}\s+\d+\s+\S", l)]
+
+
+def _zip_entries(pkg, ver):
+    _z = os.path.join(os.path.dirname(os.path.abspath(pkg)), f"CKM_Paper4_submission_package_{ver}.zip")
+    assert os.path.isfile(_z), f"missing archive {_z}"              # refuse loudly, never count zero
+    with zipfile.ZipFile(_z) as z:
+        return [n for n in z.namelist() if not n.endswith("/")]
+
+
+# 28 September 2026: these three counts are a DATED record, not live state. Section 7 item 9 explains
+# the 102 by the round-8 addition of renal_interaction.csv, and Section 8 names the package the round
+# verified ("against submission package v4.5"). reconcile_letters.py re-derives the letter's word and
+# reference counts but has no rule for these three shapes, so they stayed at the round-8 values while
+# round 11 added a source-data file (v4.7: 103 / 102 / 103) and these checks went red against the live
+# package. They now read the package the letter's OWN Section 8 heading names - parsed, never typed -
+# and every "package holds N files" in the letter must agree with it, not just the first. The letter
+# carries a dated note stating the round-11 counts; that note is checked against its own package below.
+_hv = lint(r"Verification \(\d{4}-\d{2}-\d{2}, against submission package (v[\d.]*\d)\)")
+assert _hv, "the letter's Section 8 heading no longer names the package it verified"
+HIST_VERSION = _hv.group(1)
+HIST = os.path.join(ROOT, f"submission package {HIST_VERSION}")
+assert os.path.isdir(HIST), f"the package the letter verified is missing: {HIST}"
+# 28 September 2026 (non-vacuity pass): the heading alone is not an anchor. Rewriting it AND the dated
+# note to v4.6, whose counts coincide with v4.5's (102 / 101 / 102), left this verifier green. The
+# package round 8 produced is also the one the NEXT review read, and that version is in the round-9
+# review's own file name - a source outside this letter, derived the same way PREV_VERSION is.
+_r9rv = glob.glob(os.path.join(ROOT, "CKM_Paper4_round9_*review_v*.docx"))
+assert len(_r9rv) == 1, f"expected exactly one round-9 review, found {_r9rv}"
+NEXT_READ = re.search(r"_review_(v[\d.]*\d)_", os.path.basename(_r9rv[0])).group(1)
+check("§1 the package Section 8 names is the one the round-9 review read (an anchor outside this letter)",
+      HIST_VERSION == NEXT_READ, f"letter={HIST_VERSION} round-9 review={NEXT_READ}")
+_hfiles = _pkg_files(HIST)
+# 28 September 2026: every file count the letter gives for that package, the Section 8 table's
+# "Gates A–F, N files" row included - it is the same dated count, and was checked by nothing.
+_holds = sorted({int(x) for x in re.findall(r"(?:package holds|Gates A–F,) (\d+) files", LETN)})
+_nholds = len(re.findall(r"(?:package holds|Gates A–F,) (\d+) files", LETN))
+check(f"§1 the file count the letter states is the folder's ({HIST_VERSION}, the package Section 8 verified)",
+      _holds == [len(_hfiles)] and _nholds >= 3, f"letter={_holds} x{_nholds} {HIST_VERSION}={len(_hfiles)}")
+stated(r"MANIFEST_checksums\.txt lists (\d+) files", len(_man_rows(HIST)),
+       f"§1 the manifest row count the letter states is the manifest's ({HIST_VERSION})")
+stated(r"archive holds (\d+) entries", len(_zip_entries(HIST, HIST_VERSION)),
+       f"§1 the archive entry count the letter states is the archive's ({HIST_VERSION})")
+# the dated note: what changed since, and the three counts of the package that changed it
+_nt = lint(r"\[28 September 2026: superseded — these three counts are those of (v[\d.]*\d)[^\]]*?"
+           r"`([^`]+)`[^\]]*?so (v[\d.]*\d) has (\d+) files on disk, (\d+) manifest rows and (\d+) archive entries")
+NOTE_PKG, _nfiles, _prior = None, [], None
+if _nt:
+    _nv = _nt.group(3)
+    NOTE_PKG = os.path.join(ROOT, f"submission package {_nv}")
+    assert os.path.isdir(NOTE_PKG), f"the package the dated note names is missing: {NOTE_PKG}"
+    _nfiles = _pkg_files(NOTE_PKG)
+    # the package immediately before the note's (the round-10 package), found on disk, so "added in
+    # round 11" is tested rather than asserted
+    _vkey = lambda v: tuple(int(x) for x in v.lstrip("v").split("."))       # noqa: E731
+    _older = sorted((os.path.basename(d)[len("submission package "):]
+                     for d in glob.glob(os.path.join(ROOT, "submission package v*")) if os.path.isdir(d)),
+                    key=_vkey)
+    _older = [v for v in _older if re.fullmatch(r"v\d+(?:\.\d+)*", v) and _vkey(v) < _vkey(_nv)]
+    _prior = _older[-1] if _older else None
+check("§1 the dated note names the package Section 8 verified, the one added file, and the new counts",
+      _nt is not None and _nt.group(1) == HIST_VERSION
+      and set(_nfiles) - set(_hfiles) == {_nt.group(2)} and not set(_hfiles) - set(_nfiles)
+      and _prior is not None and _nt.group(2) not in _pkg_files(os.path.join(ROOT, f"submission package {_prior}"))
+      and "added in round 11" in LETN
+      and [int(_nt.group(i)) for i in (4, 5, 6)]
+      == [len(_nfiles), len(_man_rows(NOTE_PKG)), len(_zip_entries(NOTE_PKG, _nv))],
+      _nt and f"note={_nt.groups()} added={sorted(set(_nfiles) - set(_hfiles))} prior={_prior}")
 stated(r"main text (\d[\d,]*) words", FACTS["main_text_words"], "§1 main-text words match CANONICAL_FACTS")
 stated(r"Abstract (\d+) words by the package convention", FACTS["abstract_full_words"],
        "§1 the abstract's package-convention count matches CANONICAL_FACTS")
@@ -272,15 +334,71 @@ check("§2 M10 Supplementary Figure S6 draws the corrected axis title",
       "T2D / DM \u2192 adiposity" in S6 and "(BMI or waist)" in S6
       and "T2D / DM \u2192 adiposity" not in PSURF["04_supplementary/SupplFig6.pdf"],
       "axis title not found in the PDF text layer")
+# 28 September 2026: round 11 removed the Taiwan Biobank comparator and with it the TWB waist row S6b
+# drew, so the caption's (b) clause moved from "covering BMI and two waist outcomes" to "covering BMI
+# and waist". The R8 claim - the caption states the KoGES IVW null and the estimator dependence - is
+# unchanged and still asserted, now inside the S6 legend rather than anywhere in the file. The waist
+# clause is no longer a pinned literal: the number of waist outcomes the caption states must equal the
+# number of waist rows the PDF draws, so the retired "two waist outcomes" fails against a one-waist
+# figure, and a reader that recovers no waist row fails rather than passing.
+_WAISTN = {"two": 2, "three": 3, "four": 4}
+
+
+def _s6_waist(si_md, s6_pdf_text):
+    """(waist outcomes the S6 legend's (b) clause states, waist rows the S6 PDF draws, the legend)."""
+    # 28 September 2026 (non-vacuity pass): split(marker)[-1] returns the WHOLE document when the marker
+    # is absent, so a renamed S6 heading widened both M10 checks to every legend before S7 and neither
+    # tripped. The scope is now asserted - one S6 heading, one S7 heading after it, and exactly one
+    # (b) and one (c) inside the legend, in order - and a failed scope returns an empty legend and no
+    # stated count, so both checks fail closed.
+    _m6, _m7 = "**Supplementary Figure S6 |", "**Supplementary Figure S7"
+    if si_md.count(_m6) != 1 or si_md.count(_m7) != 1 or si_md.find(_m6) > si_md.find(_m7):
+        return None, 0, ""
+    _leg = si_md.split(_m6, 1)[1].split(_m7, 1)[0]
+    if _leg.count("(**b**)") != 1 or _leg.count("(**c**)") != 1 or _leg.find("(**b**)") > _leg.find("(**c**)"):
+        return None, 0, ""
+    _b = _leg.split("(**b**)", 1)[1].split("(**c**)", 1)[0]
+    _m = re.search(r"covering BMI and (?:(\w+) waist outcomes|waist)\b", _b)
+    _stated = None if not _m else (1 if _m.group(1) is None else _WAISTN.get(_m.group(1).lower()))
+    _drawn = len([l for l in s6_pdf_text.split("\n") if re.search(r"→\S*Waist \(", l)])
+    return _stated, _drawn, _leg
+
+
+_s6_st, _s6_dr, _S6LEG = _s6_waist(SURF["04_supplementary/SUPPLEMENTARY_INFORMATION.md"], S6)
 check("§2 M10 the S6 caption states the KoGES IVW null and the estimator dependence",
-      "the KoGES IVW estimate was null" in SURF["04_supplementary/SUPPLEMENTARY_INFORMATION.md"]
-      and "two waist outcomes" in SURF["04_supplementary/SUPPLEMENTARY_INFORMATION.md"])
+      "the KoGES IVW estimate was null" in _S6LEG and "negative but estimator-sensitive" in _S6LEG)
+check("§2 M10 the S6b caption's waist-outcome count is the number of waist rows the figure draws",
+      _s6_dr >= 1 and _s6_st == _s6_dr, f"caption={_s6_st} drawn={_s6_dr}")
+# The letter's dated note on M10 describes the package its Section 1 note names (fixed, not live), and
+# "removed" is tested against the package before it: the TWB waist row and "two waist outcomes" were
+# there, and are not in the note's package.
+_n10 = lint(r"\[28 September 2026: superseded — round 11 removed the Taiwan Biobank comparator, so "
+            r"S6b now draws (\w+) waist row \(KoGES\) and its caption says \"([^\"]+)\"")
+_n10_ok, _n10_det = False, "note not found (or the Section 1 note that names its package)"
+if _n10 and _nt and _prior:
+    _pp = lambda pkg, f: os.path.join(pkg, "04_supplementary", f)                  # noqa: E731
+    _npdf, _ppdf = pdf_text(_pp(NOTE_PKG, "SupplFig6.pdf")), pdf_text(_pp(os.path.join(
+        ROOT, f"submission package {_prior}"), "SupplFig6.pdf"))
+    _psi = io.open(_pp(os.path.join(ROOT, f"submission package {_prior}"), "SUPPLEMENTARY_INFORMATION.md"),
+                   encoding="utf-8").read()
+    _n10_st, _n10_dr, _n10_leg = _s6_waist(
+        io.open(_pp(NOTE_PKG, "SUPPLEMENTARY_INFORMATION.md"), encoding="utf-8").read(), _npdf)
+    _n10_ok = ({"one": 1}.get(_n10.group(1)) == _n10_dr == _n10_st
+               and "KoGES DM→Waist" in _npdf and "TWB" not in _npdf and "TWB-Waist" in _ppdf
+               and _n10.group(2) in _n10_leg and "two waist outcomes" in _psi)
+    _n10_det = f"note={_n10.groups()} caption={_n10_st} drawn={_n10_dr} prior={_prior}"
+check("§2 M10 the dated note's waist row count and caption phrase are the package's", _n10_ok, _n10_det)
 
 # ================================== 4. cascade claim =============================================
 retired("replicates in East Asians edge by edge", "§4 Table 1's 'edge by edge' claim is gone")
 retired("cascade replicated edge by edge", "§4 the Discussion's 'edge by edge' claim is gone")
-check("§4 Table 1's calibrated claim cell is the one the letter quotes",
-      "Most forward risk-factor\u2192disease directions are concordant in East Asians" in SURF["01_manuscript/TABLES.md"])
+# Round 10 superseded the R8 label: "Most" had no denominator (7 of 23 European-significant forward
+# edges hold in both East Asian cohorts) and the Conclusions and cover letter already said "Selected".
+# The R8 claim - Table 1 carries a CALIBRATED East Asian claim cell - is asserted against its
+# successor, and the R8 wording must not come back.
+check("§4 Table 1's calibrated claim cell is shipped (R8 label, superseded in R10 by 'Selected')",
+      "Selected forward risk-factor\u2192disease directions are concordant in East Asians" in SURF["01_manuscript/TABLES.md"]
+      and "Most forward risk-factor\u2192disease directions" not in SURF["01_manuscript/TABLES.md"])
 _xc = io.open(os.path.join(RES, "network_crosscohort_bbj_tpmi.csv"), encoding="utf-8").read().strip().split("\n")
 stated(r"holds (\d+) rows \(9 exposures", len(_xc) - 1,
        "§7 the zero-overlap file's row count is the one the letter gives")
@@ -361,7 +479,14 @@ check("§7 the abbreviation list uses the manuscript's dialect",
 
 # ================================== 8. process claims ============================================
 _suite = io.open(os.path.join(SCR, "verify_all.py"), encoding="utf-8").read()
-_n_suite = len(re.findall(r'^\s*\("(?:verify|gate|qa|scan)[^"]*\.py"', _suite, flags=re.M))
+# A dated verification table states the suite as it stood THEN. Round 10 had rewritten these tables to
+# the live size, which made a dated record false; the size is now the suite minus the scripts later
+# rounds added.
+# 28 September 2026: verify_rebuttal_r11.py is listed ahead of its entry into SUITE, so the dated count
+# does not go red the moment round 11's verifier joins the suite. _LATER only filters; a name not in
+# SUITE changes nothing.
+_LATER = {"verify_rebuttal_r10.py", "verify_rebuttal_r11.py"}
+_n_suite = len([s for s in re.findall(r'^\s*\("((?:verify|gate|qa|scan)[^"]*\.py)"', _suite, flags=re.M) if s not in _LATER])
 stated(r"verify_all\.py` \((\d+) scripts", _n_suite, "§8 the suite size the letter states is verify_all's")
 # derived from the suite, never typed: the letter's green tally must be the suite's own size
 check("§8 the letter does not claim a green run it cannot name",

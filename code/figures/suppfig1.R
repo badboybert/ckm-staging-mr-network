@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -34,6 +34,11 @@ grid$exposure <- factor(grid$exposure, levels = rev(ORD))   # BMI at top
 grid$outcome  <- factor(grid$outcome,  levels = ORD)
 grid$sig      <- !is.na(grid$ivw_p) & grid$ivw_p < BONF
 grid$lab      <- ifelse(is.na(grid$ivw_b), "", sprintf("%.2f", grid$ivw_b))
+# Final check (2026-09-25): 13 cells printed "-0.00"; a rounded zero carries no sign.
+grid$lab[grid$lab == "-0.00"] <- "0.00"
+# Final check (2026-09-25): grey15 on the saturated ends of the scale was hard to read at print size; cells
+# whose fill is dark (|beta| >= 0.4 of the 0.6 clamp) print white.
+grid$ink      <- ifelse(!is.na(grid$ivw_b) & abs(grid$ivw_b) >= 0.4, "white", "grey15")
 grid$star     <- ifelse(grid$sig, "*", "")
 grid$diag     <- as.character(grid$exposure) == as.character(grid$outcome)
 
@@ -43,20 +48,27 @@ sf1 <- ggplot(grid, aes(outcome, exposure)) +
   geom_tile(aes(fill = ivw_b), colour = "grey85", linewidth = 0.3) +
   # grey out the diagonal (self-edges, never tested)
   geom_tile(data = subset(grid, diag), fill = "grey93", colour = "grey85", linewidth = 0.3) +
-  geom_text(aes(label = lab), size = FS/.pt - 1.2, colour = "grey15") +
-  geom_text(aes(label = star), nudge_x = 0.30, nudge_y = 0.20,
-            size = FS/.pt + 1.4, colour = "black", fontface = 2) +
+  # Annotation rule (2026-09-25): cell values are ANNOT (7 pt; were 6.6). The asterisks below are the rule's
+  # documented exception (a symbol) and keep their size.
+  geom_text(aes(label = lab, colour = ink), size = ANNOT) +
+  geom_text(aes(label = star, colour = ifelse(ink == "white", "white", "black")), nudge_x = 0.30, nudge_y = 0.20,
+            size = FS/.pt + 1.4, fontface = 2) +
+  scale_colour_identity() +
   scale_fill_gradient2(low = NEG_COL, mid = "white", high = POS_COL, midpoint = 0,
                        limits = c(-LIM, LIM), oob = scales::squish, na.value = "grey96",
-                       name = "IVW beta\n(signed)", breaks = c(-0.6,-0.3,0,0.3,0.6),
-                       labels = c("<=-0.6","-0.3","0","0.3",">=0.6")) +
+                       # Final check (2026-09-25): ASCII "<=", ">=" and "beta" are internal notation (gate F11's class)
+                       name = "IVW \u03b2\n(signed)", breaks = c(-0.6,-0.3,0,0.3,0.6),
+                       labels = c("\u2264-0.6","-0.3","0","0.3","\u22650.6")) +
   scale_x_discrete(position = "top") +
   labs(x = "Outcome", y = "Exposure",
        # DERIVED: this title read "Full 111-edge ..." and survived the completion to 132.
        title = sprintf("Full %d-edge bidirectional MR network (EUR)", nrow(raw))) +
   coord_equal() +
   theme_ckm(legend = "right") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 0, vjust = 0),
+  # Typography pass (2026-09-25): tick labels (both trait axes) 10 -> 8 pt, the house size for axis ticks;
+  # axis.text.x below sets no size, so it inherits this one. Axis titles and legend stay at the theme's 10 pt.
+  theme(axis.text = element_text(size = 8),
+        axis.text.x = element_text(angle = 45, hjust = 0, vjust = 0),
         panel.grid = element_blank(),
         legend.key.height = unit(16, "pt"))
 

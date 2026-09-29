@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -34,7 +34,11 @@ pa <- ggplot(ax, aes(b, exp, colour=surv)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_errorbar(aes(xmin=lo,xmax=hi), width=0, linewidth=0.5, orientation="y") +
   geom_point(size=2.4) +
-  geom_text(aes(label=sprintf("%.2f (F=%.0f)", b, cf)), vjust=-1, size=FS/.pt-1.2, colour="black") +
+  # Final check (2026-09-25): the HDL label's ")" sat on the zero line; a borderless white box, as elsewhere.
+  # Annotation rule (2026-09-25): every in-panel text layer in this figure is ANNOT (7 pt); they were 6.0-6.6 pt.
+  geom_label(aes(label=sprintf("%.2f (F=%.0f)", b, cf)), vjust=-0.55, size=ANNOT, colour="black",
+             fill="white", border.colour=NA, label.padding=grid::unit(0.5, "pt"), label.r=grid::unit(0, "pt"),
+             show.legend=FALSE) +
   scale_colour_manual(values=c("direct effect (P<0.05)"=POS_COL, "not significant"=NULL_COL), name=NULL) +
   labs(x="Direct effect on CAD", y=NULL, title="ApoB represents the atherogenic axis (CAD ~ ApoB+HDL+TG)") +
   coord_cartesian(xlim=c(-0.2,0.45)) + theme_ckm(legend="bottom")
@@ -59,7 +63,7 @@ pb <- ggplot(hd, aes(b, model, colour=sig)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_errorbar(aes(xmin=lo,xmax=hi), width=0, linewidth=0.5, orientation="y") +
   geom_point(size=2.4) +
-  geom_text(aes(label=note), vjust=-1.1, size=FS/.pt-1.4, colour="grey35") +
+  geom_text(aes(label=note), vjust=-1.1, size=ANNOT, colour="grey35") +
   scale_colour_manual(values=c("P<0.05"=NEG_COL, "n.s."=NULL_COL), name=NULL) +
   labs(x="HDL → CAD effect", y=NULL, title="HDL→CAD attenuates ~50%, but does not vanish") +
   coord_cartesian(xlim=c(-0.4,0.05)) + theme_ckm(legend="bottom") +
@@ -80,9 +84,20 @@ cfl$model <- factor(cfl$model, levels=cf$model)   # levels follow the data; a ty
 pc <- ggplot(cfl, aes(model, condF, fill=exp)) +
   geom_col(position=position_dodge(width=0.7), width=0.6) +
   geom_hline(yintercept=10, linetype="dashed", colour=POS_COL, linewidth=0.4) +
-  annotate("text", x=0.55, y=64, label="F = 10 (weak-instrument threshold)", size=FS/.pt-1.4,
-           colour="grey35", hjust=0) +
-  geom_text(aes(label=sprintf("%.0f", condF)), position=position_dodge(width=0.7), vjust=-0.4, size=FS/.pt-1.2) +
+  # Typography pass (2026-09-25): the note "F = 10 (weak-instrument threshold)" sat at y = 64, right over
+  # the "58" bar label, and read as part of it. It is now a short "F = 10" on the dashed line itself, in
+  # the gap between the y axis (x = 0.4) and the first bar (x = 0.7), lifted just clear of the line; the
+  # words "weak-instrument threshold" move to the S7 legend. Same size and colour as the old note.
+  # Annotation rule (2026-09-25): size is now ANNOT (7 pt), no longer the old note's 6.0 pt.
+  annotate("text", x=0.55, y=10, label="F = 10", size=ANNOT,
+           colour="grey35", hjust=0.5, vjust=-0.5) +
+  # Typography pass (2026-09-25): a bar ending just under F = 10 (the co-modelled ApoB, 9) put its label on the
+  # dashed line; such labels sit inside the bar top in white instead.
+  # group=exp is REQUIRED: a per-row colour otherwise re-groups the dodge and puts labels on the wrong bars.
+  geom_text(aes(label=sprintf("%.0f", condF), group=exp, vjust=ifelse(condF < 10, 1.5, -0.4),
+                colour=ifelse(condF < 10, "white", "black")),
+            position=position_dodge(width=0.7), size=ANNOT) +
+  scale_colour_identity() +
   scale_fill_manual(values=c(ApoB="#5D4037", LDL="#8D6E63"), name=NULL) +
   labs(x=NULL, y="Conditional F", title="ApoB & LDL collinear → not separable") +
   coord_cartesian(ylim=c(0,66)) + theme_ckm(legend="bottom") +
@@ -103,7 +118,7 @@ pd <- ggplot(fd, aes(b, exp, colour=sign)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_errorbar(aes(xmin=lo,xmax=hi), width=0, linewidth=0.5, orientation="y") +
   geom_point(size=2.4) +
-  geom_text(aes(label=sprintf("%.2f (F=%.0f)", b, cf)), vjust=-1, size=FS/.pt-1.2, colour="black") +
+  geom_text(aes(label=sprintf("%.2f (F=%.0f)", b, cf)), vjust=-1, size=ANNOT, colour="black") +
   scale_colour_manual(values=c(pos=POS_COL, neg=NEG_COL), guide="none") +
   labs(x="Direct effect on CAD", y=NULL, title="Full-density lipid MVMR (630 instruments)") +
   coord_cartesian(xlim=c(-0.25,0.6)) + theme_ckm()
@@ -139,7 +154,15 @@ stopifnot(is.finite(.conc), is.finite(.bmi_direct))
 # Results paragraph that restated it had drifted into disagreeing about the East Asian staging
 # order. This figure is now the four lipid panels.
 
-fig6 <- (pa | pb) / (pc | pd) +
+# Layout pass (2026-09-24): c's y-axis title and ticks set the left axis column for BOTH rows, which
+# left a 14 pt band between tag a and a's labels and 17 pt between c's title and its ticks. free(space)
+# gives c's axis no reserved width, so the column is sized by a's labels and c's axis draws into the
+# margin beside tag c. pc is the FIRST plot of its nested row: free() on the last one crashes 1.3.2.
+# Typography pass (2026-09-25): every axis tick label is 8 pt (they were the theme's 10 pt everywhere
+# except b's y and c's x, already 8 pt). Axis titles stay at the theme's 10 pt. free(pc) is still
+# needed: c's axis (8-pt ticks + rotated 10-pt title, 28 pt) remains wider than a's 8-pt labels (24 pt).
+fig6 <- (pa | pb) / (free(pc, type="space", side="l") | pd) +
   plot_layout(heights=c(1, 1)) +
-  plot_annotation(tag_levels="a", theme=theme(plot.tag=element_text(size=FS_TAG, face="bold")))
+  plot_annotation(tag_levels="a", theme=theme(plot.tag=element_text(size=FS_TAG, face="bold"))) &
+  theme(axis.text = element_text(size = 8))
 save_fig(fig6, "SupplFig7", 170, 150)

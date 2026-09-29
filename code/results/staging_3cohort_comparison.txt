@@ -1,3 +1,9 @@
+SUPERSEDED WORKING NOTE, kept for provenance (header added 2026-09-25). "Beyond chance" below means beyond
+the label-permutation null only; the European order does not exceed the degree-preserving null (P = 0.27,
+figures/data/fig1_constrained_nulls.csv). The permutation P values below are Monte-Carlo estimates; the
+shipped values are exact enumerations: EUR 2/1,980 = 1.0e-3 (figures/data/fig1_staging_stat.csv), BBJ 0.105
+and TPMI 0.120 (figures/suppfig_data/suppfig6_observed.csv).
+
 === AHA-2023 CKM staging causal-ordering test: EUR vs BBJ(Japan) vs TPMI(Taiwan) ===
 (07_staging.py; Bonferroni-sig + Steiger-correct edges -> DAG -> cross-stage concordance + label-permutation null.
 STAGE: BMI=1; SBP/lipids/HbA1c/T2D/eGFR/CKD=2; CAD/HF/Stroke=4. Concordance = fraction of cross-stage edges low->high.

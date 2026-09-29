@@ -10,10 +10,10 @@ S1 (data sources) and S12 (UKB-free sensitivity) are appended by later blocks on
 reference-bibliography and sensitivity-pass agents deliver; the DATA-DRIVEN sheets below
 (S2-S11) are complete now."""
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -22,7 +22,7 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import os, csv, io, re, math
+import os, csv, io, re, math, statistics
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
@@ -32,13 +32,50 @@ RES  = os.path.join(BASE, "results")
 OUT  = os.path.join(BASE, "manuscript")
 os.makedirs(OUT, exist_ok=True)
 
+# Taiwan Biobank waist comparator (2026-09-28). False drops, in one place: the Taiwan Biobank row of
+# Table S1 and the Taiwan Biobank clause of the S1 note; the two KoGES_DM->TWB_WAIST rows of the S8
+# robust-estimator block, the Taiwan Biobank wording of that block's title and the S8 note sentence on
+# the comparator's standard errors; the read of triangulation_summary.txt (used only for those rows);
+# and that file's name in the Contents source list for S8. True restores all of them. The value is read
+# from lib_package, the one switch the deposit and package builders also read (2026-09-28).
+from lib_package import INCLUDE_TWB
+
 # ---------- styling ----------
+# Every font is named, so wrapped-text line counts (and the row heights derived from them below) do
+# not depend on whichever face a spreadsheet program substitutes for an unnamed font (2026-09-28).
+FONT_NAME = "Calibri"
 CAP_FILL  = PatternFill("solid", fgColor="1F3864")     # dark navy
 HDR_FILL  = PatternFill("solid", fgColor="D9E1F2")     # light blue
-CAP_FONT  = Font(bold=True, color="FFFFFF", size=11)
-HDR_FONT  = Font(bold=True, size=10)
+CAP_FONT  = Font(name=FONT_NAME, bold=True, color="FFFFFF", size=11)
+HDR_FONT  = Font(name=FONT_NAME, bold=True, size=10)
+DATA_FONT = Font(name=FONT_NAME, size=9)
+NOTE_FONT = Font(name=FONT_NAME, italic=True, size=9, color="595959")
 THIN      = Side(style="thin", color="BFBFBF")
 BORDER    = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+# Text cells wrap inside their column and sit at the top of the row; their rows carry no fixed height,
+# so the spreadsheet program sizes each row to its wrapped text on opening (2026-09-28).
+TEXT_ALIGN = Alignment(wrap_text=True, vertical="top")
+NUM_ALIGN  = Alignment(horizontal="center", vertical="top")
+
+# A P value that underflowed to exactly 0 in double precision is displayed as this bound, never as
+# 0.00E+00. Every such P in these tables (TwoSampleMR IVW / weighted median / Steiger / Cochran Q) is
+# computed directly as a tail probability (pnorm(-|z|), pchisq(lower.tail = FALSE)), not as 1 - CDF, so
+# its smallest non-zero output is below 1e-300 and a zero means the true value is below 1e-300
+# (2026-09-28).
+P_UNDERFLOW = "<1E-300"
+# A P value below the smallest normal double (about 2.2e-308) is a subnormal: a spreadsheet program cannot
+# store it and shows 0.00E+00. Such a P is displayed as the same bound, and the sheet note then says that
+# the bound covers subnormal values as well as exact zeros (2026-09-28).
+import sys as _sys
+P_SUBNORMAL = _sys.float_info.min
+
+
+def logical(v):
+    """One spelling for logical values across the workbook: the CSVs mix Python True/False with R
+    TRUE/FALSE, sometimes within one column (2026-09-28)."""
+    if isinstance(v, str) and v.strip().upper() in ("TRUE", "FALSE"):
+        return v.strip().upper()
+    return v
 
 def to_num(x):
     if x is None: return None
@@ -89,10 +126,46 @@ _re_disp = _re_mod.compile(r"(?<=[A-Za-z0-9])->(?=[A-Za-z0-9])")
 COL_W = 13.5          # the width every data column is set to, below
 COL_W_A = 16          # column A is wider
 CHARS_PER_UNIT = 1.0  # openpyxl column width is ~1 character per unit at the default font
-PT_PER_LINE = 12.6    # 11 pt caption text at single spacing
+# Line pitch of wrapped text as the spreadsheet program lays it out, in points per line, for the
+# 11-pt bold caption font (15.75 pt, Excel's own AutoFit pitch), the 9-pt note font and the 10-pt
+# bold header font (2026-09-28).
+PT_PER_LINE = 15.75
+PT_PER_LINE_NOTE = 12.0
+PT_PER_LINE_HDR = 14.25
 
 
-def cap_height(text, ncol, pt=PT_PER_LINE, floor=30.0, usable=None):
+def wrap_lines(text, cap):
+    """Number of lines a greedy word wrap of `text` at `cap` characters per line produces. A word
+    longer than the line is broken across lines, as the spreadsheet program does."""
+    cap = max(1, int(cap))
+    n = 0
+    for para in str(text).split("\n"):
+        n += 1
+        used = 0
+        for w in para.split():
+            L = len(w)
+            if used == 0:
+                while L > cap:
+                    n += 1; L -= cap
+                used = L
+            elif used + 1 + L <= cap:
+                used += 1 + L
+            else:
+                n += 1
+                while L > cap:
+                    n += 1; L -= cap
+                used = L
+    return n
+
+
+def header_height(labels_widths, floor=28.0):
+    """Row height that fits every wrapped header label in its own column: the line count of the
+    longest-wrapping label at the header pitch, never below 28 pt (2026-09-28)."""
+    lines = max([1] + [wrap_lines(lab, (w - 1.0) * 1.05) for lab, w in labels_widths if lab])
+    return max(floor, lines * PT_PER_LINE_HDR + 4.0)
+
+
+def cap_height(text, ncol, pt=PT_PER_LINE, floor=30.0, usable=None, cpu=CHARS_PER_UNIT):
     """Row height that actually fits a wrapped caption across a merged row.
 
     Round 5 (M4). Every caption row was pinned at 30 pt, which fits two lines. Captions here run to
@@ -107,9 +180,46 @@ def cap_height(text, ncol, pt=PT_PER_LINE, floor=30.0, usable=None):
     """
     if usable is None:
         usable = COL_W_A + COL_W * max(0, ncol - 1)
-    per_line = max(20.0, usable * CHARS_PER_UNIT)
-    lines = max(1, math.ceil(len(str(text)) / per_line))
+    per_line = max(20.0, usable * cpu)
+    # greedy word wrap, which never counts fewer lines than the character count alone (2026-09-28)
+    lines = max(1, math.ceil(len(str(text)) / per_line), wrap_lines(text, per_line))
     return max(floor, lines * pt + 6.0)
+
+
+# Characters per column-width unit for the 9-pt note font; the 11-pt caption font uses CHARS_PER_UNIT.
+CHARS_PER_UNIT_NOTE = 1.15
+
+
+def refit_heights(ws, contents=False):
+    """Set every merged caption / block-title / note row and every header row from the sheet's FINAL
+    column widths (2026-09-28). Several sheets widen their columns after write_sheet returns, so a
+    height computed inside write_sheet from the default widths did not match the sheet as shipped.
+    Data rows are left without a fixed height: their text cells wrap, and the spreadsheet program sizes
+    those rows on opening."""
+    def _w(ci):
+        return ws.column_dimensions[get_column_letter(ci)].width or 13.0
+    for mr in ws.merged_cells.ranges:
+        if mr.min_row != mr.max_row:
+            continue
+        r = mr.min_row
+        c = ws.cell(r, mr.min_col)
+        if c.value is None:
+            continue
+        usable = sum(_w(ci) for ci in range(mr.min_col, mr.max_col + 1))
+        big = (c.font.sz or 11) >= 11
+        if big:
+            floor = (44.0 if contents else 30.0) if r == 1 else 18.0
+            ws.row_dimensions[r].height = cap_height(c.value, 0, pt=PT_PER_LINE, floor=floor,
+                                                     usable=usable, cpu=CHARS_PER_UNIT)
+        else:
+            ws.row_dimensions[r].height = cap_height(c.value, 0, pt=PT_PER_LINE_NOTE, floor=14.0,
+                                                     usable=usable, cpu=CHARS_PER_UNIT_NOTE)
+    for row in ws.iter_rows():
+        hdr = [(c.value, _w(c.column)) for c in row
+               if c.fill is not None and c.fill.fgColor is not None and c.fill.fgColor.rgb in ("00D9E1F2", "FFD9E1F2", "D9E1F2")
+               and isinstance(c.value, str)]
+        if hdr:
+            ws.row_dimensions[row[0].row].height = header_height(hdr)
 
 
 def bh_q(pvals):
@@ -148,8 +258,8 @@ def bh_q(pvals):
 
 
 def write_sheet(wb, name, caption, cols, rows, note=None, blocks=None):
-    """cols = list of (src_key, display_name, kind) where kind in {b,se,p,int,str}.
-    number formats: b=0.0000, se=0.0000, p=0.00E+00, int=0, str=general.
+    """cols = list of (src_key, display_name, kind) where kind in {b,bsci,se,p,int,str}.
+    number formats: b=0.0000, bsci=0.00E+00, se=0.0000, p=0.00E+00, int=0, str=general.
 
     `blocks` appends one or more clearly separated sub-tables BELOW the main data and ABOVE the
     note, each as (title, [(display_name, kind), ...], [[value, ...], ...]). Three sheets cite an
@@ -160,29 +270,47 @@ def write_sheet(wb, name, caption, cols, rows, note=None, blocks=None):
     note = typeset(note) if note else note
     ws = wb.create_sheet(name)
     ncol = len(cols)
+    # Row heights for the caption, block titles, headers and note are set by refit_heights() from
+    # the sheet's final column widths, just before the workbook is saved.
     # caption
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=ncol)
     c = ws.cell(1, 1, caption); c.fill = CAP_FILL; c.font = CAP_FONT
     c.alignment = Alignment(wrap_text=True, vertical="center")
-    ws.row_dimensions[1].height = cap_height(caption, ncol)
     # header
     for j, (_, disp, _) in enumerate(cols, 1):
         h = ws.cell(2, j, disp); h.fill = HDR_FILL; h.font = HDR_FONT
         h.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
         h.border = BORDER
-    ws.row_dimensions[2].height = 28
     # data
-    fmt = {"b": "0.0000", "se": "0.0000", "p": "0.00E+00", "int": "0", "str": None}
+    # "bsci" is an estimate shown in scientific notation: an Egger intercept is often below 5e-5, which
+    # the fixed four-decimal format would print as 0.0000 (2026-09-28).
+    fmt = {"b": "0.0000", "bsci": "0.00E+00", "se": "0.0000", "p": "0.00E+00", "int": "0", "str": None}
+    underflow = []                               # display names of columns holding an underflowed P
+    subnormal = []                               # the subset whose value was subnormal rather than zero
+
+    def put(i, j, raw, kind, disp):
+        v = logical(typeset(to_num(raw)))
+        if kind == "p" and isinstance(v, float) and abs(v) < P_SUBNORMAL:
+            if v != 0.0:
+                subnormal.append(disp)
+            v = P_UNDERFLOW
+            underflow.append(disp)
+        cell = ws.cell(i, j, v)
+        cell.border = BORDER
+        cell.font = DATA_FONT
+        if isinstance(v, float) and fmt[kind]:
+            cell.number_format = fmt[kind]
+        if kind in ("b", "bsci", "se", "p", "int"):
+            cell.alignment = (Alignment(horizontal="center", vertical="top", wrap_text=True)
+                              if isinstance(v, str) else NUM_ALIGN)
+        elif isinstance(v, str):
+            cell.alignment = TEXT_ALIGN
+        else:
+            cell.alignment = Alignment(vertical="top")
+
     for i, r in enumerate(rows, 3):
-        for j, (key, _, kind) in enumerate(cols, 1):
-            v = typeset(to_num(r.get(key)))
-            cell = ws.cell(i, j, v)
-            cell.border = BORDER
-            cell.font = Font(size=9)
-            if isinstance(v, float) and fmt[kind]:
-                cell.number_format = fmt[kind]
-            if kind in ("b", "se", "p", "int"):
-                cell.alignment = Alignment(horizontal="center")
+        for j, (key, disp, kind) in enumerate(cols, 1):
+            put(i, j, r.get(key), kind, disp)
     # appended sub-tables (see `blocks` above)
     r = 3 + len(rows) - 1
     for btitle, bcols, brows in (blocks or []):
@@ -190,35 +318,55 @@ def write_sheet(wb, name, caption, cols, rows, note=None, blocks=None):
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=ncol)
         bt = ws.cell(r, 1, typeset(btitle)); bt.fill = CAP_FILL; bt.font = CAP_FONT
         bt.alignment = Alignment(wrap_text=True, vertical="center")
-        ws.row_dimensions[r].height = cap_height(btitle, ncol, floor=18.0)
         r += 1
         for j, (disp, _) in enumerate(bcols, 1):
             h = ws.cell(r, j, disp); h.fill = HDR_FILL; h.font = HDR_FONT
             h.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
             h.border = BORDER
-        ws.row_dimensions[r].height = 28
         for brow in brows:
             r += 1
-            for j, (v, (_, kind)) in enumerate(zip(brow, bcols), 1):
-                v = typeset(to_num(v))
-                cell = ws.cell(r, j, v); cell.border = BORDER; cell.font = Font(size=9)
-                if isinstance(v, float) and fmt[kind]:
-                    cell.number_format = fmt[kind]
-                if kind in ("b", "se", "p", "int"):
-                    cell.alignment = Alignment(horizontal="center")
+            for j, (v, (disp, kind)) in enumerate(zip(brow, bcols), 1):
+                put(r, j, v, kind, disp)
+    # One sentence explains the underflow bound wherever it is displayed (2026-09-28). The bound holds
+    # for P values only: a Benjamini-Hochberg q is m·P(j)/j at some rank j, so a zero q is bounded by
+    # the sheet that computes it (see S2), never by this one.
+    if underflow:
+        assert not any("(q)" in d for d in underflow), \
+            f"{name}: a zero q value reached the P underflow bound {P_UNDERFLOW}, which does not bound a q value"
+        if subnormal:
+            uf = (f"A P value shown as {P_UNDERFLOW} underflowed in double-precision arithmetic, either to "
+                  f"exactly zero or to a subnormal value below {_sci(P_SUBNORMAL)} that a spreadsheet cannot "
+                  f"store; its true value lies below 1 × 10⁻³⁰⁰, and it is reported as that bound rather "
+                  f"than as zero.")
+        else:
+            uf = (f"A P value shown as {P_UNDERFLOW} underflowed to exactly zero in double-precision "
+                  f"arithmetic; its true value lies below 1 × 10⁻³⁰⁰, and it is reported as that bound "
+                  f"rather than as zero.")
+        note = (note.rstrip() + " " + uf) if note else uf
     # note row
     if note:
         nr = r + 2
         ws.merge_cells(start_row=nr, start_column=1, end_row=nr, end_column=ncol)
-        nc = ws.cell(nr, 1, note); nc.font = Font(italic=True, size=9, color="595959")
+        nc = ws.cell(nr, 1, note); nc.font = NOTE_FONT
         nc.alignment = Alignment(wrap_text=True, vertical="top")
-        # The bottom note is merged across the same width and clips for exactly the same reason the
-        # caption did; it was never given a height at all, so it inherited the single-line default.
-        ws.row_dimensions[nr].height = cap_height(note, ncol, pt=11.4, floor=14.0)
     # widths
     for j in range(1, ncol + 1):
         ws.column_dimensions[get_column_letter(j)].width = 13.5
     ws.column_dimensions["A"].width = 16
+    # A column is widened (up to 28) to hold its longest single word, so wrapped text and headers
+    # break between words rather than inside one (2026-09-28).
+    _merged = {(rr, cc) for mr in ws.merged_cells.ranges
+               for rr in range(mr.min_row, mr.max_row + 1) for cc in range(mr.min_col, mr.max_col + 1)}
+    for j in range(1, ncol + 1):
+        longest = 0.0
+        for rr in range(2, ws.max_row + 1):
+            cv = ws.cell(rr, j).value
+            if (rr, j) in _merged or not isinstance(cv, str):
+                continue
+            scale = 1.1 if ws.cell(rr, j).font.b else 1.0
+            longest = max([longest] + [len(t) * scale for t in re.split(r"\s+|(?<=[-/])", cv) if t])
+        col = ws.column_dimensions[get_column_letter(j)]
+        col.width = max(col.width, min(28.0, round(longest + 2.0, 1)))
     ws.freeze_panes = "A3"
     return ws
 
@@ -237,25 +385,25 @@ assert _mt, "could not read the canonical title from FRONT_MATTER.md"
 CANON_TITLE = " ".join(_mt.group(1).split())
 tc = toc.cell(1, 1, f"{CANON_TITLE} — Supplementary Tables")
 tc.fill = CAP_FILL; tc.font = CAP_FONT; tc.alignment = Alignment(wrap_text=True, vertical="center")
-# The Contents title is built here rather than through write_sheet, so it needs the same derived
-# height — with this sheet's own column widths (8 + 62 + 46), not the default ones.
-toc.row_dimensions[1].height = cap_height(f"{CANON_TITLE} — Supplementary Tables", 3,
-                                          usable=8 + 62 + 46, floor=44.0)
+# The Contents title is built here rather than through write_sheet; its height, like every sheet's,
+# is set by refit_heights() from this sheet's own column widths (8 + 62 + 46) before saving.
 # Round 4 (T2-10): this column used to be headed "Source (results/)" — a directory in OUR build tree
 # that no reader has. The filenames themselves are fine and useful: they name artifacts in the
 # deposited analysis repository, which the Code availability statement points at. Only the location
 # was a production note. Gate F15 bans any directory-qualified build path in reader-facing text.
 for j, h in enumerate(["Table", "Title", "Source file (deposited analysis repository)"], 1):
     x = toc.cell(2, j, h); x.fill = HDR_FILL; x.font = HDR_FONT
+    x.alignment = Alignment(wrap_text=True, vertical="center")
 # Round 7 (C103): this list is keyed by the WORKSHEET it describes, and the assertion at the
 # bottom of this script refuses to save a workbook whose data sheets and Contents rows disagree.
 # The hand-maintained version shipped 26 entries for 28 data sheets — S11b had no line at all and
 # the two S7 sheets shared one — because nothing compared the list to the book it indexes.
 # Column C names bare artifact filenames only (Gate F15 bans directory-qualified build paths).
 TOC = [
+    # Journal-facing wording for the two rows that are not a single result file (2026-09-28).
     ("S1_data_sources", "S1", "GWAS data sources (accessions, ancestry, sample size, reference)",
-     "compiled from the source GWAS releases; loader provenance in 02_download.sh / lib_formats.py"),
-    ("S2_EUR_network", "S2", "Full European bidirectional MR network (132 directed edges), with Benjamini-Hochberg FDR", "forward_local_edges.csv"),
+     "compiled from the cited GWAS releases; each row gives the accession or distribution route"),
+    ("S2_EUR_network", "S2", "Full European bidirectional MR network (132 directed edges), with Benjamini-Hochberg FDR", "forward_local_edges.csv / sbp_strict_pleiotropy.csv / steiger_sbp_strict.csv"),
     ("S3_MVMR_cascade", "S3", "Multivariable MR: cascade-vs-common-driver direct effects", "mvmr_cascade.csv"),
     ("S3b_MVMR_robust", "S3b", "Multivariable MR robustness (orientation-based multivariable Egger, Q-heterogeneity)", "mvmr_robust.csv"),
     ("S4_CAUSE", "S4", "CAUSE: correlated-pleiotropy vs causation (10 headline edges)", "cause_headline.csv"),
@@ -265,28 +413,33 @@ TOC = [
     ("S6_crossanc_edges", "S6", "Cross-ancestry EUR-vs-EAS edge comparison", "eur_vs_eas_comparison.csv"),
     ("S7_EAS_BBJ", "S7", "East Asian MR network, Biobank Japan", "network_eas_edges.csv"),
     ("S7_EAS_TPMI", "S7 (cont.)", "East Asian MR network, Taiwan Precision Medicine Initiative", "network_tpmi_full.csv"),
-    ("S7b_EAS_meta", "S7b", "East Asian BBJ+TPMI inverse-variance meta-analysis, with the enumerated staging result", "network_eas_meta_fixed.csv / _random.csv / staging_eas_meta_exact.csv"),
-    ("S8_triangulation", "S8", "Population-vs-hospital →BMI triangulation (KoGES), with the robust-estimator suite", "koges_triangulation.csv / h4_leandiabetes.txt / triangulation_summary.txt"),
-    ("S9_ApoB_MVMR", "S9", "Atherogenic-axis / ApoB multivariable MR", "mvmr_apob.csv"),
+    ("S7b_EAS_meta", "S7b", "East Asian BBJ+TPMI inverse-variance meta-analysis, with the enumerated staging result", "network_eas_meta_fixed.csv / network_eas_meta_random.csv / staging_eas_meta_exact.csv"),   # file names in full (2026-09-28)
+    ("S8_triangulation", "S8", "Population-vs-hospital T2D→BMI triangulation (KoGES), with the robust-estimator suite",
+     "koges_triangulation.csv / h4_leandiabetes.txt" + (" / triangulation_summary.txt" if INCLUDE_TWB else "")),
+    ("S9_ApoB_MVMR", "S9", "Atherogenic-axis / ApoB multivariable MR", "mvmr_apob.csv / mvmr_lipid_fulldensity.csv"),
     ("S10_standardised", "S10", "Cross-ancestry scale standardisation", "edges_standardised.csv"),
     ("S11_Steiger", "S11", "Liability-scale Steiger directionality for headline edges", "steiger_lor.csv"),
     ("S11b_PRESSO", "S11b", "MR-PRESSO across every Bonferroni-significant edge (tiered battery)", "mrpresso_all_edges.csv"),
-    ("S12_UKBfree_sensitivity", "S12", "UK-Biobank-free outcome sensitivity analysis", "sensitivity_noukb_edges.csv"),
+    ("S12_UKBfree_sensitivity", "S12", "UK-Biobank-free outcome sensitivity analysis, with the refitted headline heart-failure model", "sensitivity_noukb_edges.csv / mvmr_hf_noukb.csv / mediation_noukb.csv"),
     ("S13_CKD_node", "S13", "Binary chronic-kidney-disease node (Wuttke 2019)", "network_ckd.csv"),
-    ("S14_overlap", "S14", "Sample-overlap structure (EUR UK Biobank; EAS designs)", "overlap_matrix.md"),
+    ("S14_overlap", "S14", "Sample-overlap structure (EUR UK Biobank; EAS designs)",
+     "compiled from the cohort composition of the source GWAS in Table S1"),
     ("S15_scale_dictionary", "S15", "Cross-ancestry scale dictionary", "scale_dictionary.md"),
     ("S16_CAC_node", "S16", "Coronary-artery-calcium node (Kavousi 2023, stage 3)", "network_cac.csv"),
     ("S17_HF_subtypes", "S17", "All-aetiology heart-failure subtypes (Enzan 2025), with the between-subtype heterogeneity test", "network_hfsubtypes_allcause.csv / hf_subtype_heterogeneity.csv"),
     ("S18_WHRadjBMI", "S18", "Adiposity distribution: WHRadjBMI (Pulit 2019)", "network_whradjbmi.csv"),
     ("S19_crosscohort", "S19", "Zero-overlap cross-cohort MR (BBJ instruments → TPMI outcomes)", "network_crosscohort_bbj_tpmi.csv"),
-    ("S20_Steiger_margins", "S20", "Steiger direction margins for every staging-graph edge", "steiger_margin.csv"),
+    ("S20_Steiger_margins", "S20", "Steiger direction margins for every staging-graph edge",
+     "steiger_margin.csv / steiger_prevalence_40x.csv / steiger_network_exact.csv / steiger_margin_exact.csv / steiger_sbp_strict.csv"),
     ("S21_SBP_strict_primary", "S21", "Strict allele-compatible X→SBP primary analysis with position-only sensitivity comparison", "sbp_strict_mr.csv"),
     ("S22_degree_null_mixing", "S22", "Degree-preserving null: mixing diagnostics across chain lengths and seeds", "degree_null_mixing.csv"),
 ]
 for i, (_sheet, label, title, src) in enumerate(TOC, 3):
-    toc.cell(i, 1, label).font = Font(bold=True, size=9)
-    toc.cell(i, 2, typeset(title)).font = Font(size=9)
-    toc.cell(i, 3, src).font = Font(italic=True, size=9, color="595959")
+    toc.cell(i, 1, label).font = Font(name=FONT_NAME, bold=True, size=9)
+    toc.cell(i, 2, typeset(title)).font = DATA_FONT
+    toc.cell(i, 3, src).font = NOTE_FONT
+    for _j in (1, 2, 3):
+        toc.cell(i, _j).alignment = TEXT_ALIGN
 toc.column_dimensions["A"].width = 8
 toc.column_dimensions["B"].width = 62
 toc.column_dimensions["C"].width = 46
@@ -400,14 +553,13 @@ S1_COLS = [("trait","Trait","str"),("role","Role","str"),("anc","Ancestry","str"
 # Round-7 provenance: exposure sample sizes are READ from the instrument files, never typed. Each
 # instrument row carries the N its loader assigned when it read the source GWAS, so this is the N
 # the analysis used - which is the number Table S1 is for.
-def _instr_n_stats(stem):
-    """(modal N, max N, n instruments) from data/instruments/<stem>.clumped.tsv.
+def _instr_ns(stem):
+    """Every per-SNP N in data/instruments/<stem>.clumped.tsv, one per instrument.
 
     Distinct from _instrument_n() above, which takes a FILE NAME and returns a single count."""
     _f = os.path.join(BASE, "data", "instruments", f"{stem}.clumped.tsv")
     if not os.path.exists(_f):
         raise SystemExit(f"S1: no instrument file for {stem}")
-    from collections import Counter as _C
     with io.open(_f, encoding="utf-8") as _fh:
         _h = _fh.readline().rstrip("\n").split("\t")
         _j = _h.index("N")
@@ -421,27 +573,129 @@ def _instr_n_stats(stem):
                     pass
     if not _ns:
         raise SystemExit(f"S1: instrument file for {stem} carries no sample size")
-    return _C(_ns).most_common(1)[0][0], max(_ns), len(_ns)
+    return _ns
+
+def _instr_n_stats(stem):
+    """(median N, max N, n instruments, min N) over the instruments of one stem."""
+    _ns = _instr_ns(stem)
+    return statistics.median(_ns), max(_ns), len(_ns), min(_ns)
+
+# An exposure sample-size cell prints the median and range of the instrument Ns (the median, not the
+# most frequent value); every such cell is parsed back and checked after S1_ROWS (2026-09-28).
+_N_CELLS = []                                    # (stem, printed cell) for every _n_cell call
+
+def _med_n(med):
+    """A median sample size in whole persons: the median of an even number of Ns can end in .5, which is
+    rounded half up (2026-09-28)."""
+    return int(math.floor(float(med) + 0.5))
 
 def _n_cell(stem, note=""):
-    _mode, _max, _k = _instr_n_stats(stem)
-    _s = f"{_max:,}" if _mode == _max else f"{_mode:,} (median); up to {_max:,}"
-    return _s + (f" {note}" if note else "")
+    _med, _max, _k, _min = _instr_n_stats(stem)
+    _medtxt = f"{_med_n(_med):,}"
+    _s = (f"{_max:,}" if _min == _max
+          else f"per-SNP N of the instruments: median {_medtxt} (range {_min:,}–{_max:,})")
+    _s += (f" {note}" if note else "")
+    _N_CELLS.append((stem, _s))
+    return _s
 
 def _n_multi(stems):
     """One cell for a row covering several traits from one release, each with its own N.
 
-    Accepts "stem" or ("label", "stem") so the cell names the TRAIT, not the instrument file."""
+    Accepts "stem" or ("label", "stem") so the cell names the TRAIT, not the instrument file. Every
+    file must carry one constant N, so the single value printed is that file's sample size (2026-09-28)."""
     _out = []
     for _s in stems:
         _lab, _stem = _s if isinstance(_s, tuple) else (_s, _s)
-        _out.append(f"{_lab} {_instr_n_stats(_stem)[1]:,}")
+        _med, _max, _k, _min = _instr_n_stats(_stem)
+        assert _min == _max, f"S1 {_stem}: the instrument Ns vary ({_min:,}–{_max:,}), so one value cannot stand for them"
+        _out.append(f"{_lab} {_max:,}")
     return "; ".join(_out)
 
+
+# A row covering several traits whose instrument Ns vary prints each trait's median and range, in the same
+# form as _n_cell; every such cell is parsed back and checked after S1_ROWS (2026-09-28).
+_N_MULTI_CELLS = []                              # (stems, printed cell)
+
+def _n_multi_range(stems):
+    _out = []
+    for _lab, _stem in stems:
+        _med, _max, _k, _min = _instr_n_stats(_stem)
+        _out.append(f"{_lab} {_med_n(_med):,} ({_min:,}–{_max:,})")
+    _s = "per-SNP N of the instruments, median (range): " + "; ".join(_out)
+    _N_MULTI_CELLS.append((stems, _s))
+    return _s
+
+
+def _tpmi_n(node):
+    """The constant per-trait N of one TPMI GWAS: from its instrument file, or, for a trait with no
+    genome-wide-significant variant (an empty instrument file), from the outcome rows the analysis
+    extracted from it (cases plus controls for a binary trait). Where both exist they must agree
+    (2026-09-28)."""
+    import glob
+    vals = set()
+    for f in ([os.path.join(BASE, "data", "instruments", f"{node}.tpmi.clumped.tsv")]
+              + glob.glob(os.path.join(BASE, "data", "harmonised_tpmi", f"*__{node}.outcome.tsv"))):
+        if not os.path.exists(f):
+            continue
+        with io.open(f, encoding="utf-8") as fh:
+            h = fh.readline().rstrip("\n").split("\t"); i = h.index("N")
+            for ln in fh:
+                t = ln.rstrip("\n").split("\t")
+                if len(t) > i and t[i].strip():
+                    vals.add(int(float(t[i])))
+    assert len(vals) == 1, f"S1 TPMI {node}: expected one constant N across its files, got {sorted(vals)}"
+    return vals.pop()
+
+
+_TPMI_NODES = [("BMI", "BMI"), ("SBP", "SBP"), ("HDL", "HDL"), ("LDL", "LDL"), ("TC", "TC"), ("TG", "TG"),
+               ("HbA1c", "HbA1c"), ("T2D", "T2D"), ("CAD", "CAD"), ("HF", "HF"), ("ischaemic stroke", "Stroke"),
+               ("CKD", "CKD")]
+# The TPMI stroke file is PheCode 433.21 (cerebral artery occlusion with infarction), i.e. ischaemic stroke, and
+# is labelled so in S1; the code is read from the extraction step (2026-09-28).
+_m_tpst = re.search(r'"Stroke"\s*:\s*"([\d.]+)"',
+                    io.open(os.path.join(BASE, "scripts", "20_tpmi_extract.py"), encoding="utf-8").read())
+assert _m_tpst and _m_tpst.group(1) == "433.21", \
+    "S1 TPMI: the stroke file is no longer PheCode 433.21, so the 'ischaemic stroke' label may be wrong"
+_TPMI_STROKE_CODE = _m_tpst.group(1)
+# TPMI roles (2026-09-28): the TPMI traits used only as outcomes are read from every table with a TPMI
+# exposure (the two TPMI networks and the BBJ+TPMI meta-analyses), so the row's qualifier is the data's.
+_TPMI_EXP, _TPMI_OUT = set(), set()
+for _f in ("network_tpmi_full.csv", "network_tpmi_edges.csv", "network_eas_meta_fixed.csv",
+           "network_eas_meta_random.csv"):
+    for _r in read_csv(_f):
+        _TPMI_EXP.add(_r["exposure"]); _TPMI_OUT.add(_r["outcome"])
+assert all(nd in _TPMI_EXP | _TPMI_OUT for _, nd in _TPMI_NODES), "S1 TPMI: a listed trait is used in no analysis"
+_TPMI_OUT_ONLY = [lab for lab, nd in _TPMI_NODES if nd in _TPMI_OUT and nd not in _TPMI_EXP]
+_TPMI_N_CELL = ("N per trait (cases plus controls for a binary trait), constant within each file analysed: "
+                + "; ".join(f"{lab} {_tpmi_n(node):,}" for lab, node in _TPMI_NODES))
+
+# The European SBP instruments carry the constant the extraction step assigns (extract_sbp.py, N_SBP), which
+# is the GWAS Catalog discovery sample of GCST006624 (757,601 European-ancestry individuals). The printed
+# value is read from the instrument file and must equal both (2026-09-28).
+_SBP_EUR_N = _instrument_n("SBP.clumped.tsv")
+_m_nsbp = re.search(r"^N_SBP\s*=\s*(\d+)", io.open(os.path.join(BASE, "scripts", "extract_sbp.py"),
+                                                   encoding="utf-8").read(), re.M)
+assert _m_nsbp and int(_m_nsbp.group(1)) == _SBP_EUR_N == 757601, \
+    f"S1 SBP: instrument N {_SBP_EUR_N} differs from extract_sbp.py N_SBP or the GCST006624 discovery sample"
+
+# East Asian roles (2026-09-28). A release used as an exposure and as an outcome in the East Asian networks
+# is labelled with both roles; the roles are read from the edge tables and checked after S1_ROWS.
+_EAS_EDGE_FILES = ["network_eas_edges.csv", "network_crosscohort_bbj_tpmi.csv"]
+_EAS_EXP, _EAS_OUT = set(), set()
+for _f in _EAS_EDGE_FILES:
+    for _r in read_csv(_f):
+        _EAS_EXP.add(_r["exposure"])
+        if _f == "network_eas_edges.csv":            # the cross-cohort outcomes are TPMI files, not BBJ
+            _EAS_OUT.add(_r["outcome"])
+
+# Final audit (round 10, m-12): S1 and S14 labelled the same GWAS differently (T2D 'Outcome' in S1,
+# 'Exposure/Outcome' in S14). In the 132-edge bidirectional network each of the 12 European node GWAS
+# is used as exposure AND outcome, so both tables now take the role from this one vocabulary.
+NET_ROLE = "Exposure / Outcome"
 S1_ROWS = [
  # EUR exposures
- dict(trait="BMI", role="Exposure", anc="European", cohort="GIANT + UK Biobank", acc="GCST006900", n=_n_cell("BMI"), build="hg19", ref="Yengo 2018"),
- dict(trait="SBP", role="Exposure", anc="European", cohort="ICBP + UK Biobank", acc="GCST006624", n=">1,000,000", build="hg19", ref="Evangelou 2018"),
+ dict(trait="BMI", role=NET_ROLE, anc="European", cohort="GIANT + UK Biobank", acc="GCST006900", n=_n_cell("BMI"), build="hg19", ref="Yengo 2018"),
+ dict(trait="SBP", role=NET_ROLE, anc="European", cohort="ICBP + UK Biobank", acc="GCST006624", n=f"{_SBP_EUR_N:,} (GCST006624 discovery)", build="hg19", ref="Evangelou 2018"),
  # PROVENANCE CORRECTION (round 7). This row read "MAGIC / Chen 2021 / 146,806" and carried no
  # accession. The file the pipeline actually loads is data/raw/HbA1c_MAGIC_EUR.h.tsv.gz, downloaded
  # by 02_download.sh from the GWAS Catalog harmonised path 34017140-GCST90014006-EFO_0004541 —
@@ -449,69 +703,190 @@ S1_ROWS = [
  # not a MAGIC release. The filename had become the fact. Accession, cohort and N are corrected to
  # the shipped file; the Methods, Supplementary Table S14 and the reference list still name
  # MAGIC/Chen 2021 and must be reconciled by the manuscript owner (see the S1 footnote).
- dict(trait="HbA1c", role="Exposure", anc="European", cohort="UK Biobank", acc="GCST90014006", n="389,889", build="hg19", ref="Mbatchou 2021"),
- dict(trait="HDL, LDL, TC, TG", role="Exposure", anc="European", cohort="Global Lipids Genetics Consortium",
-      acc="no accession; GLGC 2021 ancestry-specific (European) release, csg.sph.umich.edu/willer/public/glgc-lipids2021",
-      n=_n_multi(["HDL", "LDL", "TC", "TG"]), build="hg19", ref="Graham 2021"),
- dict(trait="ApoB", role="Exposure", anc="European", cohort="UK Biobank", acc="GCST90025952", n="435,744", build="hg19/hg38", ref="Barton 2021"),
+ # (2026-09-28) Build hg38: the GWAS Catalog records GCST90014006 as GRCh38 (GCST90014006_buildGRCh38.tsv.gz,
+ # genome_assembly GRCh38), and the file analysed is the Catalog's harmonised file (md5 identical) with hg38
+ # positions (a positional probe against the 1000 Genomes hg19 panel and its hg38 liftover: 42,379 hg38-only
+ # vs 217 hg19-only matches). The pipeline joins this file on rsID.
+ dict(trait="HbA1c", role=NET_ROLE, anc="European", cohort="UK Biobank", acc="GCST90014006", n="389,889", build="hg38", ref="Mbatchou 2021"),
+ # GWAS Catalog accessions of the GLGC 2021 European-ancestry analyses (2026-09-28). Each accession hosts
+ # the author-submitted file under the same name the pipeline downloads (<trait>_INV_EUR_HRC_1KGP3_others_
+ # ALL.meta.singlevar.results.gz), and each local copy matches the hosted file's size to the byte.
+ dict(trait="HDL, LDL, TC, TG", role=NET_ROLE, anc="European", cohort="Global Lipids Genetics Consortium",
+      acc="GCST90239652 (HDL), GCST90239658 (LDL), GCST90239676 (TC), GCST90239664 (TG); GLGC 2021 "
+          "ancestry-specific (European) release, also at csg.sph.umich.edu/willer/public/glgc-lipids2021",
+      n=_n_multi_range([("HDL", "HDL"), ("LDL", "LDL"), ("TC", "TC"), ("TG", "TG")]), build="hg19", ref="Graham 2021"),
+ dict(trait="ApoB", role="Exposure (MVMR)", anc="European", cohort="UK Biobank", acc="GCST90025952", n="435,744", build="hg19/hg38", ref="Barton 2021"),
  # EUR outcomes
- dict(trait="Coronary artery disease", role="Outcome", anc="European", cohort="CARDIoGRAMplusC4D + UKB (Aragam)", acc="GCST90132314", n="181,522 cases / 1,165,690", build="hg19", ref="Aragam 2022"),
- dict(trait="Heart failure", role="Outcome", anc="European", cohort="HERMES (Henry)", acc="GCST90728695", n="139,533 cases", build="hg19", ref="Henry 2025"),
- dict(trait="Stroke", role="Outcome", anc="European", cohort="GIGASTROKE", acc="GCST90104539", n="73,652 cases / 1,234,808 controls", build="hg19", ref="Mishra 2022"),
- dict(trait="Type 2 diabetes", role="Outcome", anc="European", cohort="DIAGRAM (Xue)", acc="GCST006867", n="62,892 cases / 596,424", build="hg19", ref="Xue 2018"),
- dict(trait="eGFR", role="Outcome", anc="European", cohort="CKDGen + UKB (Stanzick)", acc="GCST90103634", n=_n_cell("eGFR"), build="hg19", ref="Stanzick 2021"),
- dict(trait="Chronic kidney disease", role="Outcome", anc="European", cohort="CKDGen (Wuttke)", acc="GCST008065", n="41,395 cases / 439,303", build="hg19", ref="Wuttke 2019"),
+ # Final check (2026-09-25): three rows printed "cases / N" with no unit, and N was a TOTAL for CAD and AGEN but
+ # CONTROLS for Xue; beside the rows that say "controls", the totals read as control counts. From the abstracts:
+ # Aragam 2022 (PMID 36474045) 181,522 cases among 1,165,690 participants; Xue 2018 (PMID 30054458) 62,892
+ # cases and 596,424 controls; Spracklen 2020 (PMID 32499647) 77,418 cases and 356,122 controls (433,540 in all).
+ # Source-matched case/control counts (2026-09-28): CAD and HF as the GWAS Catalog records them for
+ # GCST90132314 (181,522 / 984,168; total 1,165,690 as in the Aragam abstract) and GCST90728695
+ # (139,533 / 1,568,809; total 1,708,342); CKD is the Wuttke 2019 European-ancestry analysis
+ # (41,395 / 439,303), whose per-SNP N in the analysed file (at most 444,971) stays below that total.
+ dict(trait="Coronary artery disease", role=NET_ROLE, anc="European", cohort="CARDIoGRAMplusC4D + UKB (Aragam)", acc="GCST90132314", n="181,522 cases / 984,168 controls", build="hg19", ref="Aragam 2022"),
+ dict(trait="Heart failure", role=NET_ROLE, anc="European", cohort="HERMES (Henry)", acc="GCST90728695", n="139,533 cases / 1,568,809 controls", build="hg19", ref="Henry 2025"),
+ dict(trait="Stroke", role=NET_ROLE, anc="European", cohort="GIGASTROKE", acc="GCST90104539", n="73,652 cases / 1,234,808 controls", build="hg19", ref="Mishra 2022"),
+ dict(trait="Type 2 diabetes", role=NET_ROLE, anc="European", cohort="DIAGRAM (Xue)", acc="GCST006867", n="62,892 cases / 596,424 controls", build="hg19", ref="Xue 2018"),
+ dict(trait="eGFR", role=NET_ROLE, anc="European", cohort="CKDGen + UKB (Stanzick)", acc="GCST90103634", n=_n_cell("eGFR"), build="hg19", ref="Stanzick 2021"),
+ dict(trait="Chronic kidney disease", role="Outcome", anc="European", cohort="CKDGen (Wuttke)", acc="GCST008065", n="41,395 cases / 439,303 controls", build="hg19", ref="Wuttke 2019"),
+ # Extension nodes (2026-09-28). Counts as the GWAS Catalog records them for each accession, except
+ # CAC, whose analysed file is the European stratum with a largest per-SNP N of 26,909 (the Catalog
+ # entry lists 28,655); WHRadjBMI is the Pulit 2019 total, equal to the largest per-SNP N in its file.
+ # WHRadjBMI's accession, GCST008999, is the GWAS Catalog entry for the combined-sex analysis of
+ # 694,649 European-ancestry individuals (PMID 30239722); the file analysed is the Zenodo distribution
+ # of that analysis, which the Catalog hosts in a different file format.
+ dict(trait="Coronary artery calcium", role=NET_ROLE, anc="European",
+      cohort="Multi-ancestry CAC meta-analysis (Kavousi), European stratum", acc="GCST90278456",
+      n="26,909 (European stratum; largest per-SNP N in the analysed file)", build="hg19", ref="Kavousi 2023"),
+ dict(trait="HFpEF (heart failure with preserved ejection fraction; all aetiologies)", role="Outcome", anc="European + East Asian (cross-ancestry)",
+      cohort="Enzan cross-ancestry meta-analysis (Biobank Japan + European studies)", acc="GCST90654629",
+      n="26,743 cases / 456,520 controls (European 19,589 / 258,943; East Asian 7,154 / 197,577)",
+      build="hg19", ref="Enzan 2025"),
+ dict(trait="HFrEF (heart failure with reduced ejection fraction; all aetiologies)", role="Outcome", anc="European + East Asian (cross-ancestry)",
+      cohort="Enzan cross-ancestry meta-analysis (Biobank Japan + European studies)", acc="GCST90654628",
+      n="23,749 cases / 456,520 controls (European 19,495 / 258,943; East Asian 4,254 / 197,577)",
+      build="hg19", ref="Enzan 2025"),
+ dict(trait="WHRadjBMI (waist-to-hip ratio adjusted for BMI)", role="Exposure", anc="European",
+      cohort="GIANT + UK Biobank (Pulit), combined-sex",
+      acc="GCST008999 (file analysed: the GIANT–UK Biobank combined-sex release, zenodo.org/records/1251813)",
+      n="694,649", build="hg19", ref="Pulit 2019"),
  # EAS exposures / cohorts
- dict(trait="BMI", role="Exposure", anc="East Asian", cohort="Biobank Japan (Akiyama)", acc="GCST004904", n=_n_cell("BMI.eas"), build="hg19", ref="Akiyama 2017"),
- dict(trait="SBP, HbA1c, HDL, LDL, TC, TG", role="Exposure", anc="East Asian", cohort="Biobank Japan (Kanai)", acc="NBDC hum0014",
+ dict(trait="BMI", role=NET_ROLE, anc="East Asian", cohort="Biobank Japan (Akiyama)", acc="GCST004904", n=_n_cell("BMI.eas"), build="hg19", ref="Akiyama 2017"),
+ dict(trait="SBP, HbA1c, HDL, LDL, TC, TG, eGFR", role=NET_ROLE + " (SBP: exposure only)", anc="East Asian", cohort="Biobank Japan (Kanai)", acc="NBDC hum0014",
       n=_n_multi([("SBP", "SBP.eas"), ("HbA1c", "HbA1c.eas"), ("HDL", "HDL.eas"),
-                  ("LDL", "LDL.eas"), ("TC", "TC.eas"), ("TG", "TG.eas")]), build="hg19", ref="Kanai 2018"),
- dict(trait="Type 2 diabetes", role="Outcome", anc="East Asian", cohort="AGEN (Spracklen)", acc="GCST010118", n="77,418 cases / 433,540", build="hg19", ref="Spracklen 2020"),
- dict(trait="Coronary artery disease", role="Outcome", anc="East Asian", cohort="Biobank Japan (Ishigaki)",
+                  ("LDL", "LDL.eas"), ("TC", "TC.eas"), ("TG", "TG.eas"), ("eGFR", "eGFR.eas")]), build="hg19", ref="Kanai 2018"),
+ dict(trait="Type 2 diabetes", role=NET_ROLE, anc="East Asian", cohort="AGEN (Spracklen)", acc="GCST010118", n="77,418 cases / 356,122 controls (433,540 total)", build="hg19", ref="Spracklen 2020"),
+ dict(trait="Coronary artery disease", role=NET_ROLE, anc="East Asian", cohort="Biobank Japan (Ishigaki)",
       acc="no accession; Biobank Japan SAIGE release (file BBJ_CAD.txt.gz). The GWAS Catalog entry for this "
           "publication, GCST90013687, is a larger release (29,319 cases / 183,134 controls) and is NOT the file analysed",
       n=f"{_EAS_CAD_N:,} (per-SNP N in the shipped file; case count not carried)", build="hg19", ref="Ishigaki 2020"),
- dict(trait="HF", role="Outcome", anc="East Asian", cohort="Biobank Japan", acc="GCST90668009", n="16,251 cases / 197,577 controls", build="hg38", ref="Enzan 2025"),
- dict(trait="Stroke", role="Outcome", anc="East Asian", cohort="GIGASTROKE EAS stratum", acc="GCST90104545", n="19,032 cases / 237,242 controls", build="hg38", ref="Mishra 2022"),
- dict(trait="CKD", role="Outcome", anc="East Asian", cohort="Biobank Japan (cross-population atlas)", acc="GCST90018602", n="2,117 cases / 174,345 controls", build="hg38", ref="Sakaue 2021"),
- dict(trait="BMI, SBP, lipids, HbA1c, T2D, CAD, HF, stroke, CKD", role="Exposure / Outcome", anc="East Asian (Taiwan)", cohort="Taiwan Precision Medicine Initiative (TPMI)", acc="controlled access", n="hospital-based", build="hg38", ref="TPMI data-access statement"),
+ # (2026-09-28) Build hg19 for the East Asian HF and CKD rows (both had read hg38). The GWAS Catalog records
+ # GCST90668009 and GCST90018602 as GRCh37 (genome_assembly GRCh37; GCST90018602_buildGRCh37.tsv.gz), each file
+ # analysed is md5-identical to the Catalog-hosted file, and a positional probe against the 1000 Genomes hg19
+ # panel and its hg38 liftover matches hg19 positions (HF 63,775 vs 248 hg38-only; CKD 40,826 vs 252).
+ # Only the label changes: 05b_extract_hg38_eas.py matches HF on a combined hg19+hg38 position lookup, and
+ # 09_zheng_ckd.py and 76_renal_eas_extract.py match CKD on the panel's hg19 positions.
+ dict(trait="HF", role="Outcome", anc="East Asian", cohort="Biobank Japan", acc="GCST90668009", n="16,251 cases / 197,577 controls", build="hg19", ref="Enzan 2025"),
+ # (2026-09-28) GCST90104545 is the GIGASTROKE East Asian ISCHAEMIC stroke analysis (GWAS Catalog trait
+ # 'Ischemic stroke'; 19,032 + 237,242 = 256,274, the constant 05b_extract_hg38_eas.py assigns), and the file
+ # analysed is GCST90104545_buildGRCh37 (rs671 at 12:112241766 and rs2107595 at 7:19049388, hg19 positions).
+ dict(trait="Ischaemic stroke", role="Outcome", anc="East Asian", cohort="GIGASTROKE EAS stratum", acc="GCST90104545", n="19,032 cases / 237,242 controls", build="hg19", ref="Mishra 2022"),
+ dict(trait="CKD", role="Outcome", anc="East Asian", cohort="Biobank Japan (cross-population atlas)", acc="GCST90018602", n="2,117 cases / 174,345 controls", build="hg19", ref="Sakaue 2021"),
+ dict(trait=f"BMI, SBP, lipids, HbA1c, T2D, CAD, HF, ischaemic stroke (PheCode {_TPMI_STROKE_CODE}), CKD",
+      role=NET_ROLE + (f" ({', '.join(_TPMI_OUT_ONLY)}: outcome only)" if _TPMI_OUT_ONLY else ""),
+      anc="East Asian (Taiwan)", cohort="Taiwan Precision Medicine Initiative (TPMI)", acc="controlled access", n=_TPMI_N_CELL, build="hg38", ref="Yang 2025"),
  # C045(b): "~211,000" was the KoGES cohort-profile total from Kim & Han 2017. The release analysed
  # here is the KoGES PheWeb GWAS (phenocode-KoGES_*.tsv.gz), whose N is read back from the clumped
  # instrument files the analysis used.
- dict(trait="BMI, waist, DM, lipids, SBP, HbA1c", role="Exposure / Outcome", anc="East Asian (Korea)",
+ # (2026-09-28) The KoGES traits analysed are BMI, waist and DM, each as exposure and outcome of the
+ # triangulation (koges_triangulation.csv; asserted below); no KoGES lipid, SBP or HbA1c file is used.
+ dict(trait="BMI, waist, DM", role="Exposure / Outcome", anc="East Asian (Korea)",
       cohort="KoGES (population); PheWeb GWAS release analysed", acc="controlled access",
-      n=f"{_KOGES_N:,}", build="hg19", ref="Kim & Han 2017"),
- dict(trait="Waist circumference", role="Outcome (no-overlap population comparator)", anc="East Asian (Taiwan)", cohort="Taiwan Biobank (population)", acc="controlled access", n="80,465", build="hg38", ref="Taiwan Biobank data-access statement"),
+      n=f"{_KOGES_N:,}", build="hg19", ref="Kim 2017"),   # the reference-list key (2026-09-28)
+ *([dict(trait="Waist circumference", role="Outcome (no-overlap population comparator)", anc="East Asian (Taiwan)", cohort="Taiwan Biobank (population)", acc="controlled access", n="80,465", build="hg38", ref="Wei 2021")]
+   if INCLUDE_TWB else []),
  # UKB-free sensitivity outcomes
- dict(trait="Coronary artery disease", role="Sensitivity outcome (UKB-free)", anc="European", cohort="CARDIoGRAMplusC4D (1000G)",
+ dict(trait="Coronary artery disease", role="Sensitivity outcome (no UK Biobank)", anc="European", cohort="CARDIoGRAMplusC4D (1000G)",
       acc="ieu-a-7",
       n=f"60,801 cases / 123,504 controls ({_CARDIO_N[2]:,.0f} total)",
       build="hg19", ref="Nikpay 2015"),
  # C048(c). The three rows below printed the case counts of the FULL (UK-Biobank-inclusive) releases.
  # What the UKB-free files carry is a sample size per SNP, and for HERMES it varies; the case counts
  # are not in these releases at all, so they are not asserted here.
- dict(trait="Heart failure", role="Sensitivity outcome (UKB-free)", anc="European", cohort="HERMES (no UKB)",
+ dict(trait="Heart failure", role="Sensitivity outcome (no UK Biobank)", anc="European", cohort="HERMES (no UKB)",
       acc="no accession; HERMES UK-Biobank-free release (file HF_HERMES_noUKB.tsv.gz)",
       n=f"per-SNP N: median {_HERMES_N[1]:,.0f} (range {_HERMES_N[0]:,.0f}–{_HERMES_N[2]:,.0f}); "
         f"case count not carried in the release file",
       build="hg19", ref="Shah 2020"),
- dict(trait="Stroke", role="Sensitivity outcome (UKB-free)", anc="European", cohort="MEGASTROKE (no UKB)", acc="GCST005838",
+ dict(trait="Stroke", role="Sensitivity outcome (no UK Biobank)", anc="European", cohort="MEGASTROKE (no UKB)", acc="GCST005838",
       n=f"{float(_MEGA_META['TotalCases']):,.0f} cases / {float(_MEGA_META['TotalControls']):,.0f} controls "
         f"({_MEGA_N[2]:,.0f} total)",
       build="hg19", ref="Malik 2018"),
- dict(trait="eGFR", role="Sensitivity outcome (UKB-free)", anc="European", cohort="CKDGen 2016", acc="GCST003372",
+ dict(trait="eGFR", role="Sensitivity outcome (no UK Biobank)", anc="European", cohort="CKDGen 2016", acc="GCST003372",
       n=f"{float(_CKDGEN_META['TotalControls']):,.0f} (continuous trait; source-file total)",
       build="hg19", ref="Pattaro 2016"),
- dict(trait="Type 2 diabetes", role="Sensitivity outcome (UKB-free)", anc="European", cohort="DIAMANTE (no UKB)",
+ dict(trait="Type 2 diabetes", role="Sensitivity outcome (no UK Biobank)", anc="European", cohort="DIAMANTE (no UKB)",
       acc="no accession; DIAMANTE UK-Biobank-free release (file T2D_Mahajan_noUKB_rsid.txt)",
-      n=f"{_MAHAJAN_N[2]:,.0f} total (constant N assigned at extraction; the release file carries no "
-        f"sample-size column, and no case count)",
+      n=f"{_MAHAJAN_N[2]:,.0f} total (constant N assigned at extraction, derived as the full meta-analysis minus "
+        f"UK Biobank from Mahajan 2018 Supplementary Table 1; the release file carries no sample-size column, "
+        f"and no case count)",
       build="hg19", ref="Mahajan 2018"),
- dict(trait="CAD, HF, T2D", role="Sensitivity outcome (independent)", anc="European", cohort="FinnGen R12 (endpoints I9_CHD, I9_HEARTFAIL, T2D)",
+ # Round 10: "(independent)" overclaimed - FinnGen has no UK Biobank participants but draws on legacy
+ # Finnish collections, so UK-Biobank-free is the defensible description.
+ dict(trait="CAD, HF, T2D", role="Sensitivity outcome (no UK Biobank)", anc="European", cohort="FinnGen R12 (endpoints I9_CHD, I9_HEARTFAIL, T2D)",
       acc="no accession; FinnGen R12 public release, r12.finngen.fi",
       n=f"{_FINNGEN_N[2]:,.0f} (R12 data-freeze total; endpoint-specific effective N not used)",
       build="hg19", ref="Kurki 2023"),
 ]
+# Each _n_cell cell must be in the table and must print statistics.median of its instrument Ns, in whole
+# persons with a half rounded up, and their range, read back from the printed text; a single-valued file
+# prints that one value (2026-09-28).
+def _median_printed(got, ns):
+    """True when a printed median is the whole number within half a person of the instrument Ns' median,
+    a half going up (2026-09-28)."""
+    _d = got - statistics.median(ns)
+    return float(got).is_integer() and -0.5 < _d <= 0.5
+assert _N_CELLS, "S1: no sample-size cell was built from the instrument files"
+for _stem, _cell in _N_CELLS:
+    assert any(r["n"] == _cell for r in S1_ROWS), f"S1 {_stem}: the sample-size cell {_cell!r} is not in the table"
+    _ns = _instr_ns(_stem)
+    _m = re.search(r"median ([\d,]+(?:\.\d+)?) \(range ([\d,]+)–([\d,]+)\)", _cell)
+    if len(set(_ns)) == 1:
+        assert _m is None and _cell.split(" ")[0] == f"{_ns[0]:,}", \
+            f"S1 {_stem}: every instrument carries N = {_ns[0]:,}, but the cell prints {_cell!r}"
+    else:
+        assert _m, f"S1 {_stem}: the cell {_cell!r} does not print a median and range"
+        _got = (float(_m.group(1).replace(",", "")), int(_m.group(2).replace(",", "")), int(_m.group(3).replace(",", "")))
+        assert _median_printed(_got[0], _ns) and _got[1:] == (min(_ns), max(_ns)), (
+            f"S1 {_stem}: the cell prints median {_got[0]} (range {_got[1]}–{_got[2]}), but the instrument Ns "
+            f"have median {statistics.median(_ns)} (range {min(_ns)}–{max(_ns)})")
+# Each trait in a multi-trait median-and-range cell is parsed back and checked the same way (2026-09-28).
+assert _N_MULTI_CELLS, "S1: no multi-trait median-and-range cell was built"
+for _stems, _cell in _N_MULTI_CELLS:
+    assert any(r["n"] == _cell for r in S1_ROWS), f"S1: the sample-size cell {_cell!r} is not in the table"
+    for _lab, _stem in _stems:
+        _ns = _instr_ns(_stem)
+        _m = re.search(r"(?:: |; )%s ([\d,]+(?:\.\d+)?) \(([\d,]+)–([\d,]+)\)" % re.escape(_lab), _cell)
+        assert _m, f"S1 {_stem}: {_lab} is not printed with a median and range in {_cell!r}"
+        _got = (float(_m.group(1).replace(",", "")), int(_m.group(2).replace(",", "")), int(_m.group(3).replace(",", "")))
+        assert _median_printed(_got[0], _ns) and _got[1:] == (min(_ns), max(_ns)), \
+            f"S1 {_stem}: the cell prints {_got}, the instrument Ns give {(statistics.median(_ns), min(_ns), max(_ns))}"
+# East Asian roles against the edge tables (2026-09-28): each node of a release labelled with both roles is an
+# exposure and an outcome of the Biobank Japan network, SBP (Kanai) is an exposure only, and the Biobank Japan
+# HF and stroke releases are outcomes only.
+_EAS_ROLE_ROWS = {"Biobank Japan (Akiyama)": ["BMI"], "AGEN (Spracklen)": ["T2D"], "Biobank Japan (Ishigaki)": ["CAD"],
+                  "Biobank Japan (Kanai)": ["HbA1c", "HDL", "LDL", "TC", "TG", "eGFR"]}
+for _coh, _nodes in _EAS_ROLE_ROWS.items():
+    _row = [r for r in S1_ROWS if r["cohort"] == _coh]
+    assert len(_row) == 1 and _row[0]["role"].startswith(NET_ROLE), f"S1: the {_coh} row does not carry both roles"
+    for _nd in _nodes:
+        assert _nd in _EAS_EXP and _nd in _EAS_OUT, f"S1: East Asian {_nd} is not both an exposure and an outcome"
+assert "SBP" in _EAS_EXP and "SBP" not in _EAS_OUT, "S1: East Asian SBP is no longer an exposure only"
+assert not ({"HF", "Stroke"} & _EAS_EXP) and {"HF", "Stroke"} <= _EAS_OUT, \
+    "S1: the Biobank Japan HF or stroke release is now used as an exposure"
+# The Kanai row names every Kanai trait the network uses, eGFR included, and prints each trait's constant N
+# (2026-09-28).
+_kanai = next(r for r in S1_ROWS if r["cohort"] == "Biobank Japan (Kanai)")
+for _nd in ["SBP", "HbA1c", "HDL", "LDL", "TC", "TG", "eGFR"]:
+    assert _nd in _kanai["trait"].split(", ") and f"{_nd} {_instrument_n(_nd + '.eas.clumped.tsv'):,}" in _kanai["n"], \
+        f"S1: the Kanai row does not name {_nd} with its instrument N"
+# (2026-09-28) The KoGES row names exactly the KoGES traits the triangulation analysed, each used as exposure
+# and as outcome. The East Asian GIGASTROKE row names the accession of the file 05b_extract_hg38_eas.py loads
+# for stroke, and its case and control counts sum to the constant N that step assigns to it.
+_kg = read_csv("koges_triangulation.csv")
+_KG_LAB = {"KoGES_BMI": "BMI", "KoGES_WAIST": "waist", "KoGES_DM": "DM"}
+_kgrow = next(r for r in S1_ROWS if r["cohort"].startswith("KoGES (population)"))
+assert ({r["exposure"] for r in _kg} == {r["outcome"] for r in _kg} == set(_KG_LAB)
+        and set(_kgrow["trait"].split(", ")) == set(_KG_LAB.values()) and _kgrow["role"] == NET_ROLE), \
+    "S1: the KoGES row's traits or role differ from the traits the KoGES triangulation analysed"
+_m05b = re.search(r'"Stroke":\s*dict\(path="[^"]*?(GCST\d+)[^"]*".*?n_const=(\d+)',
+                  io.open(os.path.join(BASE, "scripts", "05b_extract_hg38_eas.py"), encoding="utf-8").read(), re.S)
+_gs_eas = [r for r in S1_ROWS if r["anc"] == "East Asian" and r["cohort"] == "GIGASTROKE EAS stratum"]
+assert (_m05b and len(_gs_eas) == 1 and _gs_eas[0]["acc"] == _m05b.group(1)
+        and sum(int(x.replace(",", "")) for x in re.findall(r"\d[\d,]*", _gs_eas[0]["n"])) == int(_m05b.group(2))), \
+    "S1: the East Asian GIGASTROKE row does not match the stroke file and constant N of 05b_extract_hg38_eas.py"
 # The MEGASTROKE cases+controls in the VCF header must reconcile with the per-SNP N the pipeline
 # read, and the GIGASTROKE cell must reconcile with the constant lib_formats assigns to that node:
 # a hand-typed count that does not add up is exactly the class this table shipped.
@@ -523,18 +898,60 @@ assert float(_MEGA_META["TotalCases"]) + float(_MEGA_META["TotalControls"]) == _
 assert 60801 + 123504 == _CARDIO_N[2], (
     "S1: the CARDIoGRAM case/control split no longer sums to the per-SNP N in the shipped file (%s)"
     % _CARDIO_N[2])
+# Extension-node rows (2026-09-28). The counts are parsed back from the printed sample-size cells: the
+# ancestry components must add up to the printed totals, the totals must equal the case and total counts
+# the extraction step (68_hf_allcause_subtypes_extract.py) records for each accession, and no per-SNP N
+# the pipeline read may exceed the sample size the row prints.
+def _s1_ints(acc):
+    rows = [r for r in S1_ROWS if r["acc"].startswith(acc)]
+    assert len(rows) == 1, f"S1: expected one row with accession {acc}, found {len(rows)}"
+    return [int(x.replace(",", "")) for x in re.findall(r"\d{1,3}(?:,\d{3})+|\d+", rows[0]["n"])]
+_EXTRACT_68 = io.open(os.path.join(BASE, "scripts", "68_hf_allcause_subtypes_extract.py"), encoding="utf-8").read()
+for _acc, _sub in (("GCST90654629", "HFpEF"), ("GCST90654628", "HFrEF")):
+    _v = _s1_ints(_acc)
+    assert len(_v) == 6, f"S1 {_sub}: expected cases, controls and two ancestry pairs in the sample-size cell, got {_v}"
+    _cas, _con, _cas_eur, _con_eur, _cas_eas, _con_eas = _v
+    assert _cas == _cas_eur + _cas_eas and _con == _con_eur + _con_eas, \
+        f"S1 {_sub}: the ancestry components do not sum to the printed case/control totals ({_v})"
+    _m68 = re.search(r"%s\s*=\s*%s\s+N=([\d,]+)\s+\(([\d,]+) cases:\s*([\d,]+) EUR\s*\+\s*([\d,]+) EAS\)"
+                     % (_acc, _sub), _EXTRACT_68)
+    assert _m68, f"S1 {_sub}: cannot read the {_acc} counts from 68_hf_allcause_subtypes_extract.py"
+    _n68, _c68, _ce68, _ca68 = (int(x.replace(",", "")) for x in _m68.groups())
+    assert (_cas + _con, _cas, _cas_eur, _cas_eas) == (_n68, _c68, _ce68, _ca68), (
+        f"S1 {_sub}: printed counts ({_cas + _con} total, {_cas} cases = {_cas_eur} EUR + {_cas_eas} EAS) differ "
+        f"from the extraction step's record ({_n68} total, {_c68} cases = {_ce68} EUR + {_ca68} EAS)")
+def _max_n(pattern):
+    import glob
+    m = 0
+    for f in glob.glob(os.path.join(BASE, "data", pattern)):
+        with io.open(f, encoding="utf-8") as fh:
+            h = fh.readline().rstrip("\n").split("\t"); i = h.index("N")
+            for ln in fh:
+                try:
+                    m = max(m, float(ln.rstrip("\n").split("\t")[i]))
+                except (ValueError, IndexError):
+                    pass
+    assert m > 0, f"S1: no per-SNP N read from {pattern}"
+    return m
+for _acc, _sub in (("GCST90654629", "HFpEF"), ("GCST90654628", "HFrEF")):
+    assert _max_n(f"harmonised_hfsub/*__{_sub}.outcome.tsv") <= sum(_s1_ints(_acc)[:2]), \
+        f"S1 {_sub}: a harmonised outcome row carries a larger N than the row prints"
+for _acc, _node in (("GCST90278456", "CAC"), ("GCST008999", "WHRadjBMI")):
+    assert _instr_n_stats(_node)[1] <= _s1_ints(_acc)[0], \
+        f"S1 {_node}: an instrument carries a larger N than the row prints"
 assert 73652 + 1234808 == _instrument_n("Stroke.clumped.tsv"), (
     "S1: the GIGASTROKE case/control counts (GWAS Catalog GCST90104539) no longer sum to the N the "
     "pipeline assigns to the Stroke node (%s)" % _instrument_n("Stroke.clumped.tsv"))
 ws1 = write_sheet(wb, "S1_data_sources",
     "Table S1 | GWAS data sources. Exposure and outcome summary statistics used to construct the European and East "
-    "Asian CKM networks and the UK-Biobank-free sensitivity analysis. Every source carries either a repository "
+    "Asian CKM networks and their extension nodes, and the UK-Biobank-free sensitivity analysis. Every source carries either a repository "
     "accession or an explicit statement that no accession exists, with the distribution route named. Sample sizes "
-    "for the UK-Biobank-free sensitivity providers are the per-SNP sample sizes carried by the files actually "
-    "analysed, which are the UK-Biobank-free subsets and therefore smaller than the case counts reported for the "
-    "full releases in the cited papers.",
+    "for the UK-Biobank-free sensitivity providers are those of the files actually analysed: the per-SNP sample "
+    "size where a file carries one, and otherwise the constant stated in the row. They are the UK-Biobank-free "
+    "subsets and therefore smaller than the case counts reported for the full releases in the cited papers.",
     S1_COLS, S1_ROWS,
-    note="TPMI, Taiwan Biobank and KoGES are available under controlled access. Reference keys map to the reference "
+    note=("TPMI, Taiwan Biobank and KoGES" if INCLUDE_TWB else "TPMI and KoGES")
+         + " are available under controlled access. Reference keys map to the reference "
          "list in the manuscript References section. Two provenance notes. (i) The European HbA1c exposure file is "
          "GWAS Catalog GCST90014006, a UK Biobank HbA1c GWAS (Mbatchou 2021), not a MAGIC release: the accession, "
          "cohort and sample size in this row are taken from the file the pipeline loads, and the HbA1c exposure "
@@ -542,7 +959,9 @@ ws1 = write_sheet(wb, "S1_data_sources",
          "coronary file is a Biobank Japan SAIGE release whose per-SNP N differs from the GWAS Catalog entry for the "
          "same publication, so no accession is claimed for it.")
 ws1.column_dimensions["A"].width = 26; ws1.column_dimensions["D"].width = 30
-ws1.column_dimensions["E"].width = 20; ws1.column_dimensions["F"].width = 20; ws1.column_dimensions["H"].width = 22
+# accession and sample-size cells hold sentences; wider columns keep their wrapped rows short (2026-09-28)
+ws1.column_dimensions["E"].width = 30; ws1.column_dimensions["F"].width = 34; ws1.column_dimensions["H"].width = 22
+ws1.column_dimensions["B"].width = 19; ws1.column_dimensions["C"].width = 16
 
 # ---------- S2: full EUR network (with derived I²) ----------
 def add_i2(rows):
@@ -571,32 +990,114 @@ _S2_BONF = 0.05 / _S2_M
 _S2_N_BONF = sum(1 for r in _S2_ROWS if isinstance(to_num(r.get("ivw_p")), float)
                  and to_num(r["ivw_p"]) < _S2_BONF)
 _S2_N_Q05 = sum(1 for r in _S2_ROWS if isinstance(r.get("bh_q"), float) and r["bh_q"] < 0.05)
-write_sheet(wb, "S2_EUR_network",
-    "Table S2 | Full European-ancestry bidirectional MR network: all 132 directed exposure–outcome edges. "
-    "IVW is the primary estimate; MR-Egger, weighted median, Egger intercept, Cochran Q, the derived "
-    "heterogeneity I² = (Q − df)/Q, the Benjamini–Hochberg adjusted P (q) over this table, and liability-scale "
-    "Steiger direction are reported for each edge. Effect "
-    "sizes: per standard deviation (continuous exposure) or per unit increase in log-odds liability "
-     "(binary exposure).",
-    [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp","nSNP","int"),
+# A q value is zero exactly where its IVW P underflowed to zero, and is displayed as a bound derived from
+# the step-up rather than as P_UNDERFLOW (2026-09-28). The k zero P values each lie below 1e-300 (the
+# P_UNDERFLOW bound) and every other P in the table is at least 1e-300, so the zeros hold ranks 1..k and
+# each of their q values is at most m·P(k)/k < m × 1e-300 / k. The bound is rounded UP to two
+# significant digits so that it stays a bound.
+from decimal import Decimal as _Dec, ROUND_CEILING as _CEIL
+_S2_P0 = [r for r in _S2_ROWS if to_num(r.get("ivw_p")) == 0.0]
+assert all((r["bh_q"] == 0.0) == (r in _S2_P0) for r in _S2_ROWS), \
+    "S2: a q value is zero where its IVW P is not, or a zero IVW P has a non-zero q"
+assert all(to_num(r.get("ivw_p")) >= 1e-300 for r in _S2_ROWS if isinstance(to_num(r.get("ivw_p")), float)
+           and r not in _S2_P0), "S2: a non-zero IVW P lies below 1e-300, so the zero P values need not rank first"
+_S2_Q0_NOTE, _S2_DISP = "", _S2_ROWS
+if _S2_P0:
+    _qb = _Dec(_S2_M) / _Dec(len(_S2_P0)) * _Dec("1e-300")
+    _qe = _qb.adjusted()
+    _qm = _qb.scaleb(-_qe).quantize(_Dec("0.1"), rounding=_CEIL)
+    if _qm >= 10:
+        _qm, _qe = _Dec("1.0"), _qe + 1
+    _S2_QBOUND = f"<{_qm.normalize()}E{_qe}"
+    # Independent check: BH q rises with each P, so recomputing q with every zero P raised to 1e-300 gives
+    # the largest q those edges can have; the displayed bound must not be below it.
+    _qsur, _ = bh_q([1e-300 if r in _S2_P0 else (to_num(r.get("ivw_p")) if isinstance(to_num(r.get("ivw_p")), float)
+                     else None) for r in _S2_ROWS])
+    _qmax = max(q for q, r in zip(_qsur, _S2_ROWS) if r in _S2_P0)
+    assert float(_S2_QBOUND[1:]) >= _qmax * (1 - 1e-12), \
+        f"S2: the q bound {_S2_QBOUND} is below {_qmax:.3e}, the q of the zero-P edges with P raised to 1e-300"
+    _S2_DISP = [dict(r, bh_q=_S2_QBOUND) if r in _S2_P0 else r for r in _S2_ROWS]
+    _S2_Q0_NOTE = ("Where the IVW P underflowed to zero (%s; k = %d), q is shown as %s: those P values are the k "
+                   "smallest in the table and each lies below 1 × 10⁻³⁰⁰, so the step-up gives q ≤ m·P(k)/k "
+                   "< %d × 10⁻³⁰⁰/%d. " % (", ".join(f"{r['exposure']}→{r['outcome']}" for r in _S2_P0),
+                                            len(_S2_P0), _S2_QBOUND, _S2_M, len(_S2_P0)))
+# Round 10: four X->eGFR rows print a weighted median of exactly 0 with P = 1 and the table said nothing.
+# The eGFR outcome GWAS reports effects to four decimals, so many ratio estimates are exactly zero and the
+# weighted median lands on them. The affected edges are DERIVED from the table, not listed by hand.
+_S2_WM0 = [f"{r['exposure']}→{r['outcome']}" for r in _S2_ROWS
+           if r["outcome"] == "eGFR" and to_num(r.get("wm_b")) == 0]
+assert _S2_WM0, "S2: expected the rounded-eGFR weighted-median zeros; re-check before dropping this note"
+_S2_WM0_NOTE = ("For %s the weighted median is exactly 0 (P = 1): the eGFR outcome GWAS reports effects to four "
+                "decimals, so many per-variant ratio estimates are exactly zero and the weighted median falls on them; "
+                "those weighted-median cells carry no information." % ", ".join(_S2_WM0))
+# X->SBP rows (2026-09-28): every column except the two Steiger columns comes from the allele-compatible SBP
+# extraction (Table S21), and the Steiger columns from the position-only extraction on which the direction
+# calls were made. Each column is asserted against its source: sbp_strict_pleiotropy.csv for the estimates and
+# heterogeneity statistics, and steiger_sbp_strict.csv, which recomputes the Steiger test on both extractions,
+# for the Steiger columns. The note sentence is built from the number of calls that do not change between them.
+_S2_COLS = [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp","nSNP","int"),
      ("ivw_b","IVW β","b"),("ivw_se","IVW SE","se"),("ivw_p","IVW P","p"),
      ("bh_q","BH FDR (q)","p"),
      ("egger_b","Egger β","b"),("egger_p","Egger P","p"),
-     ("egger_intercept","Egger int.","b"),("egger_intercept_p","Egger int. P","p"),
+     ("egger_intercept","Egger int.","bsci"),("egger_intercept_p","Egger int. P","p"),
      ("wm_b","WM β","b"),("wm_p","WM P","p"),
      ("Q","Cochran Q","b"),("Q_p","Q P","p"),("I2","I² (%)","int"),
-     ("steiger_correct","Steiger correct","str"),("steiger_p","Steiger P","p")],
-    _S2_ROWS,
+     ("steiger_correct","Steiger correct","str"),("steiger_p","Steiger P","p")]
+_S2_STEIGER_KEYS = {"steiger_correct", "steiger_p"}
+# bh_q is computed over this table's IVW P column, and I2 from its Q and nSNP, which is checked below (2026-09-28)
+_S2_STRICT_KEYS = [k for k, _, _ in _S2_COLS if k not in _S2_STEIGER_KEYS | {"exposure", "outcome", "bh_q", "I2"}]
+_SBPS = read_csv("steiger_sbp_strict.csv")
+_SBP_PL = {r["exposure"]: r for r in read_csv("sbp_strict_pleiotropy.csv")}
+assert set(_S2_STRICT_KEYS) <= set(next(iter(_SBP_PL.values()))), \
+    "S2: an S2 column other than the Steiger columns has no allele-compatible counterpart in sbp_strict_pleiotropy.csv"
+_s2_sbp = {(r["exposure"], r["outcome"]): r for r in _S2_ROWS if r["outcome"] == "SBP"}
+assert {(r["exposure"], r["outcome"]) for r in _SBPS} == set(_s2_sbp) \
+    == {(e, "SBP") for e in _SBP_PL}, \
+    "S2: steiger_sbp_strict.csv and sbp_strict_pleiotropy.csv do not cover exactly the X→SBP rows of the network table"
+for _r in _SBPS:
+    _s = _s2_sbp[(_r["exposure"], _r["outcome"])]
+    assert int(float(_s["nsnp"])) == int(float(_r["nsnp_strict"])), \
+        f"S2 {_r['exposure']}→SBP: nSNP {_s['nsnp']} is not the allele-compatible count {_r['nsnp_strict']}"
+    _pl = _SBP_PL[_r["exposure"]]
+    for _k in _S2_STRICT_KEYS:
+        _a, _b = float(_s[_k]), float(_pl[_k])
+        assert _a == _b or abs(_a - _b) <= 1e-9 * max(abs(_a), abs(_b)), \
+            f"S2 {_r['exposure']}→SBP: {_k} is not the allele-compatible value in sbp_strict_pleiotropy.csv"
+    _q, _df = float(_pl["Q"]), float(_pl["nsnp"]) - 1
+    assert _s["I2"] == round(max(0.0, (_q - _df) / _q) * 100), \
+        f"S2 {_r['exposure']}→SBP: I² is not derived from the allele-compatible Q and nSNP"
+    assert logical(_s["steiger_correct"]) == logical(_r["correct_positional_floored"]) == logical(_r["shipped_correct"]), \
+        f"S2 {_r['exposure']}→SBP: the Steiger call is not the position-only one"
+    _sp, _pp = float(_s["steiger_p"]), float(_r["steiger_p_positional_floored"])
+    assert (_sp == _pp == 0.0) or abs(_sp - _pp) <= 1e-6 * max(abs(_sp), abs(_pp)), \
+        f"S2 {_r['exposure']}→SBP: Steiger P {_sp} is not the position-only P {_pp}"
+_S2_SBP_SAME = [r for r in _SBPS if logical(r["correct_positional_floored"]) == logical(r["correct_strict_floored"])
+                and logical(r["call_change_floored"]) == "FALSE"]
+assert len(_S2_SBP_SAME) == len(_SBPS), \
+    "S2: an X→SBP Steiger call changes between the position-only and allele-compatible extractions"
+_S2_SBP_NOTE = ("For the %d edges into SBP every column except the Steiger columns uses the allele-compatible SBP "
+                "extraction (Table S21); the Steiger columns come from the position-only extraction on which the "
+                "direction calls were made, and all %d calls are unchanged on the allele-compatible set. "
+                % (len(_SBPS), len(_S2_SBP_SAME)))
+write_sheet(wb, "S2_EUR_network",
+    "Table S2 | Full European-ancestry bidirectional MR network: all 132 directed exposure–outcome edges. "
+    "IVW is the primary estimate; MR-Egger, weighted median, Egger intercept, Cochran Q, the derived "
+    "heterogeneity I² = (Q − df)/Q, the Benjamini–Hochberg adjusted P (q) over this table, and Steiger "
+    "direction (quantitative-trait approximation; liability scale for the headline edges in Table S11) are reported "
+    "for each edge. Effect "
+    "sizes: per standard deviation (continuous exposure) or per unit increase in log-odds liability "
+     "(binary exposure).",
+    _S2_COLS,
+    _S2_DISP,
     note="Bonferroni threshold for the network = 0.05/%d = %s. BH FDR (q) is the Benjamini–Hochberg "
          "step-up adjusted P (scipy.stats.false_discovery_control, method='bh') computed over the IVW P "
          "column of this table — family size m = %d, the full edge set, so the family is exactly the table "
-         "shown. It is reported because the Methods state that a Benjamini–Hochberg FDR over this table is "
-         "provided as a supplement; no claim in the paper rests on it. %d edges clear the Bonferroni "
-         "threshold and %d have q < 0.05; network membership and the staging graph use the Bonferroni "
-         "threshold alone, and q informs only which findings are labelled exploratory. Steiger direction for "
+         "shown. It is provided as a supplement to the Bonferroni threshold and is used only to label "
+         "findings as exploratory: %d edges clear the Bonferroni threshold and %d have q < 0.05, and "
+         "network membership and the staging graph use the Bonferroni threshold alone. %sSteiger direction for "
          "the network table uses the quantitative-trait approximation; the liability-scale recomputation for "
-         "the edges carrying directional claims is Table S11. I², heterogeneity index; WM, weighted median."
-         % (_S2_M, _sci(_S2_BONF), _S2_M, _S2_N_BONF, _S2_N_Q05))
+         "the edges carrying directional claims is Table S11. %s%s I², heterogeneity index; WM, weighted median."
+         % (_S2_M, _sci(_S2_BONF), _S2_M, _S2_N_BONF, _S2_N_Q05, _S2_Q0_NOTE, _S2_SBP_NOTE, _S2_WM0_NOTE))
 
 # ---------- S3: MVMR cascade ----------
 # C019. The caption stated a criterion of "F > 12". The Methods threshold is the conventional 10
@@ -631,7 +1132,7 @@ write_sheet(wb, "S3b_MVMR_robust",
     [("model","Model","str"),("outcome","Outcome","str"),("exposure","Exposure","str"),("nsnp","nSNP","int"),
      ("ivw_b","IVW β","b"),("ivw_p","IVW P","p"),
      ("egger_b","mv-Egger β","b"),("egger_p","mv-Egger P","p"),
-     ("egger_intercept","Egger int.","b"),("egger_intercept_p","Egger int. P","p"),
+     ("egger_intercept","Egger int.","bsci"),("egger_intercept_p","Egger int. P","p"),
      ("qhet_b","qhet β","b")],
     read_csv("mvmr_robust.csv"))
 
@@ -795,7 +1296,7 @@ write_sheet(wb, "S7_EAS_TPMI",
     "Table S7 (cont.) | East Asian MR network, Taiwan Precision Medicine Initiative (TPMI). Full battery.",
     [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp","nSNP","int"),
      ("ivw_b","IVW β","b"),("ivw_se","IVW SE","se"),("ivw_p","IVW P","p"),
-     ("egger_b","Egger β","b"),("egger_intercept","Egger int.","b"),("egger_intercept_p","Egger int. P","p"),
+     ("egger_b","Egger β","b"),("egger_intercept","Egger int.","bsci"),("egger_intercept_p","Egger int. P","p"),
      ("wm_b","WM β","b"),("Q","Cochran Q","b"),("Q_p","Q P","p"),
      ("steiger_correct","Steiger correct","str"),("steiger_p","Steiger P","p")],
     read_csv("network_tpmi_full.csv"))
@@ -848,10 +1349,11 @@ write_sheet(wb, "S7b_EAS_meta",
 # ---------- S8: triangulation ----------
 # C044. The footnote and Supplementary Methods 9 both promise weighted median, weighted mode,
 # penalised weighted median, radial IVW and leave-one-locus-out for the population KoGES edge, plus a
-# no-overlap Taiwan Biobank waist comparator. The sheet shipped IVW/WM/Egger only. Every value below
-# is PARSED from the analysis output that produced it; nothing is typed.
+# no-overlap Taiwan Biobank waist comparator. The sheet shipped IVW/WM/Egger only. The KoGES values
+# below are parsed from the analysis outputs that produced them. The Taiwan Biobank comparator values
+# reach triangulation_summary.txt as literals written by 31_triangulation_summary.py, not from a saved
+# analysis output, and are read and shipped only when INCLUDE_TWB is set (2026-09-28).
 _H4 = io.open(os.path.join(RES, "h4_leandiabetes.txt"), encoding="utf-8").read()
-_TRI = io.open(os.path.join(RES, "triangulation_summary.txt"), encoding="utf-8").read()
 
 _m = re.search(r"Population KoGES DM->BMI:\s*(\d+)\s+harmonised instruments", _H4)
 assert _m, "S8: cannot read the KoGES DM->BMI instrument count from h4_leandiabetes.txt"
@@ -868,10 +1370,12 @@ _m = re.search(r"^Effect \(Mod\.2nd\)\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+[-+\d.eE]+
 assert _m, "S8: radial-IVW (Mod.2nd) line not found in h4_leandiabetes.txt"
 _RADIAL = _m.groups()
 
-_m = re.search(r"KoGES-DM->TWB-Waist\s+\S+\s+\S+\s+(\d+)\s+([-+\d.]+)\s+([\d.eE+-]+)\s+"
-               r"([-+\d.]+)\s+([\d.eE+-]+)", _TRI)
-assert _m, "S8: the KoGES-DM -> Taiwan-Biobank-waist comparator row is not in triangulation_summary.txt"
-_TWB = _m.groups()          # nsnp, ivw_b, ivw_p, wm_b, wm_p
+if INCLUDE_TWB:
+    _TRI = io.open(os.path.join(RES, "triangulation_summary.txt"), encoding="utf-8").read()
+    _m = re.search(r"KoGES-DM->TWB-Waist\s+\S+\s+\S+\s+(\d+)\s+([-+\d.]+)\s+([\d.eE+-]+)\s+"
+                   r"([-+\d.]+)\s+([\d.eE+-]+)", _TRI)
+    assert _m, "S8: the KoGES-DM -> Taiwan-Biobank-waist comparator row is not in triangulation_summary.txt"
+    _TWB = _m.groups()          # nsnp, ivw_b, ivw_p, wm_b, wm_p
 
 _S8_EST_COLS = [("Estimator", "str"), ("Edge", "str"), ("nSNP", "int"),
                 ("Estimate (β)", "b"), ("SE", "se"), ("P", "p"), ("Note", "str")]
@@ -896,14 +1400,24 @@ for _row in _S8_EST_ROWS:
     if _row[0] == "Weighted median" and _row[1] == _KEDGE:
         assert abs(float(_row[3]) - float(_KTRI["wm_b"])) < 5e-4, \
             "S8: the weighted-median estimate disagrees between h4_leandiabetes.txt and koges_triangulation.csv"
+        # Round 10: this row printed the SE of one bootstrap run (the seeded h4 run) beside the P of another
+        # (the unseeded 29_koges_mr.R run), so |b|/SE implied P = 3.9e-9 against a printed 1.9e-8. A first
+        # fix took all three cells from h4, which left ONE estimate with two P values on one sheet (the main
+        # row above and this block). Every cell now comes from the run the main row and Supplementary
+        # Figure S6b use: b and P from koges_triangulation.csv, SE implied by them (two-sided normal, as
+        # TwoSampleMR computes P), and labelled as implied.
+        from statistics import NormalDist
         _row[3], _row[5] = _KTRI["wm_b"], _KTRI["wm_p"]
+        _row[4] = f"{abs(float(_KTRI['wm_b'])) / NormalDist().inv_cdf(1 - float(_KTRI['wm_p']) / 2):.4f}"
+        _row[6] = "same bootstrap run as the main row; SE implied by β and P"
     elif float(_row[5]) == 0.0:
         _row[5] = "< 0.0001"
         _row[6] = (_row[6] + "; " if _row[6] else "") + "P below the precision of the deposited output"
-_S8_EST_ROWS.append(["Inverse-variance weighted", "KoGES_DM→TWB_WAIST", _TWB[0], _TWB[1], "", _TWB[2],
-                     "Taiwan Biobank population comparator; no sample overlap with KoGES"])
-_S8_EST_ROWS.append(["Weighted median", "KoGES_DM→TWB_WAIST", _TWB[0], _TWB[3], "", _TWB[4],
-                     "Taiwan Biobank population comparator; MC4R instrument absent"])
+if INCLUDE_TWB:
+    _S8_EST_ROWS.append(["Inverse-variance weighted", "KoGES_DM→TWB_WAIST", _TWB[0], _TWB[1], "", _TWB[2],
+                         "Taiwan Biobank population comparator; no sample overlap with KoGES"])
+    _S8_EST_ROWS.append(["Weighted median", "KoGES_DM→TWB_WAIST", _TWB[0], _TWB[3], "", _TWB[4],
+                         "Taiwan Biobank population comparator; MC4R instrument absent"])
 
 _LOO = re.findall(r"^\s*drop (rs\d+)\s+b=([-+\d.eE]+)\s+p=([-+\d.eE]+)", _H4, re.M)
 assert len(_LOO) == _KOGES_NSNP, \
@@ -916,17 +1430,19 @@ _S8_LOO_COLS = [("Instrument dropped", "str"), ("Edge", "str"), ("nSNP", "int"),
 _S8_LOO_ROWS = [[s, _KEDGE, _KOGES_NSNP - 1, b, p] for s, b, p in _LOO]
 
 write_sheet(wb, "S8_triangulation",
-    "Table S8 | Population-vs-hospital triangulation of the diabetes→adiposity (→BMI) edge. Within the "
+    "Table S8 | Population-vs-hospital triangulation of the diabetes→adiposity (T2D→BMI) edge. Within the "
     "population-based KoGES cohort, DM→BMI/WAIST (population) is compared with the hospital BBJ/TPMI estimates; "
     "the forward BMI→DM positive control is intact.",
     [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp","nSNP","int"),
      ("ivw_b","IVW β","b"),("ivw_se","IVW SE","se"),("ivw_p","IVW P","p"),
      ("wm_b","WM β","b"),("wm_p","WM P","p"),
-     ("egger_b","Egger β","b"),("egger_int","Egger int.","b"),("egger_int_p","Egger int. P","p"),
+     ("egger_b","Egger β","b"),("egger_int","Egger int.","bsci"),("egger_int_p","Egger int. P","p"),
      ("Q_p","Q P","p"),("meanF","Mean F","b"),("steiger","Steiger correct","str")],
     read_csv("koges_triangulation.csv"),
-    blocks=[("Robust-estimator suite for the population KoGES DM→BMI edge, and the no-overlap "
-             "Taiwan Biobank waist comparator (Supplementary Methods 9)", _S8_EST_COLS, _S8_EST_ROWS),
+    blocks=[(("Robust-estimator suite for the population KoGES DM→BMI edge, and the no-overlap "
+              "Taiwan Biobank waist comparator (Supplementary Methods 9)") if INCLUDE_TWB else
+             "Robust-estimator suite for the population KoGES DM→BMI edge (Supplementary Methods 9)",
+             _S8_EST_COLS, _S8_EST_ROWS),
             ("Leave-one-locus-out: IVW re-estimated dropping each KoGES DM instrument in turn",
              _S8_LOO_COLS, _S8_LOO_ROWS)],
     note="DM→BMI IVW point estimate (−0.043) matches the hospital TPMI edge (−0.046): the edge does not vanish "
@@ -935,10 +1451,11 @@ write_sheet(wb, "S8_triangulation",
          "stay negative, while the conservative two-cohort Hartung–Knapp meta-analysis is non-significant "
          "(95%% CI [−0.40, +0.26], P = 0.22; k = 2, I² = 0.76). Leave-one-locus-out does not flip the sign: the "
          "IVW estimate ranges over [%s, %s] across the nine single-instrument drops, and the two adiposity loci "
-         "(MC4R rs6567160, 12q24 rs2074356) are the drops that move it most negative. Estimator standard errors "
-         "are not reported for the Taiwan Biobank comparator because the deposited summary does not carry them. "
+         "(MC4R rs6567160, 12q24 rs2074356) are the drops that move it most negative. %s"
          "The forward BMI→DM positive control is intact."
-         % (_LOO_RANGE[0], _LOO_RANGE[1]))
+         % (_LOO_RANGE[0], _LOO_RANGE[1],
+            "Estimator standard errors are not reported for the Taiwan Biobank comparator because the "
+            "deposited summary does not carry them. " if INCLUDE_TWB else ""))
 
 # ---------- S9: ApoB MVMR ----------
 write_sheet(wb, "S9_ApoB_MVMR",
@@ -977,7 +1494,7 @@ write_sheet(wb, "S10_standardised",
      ("EUR_b_perSD","EUR β (per-SD)","b"),("EAS_b_perSD","EAS β (per-SD)","b"),
      ("comparable","Magnitude-comparable (exposure and outcome)","str"),("scale_note","Note","str")],
     _STD,
-    note="A 'False' in the magnitude-comparable column does not mean the edge is uninformative: direction "
+    note="A 'FALSE' in the magnitude-comparable column does not mean the edge is uninformative: direction "
          "concordance is still read for every edge (Table S6). It means only that the two effect sizes are on "
          "different scales, so their ratio or difference carries no interpretation.")
 
@@ -1057,24 +1574,126 @@ assert _m and _f and _h, (
     "caption from stale literals — regenerate the summary (scripts/35_sensitivity_summary.py) or fix "
     "the pattern. matched: main=%s finngen=%s headline=%s" % (bool(_m), bool(_f), bool(_h)))
 assert _m and _f and _h, "could not parse the UKB-free staging summary — refusing to hand-type S12"
+# Round 10 (internal review section 3): the headline multivariable heart-failure model and its mediation,
+# refitted against both UK-Biobank-free heart-failure outcomes (scripts 80/80b/80c, pre-specified before
+# the run). Every cell is READ from the two result files; the primary rows come from the same code.
+_MVNU = {(r["fit"], r["exposure"]): r for r in read_csv("mvmr_hf_noukb.csv")}
+_MDNU = {(r["source"], r["spec"], r["exposure"]): r for r in read_csv("mediation_noukb.csv")}
+# Midpoint audit (round 10): the block now carries everything the plan promised to report - the direct
+# effect's CI, the MVMR-Egger intercept and the model Q - and the covariance-sweep range. T2D mediated
+# fractions are printed as INTERVALS ONLY: the Results and the Figure 2 legend state that no single T2D
+# fraction is reported, and the first version of this block printed point values beside them.
+_S12B_COLS = [("Heart-failure outcome GWAS", "str"), ("Exposure", "str"), ("nSNP", "int"),
+              ("Direct β (MVMR-IVW)", "b"), ("SE", "se"), ("P", "p"), ("95% CI (direct)", "str"),
+              ("MVMR-Egger β", "b"), ("MVMR-Egger P", "p"), ("MVMR-Egger intercept P", "p"),
+              ("Conditional F", "b"), ("Model Q (P)", "str"), ("Total β (univariable, same outcome)", "b"),
+              ("Mediated via CAD, product, % (95% CI)", "str"), ("Covariance sweep, product (%)", "str"),
+              ("Mediated, difference, % (95% CI)", "str"),
+              ("Product with a UK-Biobank-free CAD path, % (95% CI)", "str")]
+# percentages are printed as the manuscript prints them (whole per cent, from the 2-decimal source value),
+# so the sheet cannot show 21 where the text says 20
+_pc = lambda v: f"{float(v):.0f}"
+_ci = lambda lo, hi, nd=2: f"{float(lo):.{nd}f} to {float(hi):.{nd}f}"
+
+
+def _med(row, point_key, lo_key, hi_key, show_point):
+    """'point (lo to hi)', or '— (lo to hi)' where the paper declines to report a point value."""
+    if not row:
+        return ""
+    return f"{_pc(row[point_key]) if show_point else '—'} ({_pc(row[lo_key])} to {_pc(row[hi_key])})"
+
+
+_S12B_ROWS = []
+for _fit, _src, _lab in (("primary_on_HERMESnoUKB", "Primary", "Primary (HERMES 2025, includes UK Biobank)"),
+                         ("HERMESnoUKB", "HERMESnoUKB", "HERMES 2020 without UK Biobank"),
+                         ("FinnGen", "FinnGen", "FinnGen R12 (no UK Biobank)"),
+                         ("primary_on_FinnGen", None, "Primary, on the 283 instruments FinnGen covers")):
+    for _e in ("BMI", "T2D", "CAD"):
+        _v = _MVNU[(_fit, _e)]
+        _p = _MDNU.get((_src, "primary", _e)) if _src else None
+        _s = _MDNU.get((_src, "secondary", _e)) if _src else None
+        _pt = _e == "BMI"
+        _lo = float(_v["direct_b"]) - 1.959964 * float(_v["direct_se"])
+        _hi = float(_v["direct_b"]) + 1.959964 * float(_v["direct_se"])
+        _S12B_ROWS.append([_lab, _e, _v["nsnp"], _v["direct_b"], _v["direct_se"], _v["direct_p"], _ci(_lo, _hi),
+                           _v["egger_b"], _v["egger_p"], _v["egger_intercept_p"], _v["cond_F"],
+                           f"{float(_v['Q']):.1f} ({float(_v['Q_p']):.2g})",
+                           _p["total_b"] if _p else "",
+                           _med(_p, "pm_product", "pm_product_lo", "pm_product_hi", _pt),
+                           f"{_pc(_p['pm_product_sweep_lo'])} to {_pc(_p['pm_product_sweep_hi'])}" if _p else "",
+                           _med(_p, "pm_diff", "pm_diff_lo", "pm_diff_hi", _pt),
+                           _med(_s, "pm_product", "pm_product_lo", "pm_product_hi", _pt)])
+assert len(_S12B_COLS) <= 17, "the S12 refit block must fit the sheet's 17 columns"
+# the primary refit must reproduce the shipped model exactly, or the comparison is not like-for-like
+for _e in ("BMI", "T2D", "CAD"):
+    assert abs(float(_MVNU[("primary_on_HERMESnoUKB", _e)]["direct_b"])
+               - float(next(r for r in _CASC if r["model"] == "HF_via_CAD" and r["exposure"] == _e)["direct_b"])) < 1e-9, \
+        f"S12: the primary refit of {_e} does not reproduce mvmr_cascade.csv"
+# S12 note: the feedback-edge P values are READ from the two edge tables. The note used to say "HF→T2D is
+# the one fragile edge", which the sheet's own rows contradict (HF→T2D reaches the bar in FinnGen, and it
+# is below the bar already in the primary).
+_S12_PRIM = {(r["exposure"], r["outcome"]): r for r in read_csv("forward_local_edges.csv")}
+_S12_NU = {(r["exposure"], r["outcome"], r["provider"]): r for r in read_csv("sensitivity_noukb_edges.csv")}
+# Final audit (round 10, m-1): both UK-Biobank-free T2D direct intervals contain the whole T2D total
+# association, which the primary interval excludes. The caption states it; assert it is still true.
+for _src, _inside in (("Primary", False), ("HERMESnoUKB", True), ("FinnGen", True)):
+    _r = _MDNU[(_src, "primary", "T2D")]
+    assert (float(_r["direct_lo"]) <= float(_r["total_b"]) <= float(_r["direct_hi"])) == _inside, (
+        f"S12: the {_src} T2D direct interval no longer {'contains' if _inside else 'excludes'} the T2D total")
+_fbp = lambda e, o, prov=None: _sci((_S12_NU[(e, o, prov)] if prov else _S12_PRIM[(e, o)])["ivw_p"])
+# Each clause of the feedback-edge sentence in the S12 note is asserted against the files: whether each
+# P value clears or misses the network Bonferroni threshold is read from the results, not typed (2026-09-28).
+_fbv = lambda e, o, prov=None: float((_S12_NU[(e, o, prov)] if prov else _S12_PRIM[(e, o)])["ivw_p"])
+assert _fbv("CAD", "T2D") < _S2_BONF < _fbv("CAD", "T2D", "Mahajan"), \
+    "S12 note: CAD→T2D no longer clears the threshold in the primary and misses it against Mahajan-noUKB"
+assert _fbv("HF", "T2D") > _S2_BONF and _fbv("HF", "T2D", "Mahajan") > _S2_BONF, \
+    "S12 note: HF→T2D no longer misses the threshold in both the primary and the Mahajan-noUKB analysis"
+assert _fbv("CAD", "T2D", "FinnGen") < _S2_BONF and _fbv("HF", "T2D", "FinnGen") < _S2_BONF, \
+    "S12 note: CAD→T2D and HF→T2D no longer both clear the threshold in FinnGen"
 write_sheet(wb, "S12_UKBfree_sensitivity",
     "Table S12 | UK-Biobank-free outcome-side sensitivity analysis. Headline European edges re-estimated against "
-    "UK-Biobank-free outcome GWAS (CARDIoGRAM CAD, HERMES-noUKB HF, Mahajan-noUKB T2D, MEGASTROKE, CKDGen) and the "
-    "fully independent FinnGen R12. All %s headline forward edges retain sign and Bonferroni significance at "
-    "0.05/132; the staging order rebuilt on these outcomes stays beyond the label-permutation null "
+    "UK-Biobank-free outcome GWAS (CARDIoGRAM CAD, HERMES-noUKB HF, Mahajan-noUKB T2D, MEGASTROKE, CKDGen) and "
+    "FinnGen R12, which contains no UK Biobank participants. All %s headline forward edges retain sign and "
+    "Bonferroni significance at 0.05/132 (Supplementary Figure S5); the staging order rebuilt on these outcomes "
+    "stays beyond the label-permutation null "
     "(concordance %s, exact P = %s main; "
     "%s, exact P = %s FinnGen). Four Stroke-as-exposure directions have no UK-Biobank-free counterpart and retain their "
-    "primary estimates. This removes outcome-side overlap only — the BMI and SBP exposure GWAS still include "
-    "UK Biobank." % (_h.group(1), _m.group(1), _sci(_m.group(2)), _f.group(1), _sci(_f.group(2))),
+    "primary estimates. Swapping the outcome removes UK Biobank overlap from each re-estimated pair; edges into the "
+    "risk-factor nodes, which have no UK-Biobank-free counterpart, and cohorts other than UK Biobank shared by an "
+    "exposure and an outcome GWAS are not addressed. The block below refits the headline multivariable "
+    "heart-failure model and its mediation against both UK-Biobank-free heart-failure outcomes."
+    % (_h.group(1), _m.group(1), _sci(_m.group(2)), _f.group(1), _sci(_f.group(2))),
     [("exposure","Exposure","str"),("outcome","Outcome","str"),("provider","Outcome GWAS","str"),("nsnp","nSNP","int"),
      ("ivw_b","IVW β","b"),("ivw_se","IVW SE","se"),("ivw_p","IVW P","p"),
      ("egger_b","Egger β","b"),("egger_p","Egger P","p"),
-     ("egger_intercept","Egger int.","b"),("egger_intercept_p","Egger int. P","p"),
+     ("egger_intercept","Egger int.","bsci"),("egger_intercept_p","Egger int. P","p"),
      ("wm_b","WM β","b"),("wm_p","WM P","p"),
      ("Q","Cochran Q","b"),("Q_p","Q P","p"),
      ("steiger_correct","Steiger correct","str"),("steiger_p","Steiger P","p")],
     read_csv("sensitivity_noukb_edges.csv"),
-    note="Feedback edges CAD→T2D and HF→T2D attenuate on the outcome-overlap-removed Mahajan T2D, but independent FinnGen keeps CAD→T2D strongly (P ≈ 9 × 10⁻⁹); HF→T2D is the one fragile edge. Steiger for FinnGen/MEGASTROKE/CKDGen/Mahajan uses a constant N (affects Steiger direction only, not β/P).")
+    blocks=[("Headline multivariable heart-failure model (HF ~ BMI + T2D + CAD) refitted against UK-Biobank-free "
+             "heart-failure outcomes on the primary model's own instruments, with the BMI/T2D→CAD→HF mediation. "
+             "Stability criteria, recorded before this post-hoc refit was run but after the univariable "
+             "UK-Biobank-free estimates were known (Methods): a positive CAD-independent BMI "
+             "association whose 95% CI excludes zero; no detectable CAD-independent T2D association (95% CI "
+             "includes zero); a product-method point estimate below half for the BMI association mediated through "
+             "CAD. Mediation: a = exposure→CAD (primary), b = CAD→HF | BMI, T2D (refit), total = exposure→HF "
+             "against the same outcome, Monte-Carlo 95% CI; the covariance-sweep column gives the range of the "
+             "product-method interval over the correlations swept in the covariance sensitivity analysis; the last "
+             "column takes a from the UK-Biobank-free CAD source of the same family (CARDIoGRAM, FinnGen). For T2D "
+             "the mediated fractions are given as intervals only (—), as in the Results. HERMES without UK Biobank "
+             "is the 2020 release (Shah 2020), so it differs from the primary (Henry 2025) in release and size as "
+             "well as in UK Biobank content; FinnGen's heart-failure endpoint is also defined differently, and its "
+             "estimates are smaller than the primary for most edges. Both UK-Biobank-free T2D direct intervals "
+             "include the whole T2D total association, which the primary interval excludes, so the T2D "
+             "criterion is met by a wide interval.", _S12B_COLS, _S12B_ROWS)],
+    note="The reverse-feedback edges into T2D weaken against Mahajan-noUKB: CAD→T2D loses network Bonferroni "
+         "significance (P = %s; primary %s), and HF→T2D, which already misses the threshold in the "
+         "primary analysis (P = %s), misses it against Mahajan-noUKB as well (P = %s). Both reach P < %s in FinnGen "
+         "(P = %s and %s). Steiger for "
+         "FinnGen/MEGASTROKE/CKDGen/Mahajan uses a constant N (affects Steiger direction only, not β/P)."
+         % (_fbp("CAD", "T2D", "Mahajan"), _fbp("CAD", "T2D"), _fbp("HF", "T2D"), _fbp("HF", "T2D", "Mahajan"),
+            _sci(_S2_BONF), _fbp("CAD", "T2D", "FinnGen"), _fbp("HF", "T2D", "FinnGen")))
 
 # ============================================================================================
 # New nodes and analyses added in the peer-review round (132-edge rewrite). Each is a faithful
@@ -1084,13 +1703,13 @@ write_sheet(wb, "S12_UKBfree_sensitivity",
 NET16_COLS = [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp","nSNP","int"),
     ("ivw_b","IVW β","b"),("ivw_se","IVW SE","se"),("ivw_p","IVW P","p"),
     ("egger_b","Egger β","b"),("egger_p","Egger P","p"),
-    ("egger_intercept","Egger int.","b"),("egger_intercept_p","Egger int. P","p"),
+    ("egger_intercept","Egger int.","bsci"),("egger_intercept_p","Egger int. P","p"),
     ("wm_b","WM β","b"),("wm_p","WM P","p"),
     ("Q","Cochran Q","b"),("Q_p","Q P","p"),("steiger_correct","Steiger correct","str"),("steiger_p","Steiger P","p")]
 # 12-column schema (no wm_p / no Steiger) for the subtype, WHRadjBMI and cross-cohort tables:
 NET12_COLS = [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp","nSNP","int"),
     ("ivw_b","IVW β","b"),("ivw_se","IVW SE","se"),("ivw_p","IVW P","p"),
-    ("egger_b","Egger β","b"),("egger_intercept","Egger int.","b"),("egger_intercept_p","Egger int. P","p"),
+    ("egger_b","Egger β","b"),("egger_intercept","Egger int.","bsci"),("egger_intercept_p","Egger int. P","p"),
     ("wm_b","WM β","b"),("Q","Cochran Q","b"),("Q_p","Q P","p")]
 
 # ---------- S13: binary CKD node ----------
@@ -1136,27 +1755,53 @@ write_sheet(wb, "S13_CKD_node",
 S14_COLS = [("item","GWAS / design","str"),("role","Role","str"),("anc","Ancestry","str"),
             ("overlap","UK Biobank / overlap","str"),("note","Note","str")]
 S14_ROWS = [
- dict(item="BMI (Yengo 2018)", role="Exposure", anc="EUR", overlap="Yes (GIANT+UKB)", note="Exposure-side UKB overlap remains after the outcome-side sensitivity."),
- dict(item="SBP (Evangelou 2018)", role="Exposure", anc="EUR", overlap="Yes (UKB+ICBP)", note="Exposure-side UKB overlap remains."),
- dict(item="Lipids (GLGC 2021)", role="Exposure", anc="EUR", overlap="Yes (meta includes UK Biobank)", note="Exposure-side; the outcome-side UKB-free sensitivity (Table S12) is independent of the lipid exposure GWAS."),
- dict(item="HbA1c (Mbatchou 2021, UK Biobank, GCST90014006)", role="Exposure", anc="EUR", overlap="Exposure-side", note="The European HbA1c exposure is a UK Biobank GWAS, so HbA1c edges into UK-Biobank-containing outcomes carry exposure-side overlap, as BMI and SBP do. The outcome-side UKB-free sensitivity analysis (Table S12) is unaffected; exposure-side overlap remains a stated limitation."),
- dict(item="T2D (Xue 2018, GCST006867)", role="Exposure/Outcome", anc="EUR", overlap="Yes (DIAGRAM+UKB)", note="Both roles include UKB."),
- dict(item="CAD (Aragam 2022)", role="Outcome", anc="EUR", overlap="Yes", note="UKB-free provider = CARDIoGRAM (Nikpay 2015) + FinnGen R12 (S12)."),
- dict(item="HF (HERMES/Henry 2025)", role="Outcome", anc="EUR", overlap="Yes", note="UKB-free provider = HERMES-noUKB (Shah 2020) + FinnGen (S12)."),
- dict(item="Stroke (GIGASTROKE)", role="Outcome", anc="EUR", overlap="Yes", note="UKB-free provider = MEGASTROKE (S12)."),
- dict(item="eGFR (Stanzick 2021)", role="Outcome", anc="EUR", overlap="Yes (~36% UKB)", note="UKB-free eGFR = Pattaro 2016 (S1)."),
+ # Round 10: the notes said "exposure-side UKB overlap remains after the outcome-side sensitivity". When the
+ # OUTCOME is swapped to a UK-Biobank-free GWAS, a UKB-containing exposure GWAS creates no exposure-outcome
+ # overlap in that pair; what remains is overlap in edges that were NOT re-estimated (into the risk-factor
+ # nodes, all of whose GWAS include UKB) and through non-UKB cohorts shared by two consortia.
+ dict(item="BMI (Yengo 2018)", role=NET_ROLE, anc="EUR", overlap="Yes (GIANT+UKB)", note="UKB overlap is removed from every pair whose outcome Table S12 replaces; it remains in edges into the risk-factor nodes, which were not re-estimated."),
+ dict(item="SBP (Evangelou 2018)", role=NET_ROLE, anc="EUR", overlap="Yes (UKB+ICBP)", note="As for BMI."),
+ dict(item="Lipids (GLGC 2021)", role=NET_ROLE, anc="EUR", overlap="Yes (meta includes UK Biobank)", note="As for BMI."),
+ dict(item="HbA1c (Mbatchou 2021, UK Biobank, GCST90014006)", role=NET_ROLE, anc="EUR", overlap="Yes (UK Biobank GWAS)", note="As for BMI: the European HbA1c exposure is a UK Biobank GWAS, so edges into UK-Biobank-containing outcomes that Table S12 does not replace carry overlap."),
+ dict(item="ApoB (Barton 2021, UK Biobank)", role="Exposure (MVMR)", anc="EUR", overlap="Yes (UK Biobank GWAS)", note="Used only in the multivariable CAD models (Table S9), whose CAD outcome includes UK Biobank; not refitted against a UK-Biobank-free CAD outcome."),
+ dict(item="T2D (Xue 2018, GCST006867)", role=NET_ROLE, anc="EUR", overlap="Yes (DIAGRAM+UKB)", note="Both roles include UKB."),
+ dict(item="CAD (Aragam 2022)", role=NET_ROLE, anc="EUR", overlap="Yes", note="UKB-free provider = CARDIoGRAM (Nikpay 2015) + FinnGen R12 (S12)."),
+ dict(item="HF (HERMES/Henry 2025)", role=NET_ROLE, anc="EUR", overlap="Yes", note="UKB-free provider = HERMES-noUKB (Shah 2020) + FinnGen (S12); the headline multivariable HF model and its mediation are refitted against both (S12)."),
+ dict(item="Stroke (GIGASTROKE)", role=NET_ROLE, anc="EUR", overlap="Yes", note="UKB-free provider = MEGASTROKE (S12)."),
+ dict(item="eGFR (Stanzick 2021)", role=NET_ROLE, anc="EUR", overlap="Yes (~36% UKB)", note="UKB-free eGFR = Pattaro 2016 (S1)."),
  dict(item="CKD (Wuttke 2019)", role="Outcome", anc="EUR", overlap="Mostly non-UKB", note="Closest to non-overlapping of the EUR outcomes."),
  dict(item="BBJ exposure → BBJ outcome", role="Design", anc="EAS", overlap="Complete (one-sample)", note="Within-cohort MR; flagged as overlapping-sample."),
  dict(item="TPMI exposure → TPMI outcome", role="Design", anc="EAS", overlap="Complete (one-sample)", note="Within-cohort MR."),
  dict(item="KoGES DM → KoGES BMI", role="Design", anc="EAS", overlap="Complete (within-cohort)", note="Explicitly one-sample triangulation edge."),
  dict(item="BBJ exposure → TPMI outcome", role="Design", anc="EAS", overlap="None (zero-overlap two-sample)", note="Japanese instruments vs Taiwanese outcomes; no shared participants (Table S19)."),
 ]
+# S1 and S14 must give each European GWAS the same role (m-12).
+_S14_TO_S1 = {"BMI (Yengo 2018)": "BMI", "SBP (Evangelou 2018)": "SBP", "Lipids (GLGC 2021)": "HDL, LDL, TC, TG",
+              "HbA1c (Mbatchou 2021, UK Biobank, GCST90014006)": "HbA1c", "ApoB (Barton 2021, UK Biobank)": "ApoB",
+              "T2D (Xue 2018, GCST006867)": "Type 2 diabetes", "CAD (Aragam 2022)": "Coronary artery disease",
+              "HF (HERMES/Henry 2025)": "Heart failure", "Stroke (GIGASTROKE)": "Stroke",
+              "eGFR (Stanzick 2021)": "eGFR", "CKD (Wuttke 2019)": "Chronic kidney disease"}
+_s1_eur = {r["trait"]: r["role"] for r in S1_ROWS if r["anc"] == "European" and not r["role"].startswith("Sensitivity")}
+for _r in S14_ROWS:
+    if _r["anc"] == "EUR":
+        assert _r["item"] in _S14_TO_S1, f"S14 row {_r['item']!r} has no S1 counterpart in the role map"
+        assert _r["role"] == _s1_eur[_S14_TO_S1[_r["item"]]], (
+            f"S14 gives {_r['item']} the role {_r['role']!r}, S1 {_s1_eur[_S14_TO_S1[_r['item']]]!r}")
 write_sheet(wb, "S14_overlap",
     "Table S14 | Sample-overlap structure. Two-sample MR assumes little exposure–outcome sample overlap; overlap "
     "biases estimates toward the confounded observational association. In Europeans overlap arises mainly through "
-    "shared UK Biobank participants; the outcome-side UK-Biobank-free sensitivity analysis (Table S12) removes it on "
-    "the outcome side, and the exposure-side UKB overlap (BMI, SBP) is disclosed as a limitation. In East Asians the "
-    "within-cohort networks are one-sample; the zero-overlap BBJ→TPMI design (Table S19) provides the clean check.",
+    "shared UK Biobank participants; the UK-Biobank-free sensitivity analysis (Table S12) removes it from every pair "
+    "whose outcome it replaces, including the headline multivariable heart-failure model. Overlap remains in edges "
+    "into the risk-factor nodes and in the four Stroke-as-exposure directions, which have no UK-Biobank-free "
+    "counterpart, and through any cohort other than UK "
+    "Biobank shared by an exposure and an outcome GWAS; both are disclosed as limitations. In East Asians the "
+    "within-cohort networks are one-sample; the zero-overlap BBJ→TPMI design (Table S19) provides the clean check. "
+    # the extension nodes are not rows here; the sentence gives the overlap statements that exist for them
+    # and says what was not assessed (2026-09-28)
+    "Overlap for the extension nodes is not tabulated here: Table S18 notes that WHRadjBMI shares UK Biobank "
+    "with the CAD, HF and T2D outcomes, and Table S17 that the subtype outcomes' East Asian component overlaps "
+    "the Biobank Japan HF outcome; exposure–outcome overlap for the heart-failure-subtype and "
+    "coronary-artery-calcium edges was not assessed.",
     S14_COLS, S14_ROWS)
 
 # ---------- S15: cross-ancestry scale dictionary ----------
@@ -1282,7 +1927,7 @@ write_sheet(wb, "S19_crosscohort",
          f"outcome-definition differences remain open. The CAD→CAD row is not a causal self-edge: it applies the Biobank Japan coronary "
          f"instruments to the independent Taiwan coronary outcome and is reported as instrument / "
          f"positive-control validation of the cross-cohort design (β = {_XC_CADCAD:+.3f}, "
-         f"*P* = {_sci(_XC_CADCAD_P)}).")
+         f"P = {_sci(_XC_CADCAD_P)}).")   # plain P: a workbook cell shows markdown asterisks literally (2026-09-28)
 
 # ---------- S20: Steiger direction margins (round-3 item A8) ----------
 # The review noted that no complete margin table was evident in the workbook, only the default gate
@@ -1293,24 +1938,154 @@ STEIGER_MARGIN_COLS = [
     ("exposure", "Exposure", "str"), ("outcome", "Outcome", "str"),
     ("cross", "Cross-stage", "str"), ("direction", "Direction", "str"),
     ("r2_exp", "r² exposure", "b"), ("r2_out", "r² outcome", "b"),
-    ("margin", "Margin (r²exp / r²out)", "b"),
-    ("margin_lo", "Margin, low prevalence", "b"), ("margin_hi", "Margin, high prevalence", "b"),
-    ("fragile", "Fragile (margin < 1.5)", "str"),
+    ("margin", "Margin (liability scale for binary traits)", "b"),
+    ("margin_lo", "Margin, minimum over prevalence grid", "b"),
+    ("margin_hi", "Margin, maximum over prevalence grid", "b"),
+    ("margin_gate", "Margin of the quantitative call (as gated)", "b"),
+    ("fragile2", "Fragile (either margin < 1.5)", "str"),
 ]
+_S20_COL = {k: get_column_letter(i) for i, (k, _, _) in enumerate(STEIGER_MARGIN_COLS, 1)}
+FRAGILE = 1.5
 _marg = read_csv("steiger_margin.csv")
+assert all(r["fragile"] == ("TRUE" if float(r["margin"]) < FRAGILE else "FALSE") for r in _marg), \
+    "S20: steiger_margin.csv's fragile flag is not margin < 1.5"
+# The margin of each gating call (2026-09-28). The direction calls that admitted the staging-graph edges were
+# made by the quantitative-trait approximation on both sides (06_mr.R); steiger_network_exact.csv reproduces
+# every one of them and carries its margin (margin_floored). Its X->SBP rows are the position-only SBP
+# extraction on which those calls were made, which steiger_sbp_strict.csv recomputes alongside the
+# allele-compatible set that carries the IVW estimates.
+_gate = {(r["exposure"], r["outcome"]): r for r in read_csv("steiger_network_exact.csv")
+         if logical(r["in_staging_graph"]) == "TRUE"}
+assert set(_gate) == {(r["exposure"], r["outcome"]) for r in _marg}, \
+    "S20: the gate rows in the staging graph are not the edges of steiger_margin.csv"
+assert all(logical(g["reproduces"]) == "TRUE" and logical(g["correct_floored"]) == "TRUE"
+           and float(g["margin_floored"]) > 1 for g in _gate.values()), \
+    "S20: a gate row does not reproduce the shipped call, or its call is not a correct direction"
+_sbps20 = {(r["exposure"], r["outcome"]): r for r in read_csv("steiger_sbp_strict.csv")}
+for _k, _g in _gate.items():
+    if _k[1] == "SBP":
+        assert abs(float(_g["margin_floored"]) / float(_sbps20[_k]["margin_positional_floored"]) - 1) < 1e-9, \
+            f"S20 {_k}: the gate margin is not the position-only margin in steiger_sbp_strict.csv"
+# The liability-scale columns of the X->SBP rows are the position-only extraction too: r² and margin equal the
+# position-only liability values, and the prevalence-grid minimum and maximum bracket that margin and exclude
+# the allele-compatible one wherever the two extractions differ (2026-09-28).
+_s20_sbp = [r for r in _marg if r["outcome"] == "SBP"]
+assert {(r["exposure"], r["outcome"]) for r in _s20_sbp} == {k for k in _gate if k[1] == "SBP"}, \
+    "S20: the X→SBP rows of the table are not the X→SBP gate rows"
+for _r in _s20_sbp:
+    _p = _sbps20[(_r["exposure"], _r["outcome"])]
+    for _k, _pk in (("r2_exp", "liab_r2_exp_positional_floored"), ("r2_out", "liab_r2_out_positional_floored")):
+        assert abs(float(_r[_k]) / float(_p[_pk]) - 1) < 1e-9, \
+            f"S20 {_r['exposure']}→SBP: {_k} is not the position-only liability-scale value"
+    _lp, _ls = float(_p["liab_margin_positional_floored"]), float(_p["liab_margin_strict_floored"])
+    assert abs(float(_r["margin"]) - _lp) < 5e-5, \
+        f"S20 {_r['exposure']}→SBP: the liability-scale margin is not the position-only value"
+    assert float(_r["margin_lo"]) - 5e-5 <= _lp <= float(_r["margin_hi"]) + 5e-5 \
+        and (abs(_ls - _lp) < 5e-5 or not float(_r["margin_lo"]) - 5e-5 <= _ls <= float(_r["margin_hi"]) + 5e-5), \
+        f"S20 {_r['exposure']}→SBP: the prevalence-grid range does not belong to the position-only extraction"
+for _r in _marg:
+    _g = float(_gate[(_r["exposure"], _r["outcome"])]["margin_floored"])
+    _r["margin_gate"] = _g
+    _r["fragile2"] = "TRUE" if min(float(_r["margin"]), _g) < FRAGILE else "FALSE"
 _mvals = sorted((float(r["margin"]), f"{r['exposure']}→{r['outcome']}") for r in _marg)
+_gvals = sorted((r["margin_gate"], f"{r['exposure']}→{r['outcome']}") for r in _marg)
+assert _mvals[0][1] == _gvals[0][1] and f"{_mvals[0][0]:.2f}" == f"{_gvals[0][0]:.2f}", \
+    "S20: the smallest margin is no longer the same edge and value on both computations"
+# The continuous-to-continuous edges, and the claim that prevalence cannot move their margin, are
+# derived from the table rather than typed (2026-09-28).
+_BIN_NODES = {"CAD", "HF", "T2D", "Stroke", "CKD"}
+_mcont = [r for r in _marg if r["exposure"] not in _BIN_NODES and r["outcome"] not in _BIN_NODES]
+assert _mcont and all(r["margin_lo"] == r["margin"] == r["margin_hi"] for r in _mcont), \
+    "S20: a continuous-to-continuous edge has a prevalence-dependent margin"
+_cont_agree = max(abs(r["margin_gate"] / float(r["margin"]) - 1) for r in _mcont)
+assert _cont_agree < 1e-3, "S20: the two computations differ by 0.1% or more on an edge without a binary trait"
+# The 40-fold prevalence statement is read from the per-side sweep output (prevalence 0.01 against 0.40),
+# which must cover exactly the edges with a binary exposure or outcome. Even if the exposure and outcome
+# sides moved by the largest change in opposite directions, the smallest such margin must stay above 1
+# (2026-09-28).
+_p40 = read_csv("steiger_prevalence_40x.csv")
+assert _p40 and all(abs(abs(float(r["r2_prev_040"]) / float(r["r2_prev_001"]) - 1) - abs(float(r["rel_change"])))
+                    < 1e-9 for r in _p40), \
+    "S20: rel_change in steiger_prevalence_40x.csv is not the prevalence-0.01 to 0.40 change in summed r²"
+_mbin =[r for r in _marg if r["exposure"] in _BIN_NODES or r["outcome"] in _BIN_NODES]
+assert {(r["exposure"], r["outcome"]) for r in _p40} == {(r["exposure"], r["outcome"]) for r in _mbin}, \
+    "S20: the 40-fold prevalence sweep does not cover exactly the edges with a binary exposure or outcome"
+assert len(_mbin) + len(_mcont) == len(_marg), "S20: an edge is neither binary-endpoint nor continuous"
+_p40_rc = sorted(abs(float(r["rel_change"])) for r in _p40)
+_p40_max = _p40_rc[-1]
+# (2026-09-28) "at most X%" is an upper bound, so the maximum is rounded UP to the printed decimal (0.046112
+# prints as 4.7%, not 4.6%), the rule 61b_steiger_margin.py applies to the same figure.
+_p40_max_up = math.ceil(round(1000 * _p40_max, 6)) / 10
+assert _p40_max_up >= round(100 * _p40_max, 6) > round(_p40_max_up - 0.1, 6), \
+    "S20: the printed 40-fold bound is not the maximum rounded up"
+_p40_med = (_p40_rc[len(_p40_rc) // 2] + _p40_rc[(len(_p40_rc) - 1) // 2]) / 2
+_mbin_min = min((float(r["margin"]), f"{r['exposure']}→{r['outcome']}") for r in _mbin)
+assert _mbin_min[0] * (1 - _p40_max) / (1 + _p40_max) > 1, \
+    "S20: the largest 40-fold prevalence change could reverse the smallest binary-endpoint margin"
+# Cross-stage edges below the fragility threshold on the quantitative call: exactly one, a backward X->SBP
+# edge, whose call is unchanged on the allele-compatible SBP set (read from steiger_sbp_strict.csv) (2026-09-28).
+_xfrag = [r for r in _marg if logical(r["cross"]) == "TRUE" and r["margin_gate"] < FRAGILE]
+assert len(_xfrag) == 1 and _xfrag[0]["direction"] == "backward" and _xfrag[0]["outcome"] == "SBP", \
+    "S20: the cross-stage edges below 1.5 on the quantitative call are no longer one backward X→SBP edge"
+_xf = _xfrag[0]
+_xf_s = _sbps20[(_xf["exposure"], _xf["outcome"])]
+assert (logical(_xf_s["correct_positional_floored"]) == logical(_xf_s["correct_strict_floored"])
+        == logical(_xf_s["shipped_correct"]) == "TRUE" and logical(_xf_s["call_change_floored"]) == "FALSE"), \
+    f"S20: the {_xf['exposure']}→SBP call changes on the allele-compatible set"
+assert not [r for r in _marg if logical(r["cross"]) == "TRUE" and float(r["margin"]) < FRAGILE], \
+    "S20: a cross-stage edge is below 1.5 on the liability scale"
+# Without the P floor (2026-09-28): the quantitative call is recomputed in steiger_network_exact.csv
+# (margin_exact) and the liability-scale margin in steiger_margin_exact.csv, whose floored margins reproduce
+# column G. No call in the table may change on either, and on the quantitative call the edge below 1.5 across
+# stages must stay the same single edge; its floor-free margin is printed in the caption.
+_mex = {(r["exposure"], r["outcome"]): r for r in read_csv("steiger_margin_exact.csv") if r["set"] == "staging"}
+assert set(_mex) == {(r["exposure"], r["outcome"]) for r in _marg} and all(
+    abs(float(_mex[(r["exposure"], r["outcome"])]["margin_floored"]) - float(r["margin"])) < 5e-5 for r in _marg), \
+    "S20: steiger_margin_exact.csv does not reproduce the liability-scale margins of the table"
+assert all(logical(m["correct_exact"]) == "TRUE" and logical(m["flip"]) == "FALSE" for m in _mex.values()), \
+    "S20: a liability-scale call changes without the P floor"
+assert all(logical(g["correct_exact"]) == "TRUE" and float(g["margin_exact"]) > 1 for g in _gate.values()), \
+    "S20: a quantitative call changes without the P floor"
+_xfrag_ex = [r for r in _marg if logical(r["cross"]) == "TRUE"
+             and float(_gate[(r["exposure"], r["outcome"])]["margin_exact"]) < FRAGILE]
+assert _xfrag_ex == [_xf], \
+    "S20: without the P floor the cross-stage edges below 1.5 on the quantitative call are not the same single edge"
+_xf_ex = float(_gate[(_xf["exposure"], _xf["outcome"])]["margin_exact"])
+_nfrag = sum(r["fragile2"] == "TRUE" for r in _marg)
+_NUMWORD = dict(enumerate("zero one two three four five six seven eight nine".split()))
+assert _mvals[-1][1] == _gvals[-1][1], "S20: the largest margin is no longer the same edge on both computations"
 write_sheet(wb, "S20_Steiger_margins",
     "Table S20 | Steiger direction margins for every edge in the staging graph. The margin is "
-    "r²exposure / r²outcome at the base prevalence; Steiger calls the direction correct when it "
-    "exceeds 1, so the margin — not a prevalence sweep — is what shows whether a direction call is "
-    f"fragile. The smallest margin anywhere in the graph is {_mvals[0][1]} at {_mvals[0][0]:.2f}×, and "
-    f"the largest is {_mvals[-1][1]} at {_mvals[-1][0]:.0f}×. A 40-fold prevalence range moves the "
-    "summed r² by about 3%, far less than any of these margins, so the direction calls are not "
-    "conditional on the assumed prevalence.",
+    "r²exposure / r²outcome; Steiger calls the direction correct when it exceeds 1, so the margin, not a "
+    "prevalence sweep, is what shows whether a direction call is fragile. The direction calls that admitted "
+    "these edges were made with the quantitative-trait approximation on both sides; column "
+    f"{_S20_COL['margin_gate']} gives the margin of each call as gated. Columns {_S20_COL['r2_exp']}–"
+    f"{_S20_COL['margin']} recompute the margin with binary traits on the liability scale at the base "
+    f"prevalence, and columns {_S20_COL['margin_lo']}–{_S20_COL['margin_hi']} give its minimum and maximum over "
+    "the prevalence grid; the two computations agree to within 0.1% on edges without a binary trait. The "
+    f"smallest margin anywhere in the graph is {_mvals[0][1]} at {_mvals[0][0]:.2f}× on both computations, and the "
+    f"largest is {_mvals[-1][1]}, at {_mvals[-1][0]:.0f}× on the liability scale and {_gvals[-1][0]:.0f}× on the "
+    f"quantitative call. The {_NUMWORD.get(len(_s20_sbp), str(len(_s20_sbp)))} edges into SBP use the "
+    "position-only SBP extraction on which their calls were made (Table S21 gives the allele-compatible "
+    f"estimates). On the quantitative call the backward cross-stage edge {_xf['exposure']}→SBP "
+    f"is the only cross-stage edge below {FRAGILE}×, at {_xf['margin_gate']:.2f}×; its call is unchanged on the "
+    f"allele-compatible set, where the margin is {float(_xf_s['margin_strict_floored']):.2f}×. On the liability scale the smallest margin on an edge with a "
+    f"binary exposure or outcome is {_mbin_min[1]} at {_mbin_min[0]:.2f}×, and a 40-fold prevalence range (0.01 "
+    f"against 0.40) moves a binary trait's summed r² by at most {_p40_max_up:.1f}% (median "
+    f"{100 * _p40_med:.1f}% over {len(_p40)} binary sides), so those margins are not conditional on the assumed "
+    f"prevalence. The fragile flag marks the {_NUMWORD.get(_nfrag, str(_nfrag))} edges with either margin "
+    f"(column {_S20_COL['margin_gate']} or {_S20_COL['margin']}) below {FRAGILE}. Margins computed from variant P "
+    "values use TwoSampleMR's floor of 10⁻²⁰⁰ on those P values (binary traits on the liability scale do not "
+    "use P). Without the floor no call in the table changes on either computation, and on the quantitative "
+    f"call {_xf['exposure']}→SBP remains the only cross-stage edge below {FRAGILE}×, at {_xf_ex:.2f}×; the "
+    "floor-free liability-scale margins are summarised in Supplementary Methods 11.",
     STEIGER_MARGIN_COLS, _marg,
-    note="Margin low/high are the endpoints across the prevalence grid; for the 20 continuous-to-continuous edges prevalence cannot enter the calculation, so low = margin = high and they are flagged prevalence-invariant (step 61c). This analysis is one-sided: it "
-         "covers edges the quantitative Steiger gate already admitted and cannot recover an edge the "
-         "gate wrongly rejected.")
+    note=f"The minimum and maximum over the prevalence grid are the smallest and largest liability-scale margins "
+         f"across the prevalences swept for each binary trait (a two-dimensional grid where both traits are "
+         f"binary); the {len(_mcont)} continuous-to-continuous edges are computed without a prevalence "
+         "parameter, so minimum = margin = maximum and they are prevalence-invariant. This analysis is "
+         "one-sided: it covers edges the quantitative Steiger gate already admitted and cannot recover an edge "
+         "the gate wrongly rejected.")
 
 # ---------- S21: strict allele-compatible X->SBP promoted to primary (round-3 blocker 2) ----------
 SBP_STRICT_COLS = [
@@ -1359,7 +2134,9 @@ write_sheet(wb, "S22_degree_null_mixing",
 # ---------- metadata (global rule 8) ----------
 wb.properties.creator = "Bertrand Chin-Ming Tan"
 wb.properties.lastModifiedBy = "Bertrand Chin-Ming Tan"
-wb.properties.title = "CKM Paper 4 — Supplementary Tables"
+# Journal-facing file properties: the Additional-file label and the article title (2026-09-28).
+wb.properties.title = "Additional file 3: Supplementary Tables"
+wb.properties.subject = CANON_TITLE
 # Derive the range from the sheets actually written; the hardcoded "S2–S11" understated a
 # workbook that holds S1–S12.
 _ids = sorted({int(m.group(1)) for s in wb.sheetnames
@@ -1383,16 +2160,38 @@ assert not _missing and not _extra, (
     "Contents does not index the workbook: %d data sheets, %d Contents rows; missing %s; stale %s"
     % (len(_DATA_SHEETS), len(_TOC_SHEETS), _missing, _extra))
 
+# The S14 sentence on the extension nodes cites the overlap statements of S17 and S18 and says exposure-outcome
+# overlap was not assessed for the subtype and CAC edges; each part is checked against the sheets as written:
+# S18 states the WHRadjBMI overlap, S17's only overlap statement is the East Asian outcome one, and S16 has
+# none (2026-09-28).
+def _sheet_text(name):
+    return " ".join(str(c.value) for row in wb[name].iter_rows() for c in row if isinstance(c.value, str))
+assert "overlaps the Biobank Japan HF outcome" in _sheet_text("S17_HF_subtypes") \
+    and _sheet_text("S17_HF_subtypes").lower().count("overlap") == 1, \
+    "S14 cites S17's one overlap statement (the East Asian outcome component), which S17 no longer states alone"
+assert "shares UK Biobank with the CAD, HF and T2D outcomes" in _sheet_text("S18_WHRadjBMI"), \
+    "S14 cites S18 for the WHRadjBMI overlap, which S18 no longer states"
+assert "overlap" not in _sheet_text("S16_CAC_node").lower(), \
+    "S14 says CAC exposure-outcome overlap was not assessed, but S16 now describes overlap"
+
+# Row heights from each sheet's final column widths (2026-09-28).
+for _ws in wb.worksheets:
+    refit_heights(_ws, contents=(_ws.title == "Contents"))
+
 path = os.path.join(OUT, "Supplementary_Tables.xlsx")
 wb.save(path)
 
 # Global rule 8. wb.properties covers dc:creator / cp:lastModifiedBy, but openpyxl also writes
 # docProps/app.xml advertising its own name and version, which is third-party tool provenance in a
 # shipped file. Rewrite that one part in place; everything else in the package is byte-identical.
+# The part names no generating application or version (both elements are optional), so it neither
+# carries the tool's provenance nor claims a different program wrote the file (2026-09-28).
 import zipfile, shutil, tempfile
 _APP = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
-        '<Application>Microsoft Excel</Application><AppVersion>16.0300</AppVersion></Properties>')
+        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" '
+        'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+        '<DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><LinksUpToDate>false</LinksUpToDate>'
+        '<SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged></Properties>')
 _tmp = tempfile.mktemp(suffix=".xlsx")
 with zipfile.ZipFile(path) as _zin, zipfile.ZipFile(_tmp, "w", zipfile.ZIP_DEFLATED) as _zout:
     for _it in _zin.infolist():
@@ -1400,6 +2199,9 @@ with zipfile.ZipFile(path) as _zin, zipfile.ZipFile(_tmp, "w", zipfile.ZIP_DEFLA
         _zout.writestr(_it, _data)
 shutil.move(_tmp, path)
 assert wb.properties.creator == wb.properties.lastModifiedBy == "Bertrand Chin-Ming Tan"
+with zipfile.ZipFile(path) as _zchk:
+    assert not re.search(r"<(Application|AppVersion|Template)\b", _zchk.read("docProps/app.xml").decode("utf-8")), \
+        "the workbook's extended properties still name a generating application"
 
 print("wrote", path, "with", len(wb.sheetnames), "sheets:", wb.sheetnames)
 print("Contents indexes all %d data sheets; BH FDR family m=%d; S18 dropped %d retired niHF rows"

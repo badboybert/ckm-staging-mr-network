@@ -1,5 +1,5 @@
-# Derived by scripts/build_repo.py from the imports in code/, pinned to the versions the
-# analysis ran under. Python 3.12.
+# Derived from the imports in code/ by the deposit builder (scripts/build_repo.py, not included in
+# this deposit), pinned to the versions the analysis ran under. Python 3.12.
 PyMuPDF==1.27.2.3
 fontTools==4.53.1
 networkx==3.6.1
@@ -9,3 +9,8 @@ pyliftover==0.4.1
 pypdf==6.13.2
 python-docx==1.2.0
 scipy==1.14.0
+
+# Optional, QA scripts only (not needed for the analysis or the figures). pip skips these commented
+# lines; install them by hand if you want to run those checks. pywin32 is Windows-only.
+# Pillow==10.4.0
+# pywin32==306

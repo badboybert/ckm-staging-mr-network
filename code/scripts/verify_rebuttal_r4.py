@@ -19,10 +19,10 @@ Two rules this file inherits from verify_rebuttal_r3.py, both earned:
 Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r4.py
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -121,7 +121,9 @@ check("§0 every figure PDF is in the plausible 200–6,000 char band",
       _pdfs and min(_pdfs) > 200 and max(_pdfs) < 6000, f"{min(_pdfs)}–{max(_pdfs)}")
 
 # ---- 1. the headline package identity, parsed from the letter -----------------------------------
-_v = re.search(r"submission package (v[\d.]+)", LET)
+# Round 10: anchored on the **Package:** header - the statement of what SHIPS. The bare first match
+# landed on a retrospective note inside the letter's own HTML comment (an audit dated 2026-08-15).
+_v = re.search(r"\*\*Package:\*\* `submission package (v[\d.]+)`", LET)
 check("§1 the letter names the package the build actually cuts",
       _v and _v.group(1) == PKG_VERSION, f"letter={_v and _v.group(1)} build={PKG_VERSION}")
 _nf = re.search(r"submission package v[\d.]+` \((\d+) files\)", LET)
@@ -306,6 +308,9 @@ _l_qa = re.search(r"`qa_manuscript\.py` \| (\d+) / (\d+)", LET)
 check("§6 the qa figures in the letter are what qa_manuscript.py actually returns",
       _m_qa and _l_qa and _m_qa.groups() == _l_qa.groups(),
       f"letter={_l_qa and _l_qa.groups()} actual={_m_qa and _m_qa.groups()}")
+# round 10 (final audit m-22): equality alone passes when the letter and the QA are red together
+check("§6 the qa tally the letter quotes is green (0 failed)", bool(_l_qa) and _l_qa.group(2) == "0",
+      f"letter={_l_qa and _l_qa.groups()}")
 for name, script in (("verify_rebuttal_r2.py", "verify_rebuttal_r2.py"),
                      ("verify_rebuttal_r3.py", "verify_rebuttal_r3.py")):
     out = run(script)

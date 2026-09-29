@@ -1,59 +1,99 @@
-=== Steiger direction MARGIN (corrects the reading of step 61) ===
+=== Steiger direction MARGIN for every staging-graph edge (corrects the reading of step 61) ===
 
-Step 61 reported 0 direction flips across 330 edge x prevalence combinations. That test is
+Step 61 found 0 edge(s) whose direction call flips, and 0 wrong-direction call(s), across 330
+edge x prevalence combinations. That test is
 near-vacuous on its own: prevalence enters get_r_from_lor only through the allele-frequency
-conversion, and a 40-FOLD prevalence range moves sum(r^2) by only 3.4%
-(~0.3% across the grids actually swept). What matters is the MARGIN below.
+conversion. Across the grids actually swept it moves a binary side's summed r^2 by at most 0.9%
+(TC->CAD outcome side); a 40-FOLD range (0.01 vs 0.40) moves it by at most 4.7% (TC->CAD outcome side;
+median 0.5% over 42 binary sides). What matters is the MARGIN below.
 
 margin = r2_exposure / r2_outcome at base prevalence. Steiger calls the direction correct when
-this exceeds 1. A margin of 1.05 is fragile; a margin of 10 is not.
+this exceeds 1. A margin of 1.05 is fragile; a margin of 10 is not. Fragile here = margin < 1.5.
 
+Edges with a binary endpoint (step 61; 34 edges):
 edge             cross       r2_exp      r2_out    margin      grid range of margin
-BMI->CAD         True      0.049158    0.004360     11.28            [11.27, 11.28]
-BMI->HF          True      0.049023    0.003770     13.00            [13.00, 13.00]
-BMI->Stroke      True      0.049206    0.002657     18.52            [18.52, 18.52]
-BMI->T2D         True      0.044686    0.019411      2.30              [2.30, 2.31]
-CAD->HF          False     0.025856    0.002753      9.39              [9.38, 9.41]
-CAD->SBP         True      0.025338    0.008366      3.03              [3.02, 3.03]
-CAD->Stroke      False     0.025448    0.002467     10.32            [10.30, 10.34]
-CAD->T2D         True      0.019170    0.003472      5.52              [5.52, 5.53]
-HDL->CAD         True      0.065525    0.007651      8.56              [8.56, 8.57]
-HDL->HF          True      0.057656    0.003008     19.17            [19.17, 19.17]
-HDL->Stroke      True      0.056266    0.002785     20.20            [20.20, 20.21]
-HDL->T2D         False     0.034242    0.010036      3.41              [3.41, 3.41]
-HF->Stroke       False     0.003800    0.001179      3.22              [3.22, 3.23]
-HbA1c->CAD       True      0.284238    0.003329     85.38            [85.37, 85.39]
-HbA1c->Stroke    True      0.246455    0.001822    135.27          [135.24, 135.29]
-HbA1c->T2D       False     0.166195    0.022714      7.32              [7.31, 7.33]
-LDL->CAD         True      0.064429    0.012359      5.21              [5.19, 5.23]
-LDL->HF          True      0.050876    0.002294     22.18            [22.17, 22.18]
-SBP->CAD         True      0.043072    0.008391      5.13              [5.13, 5.13]
-SBP->HF          True      0.042486    0.003295     12.89            [12.89, 12.90]
-SBP->Stroke      True      0.042714    0.004842      8.82              [8.82, 8.82]
-SBP->T2D         False     0.033971    0.006072      5.59              [5.59, 5.60]
-Stroke->HF       False     0.003472    0.000742      4.68              [4.68, 4.68]
-T2D->CAD         True      0.035724    0.002820     12.67            [12.65, 12.68]
-T2D->HDL         False     0.035724    0.004626      7.72              [7.72, 7.73]
-T2D->HF          True      0.034912    0.000771     45.29            [45.25, 45.32]
-T2D->SBP         False     0.035724    0.001813     19.71            [19.69, 19.72]
-T2D->Stroke      True      0.035724    0.000868     41.14            [41.10, 41.17]
-TC->CAD          True      0.063215    0.011021      5.74              [5.71, 5.76]
-TC->HF           True      0.054844    0.002704     20.28            [20.27, 20.29]
-TG->CAD          True      0.052703    0.008021      6.57              [6.55, 6.58]
-TG->HF           True      0.044803    0.002880     15.56            [15.55, 15.56]
-TG->Stroke       True      0.042881    0.002678     16.01            [16.01, 16.01]
-TG->T2D          False     0.028586    0.014894      1.92              [1.92, 1.92]
+BMI->CAD         TRUE      0.049158    0.004359     11.28            [11.27, 11.28]
+BMI->HF          TRUE      0.049023    0.003770     13.00            [13.00, 13.00]
+BMI->Stroke      TRUE      0.049206    0.002657     18.52            [18.52, 18.52]
+BMI->T2D         TRUE      0.044686    0.019401      2.30              [2.30, 2.31]
+CAD->HF          FALSE     0.025848    0.002754      9.38              [9.37, 9.40]
+CAD->SBP         TRUE      0.025330    0.008366      3.03              [3.02, 3.03]
+CAD->Stroke      FALSE     0.025439    0.002467     10.31            [10.30, 10.33]
+CAD->T2D         TRUE      0.019165    0.003472      5.52              [5.52, 5.53]
+HDL->CAD         TRUE      0.065525    0.007650      8.57              [8.56, 8.57]
+HDL->HF          TRUE      0.057656    0.003008     19.17            [19.17, 19.17]
+HDL->Stroke      TRUE      0.056266    0.002785     20.20            [20.20, 20.21]
+HDL->T2D         FALSE     0.034242    0.010036      3.41              [3.41, 3.41]
+HF->Stroke       FALSE     0.003801    0.001179      3.22              [3.22, 3.23]
+HbA1c->CAD       TRUE      0.107110    0.003329     32.18            [32.17, 32.18]
+HbA1c->Stroke    TRUE      0.092874    0.001822     50.97            [50.96, 50.98]
+HbA1c->T2D       FALSE     0.062626    0.022707      2.76              [2.75, 2.76]
+LDL->CAD         TRUE      0.064429    0.012349      5.22              [5.20, 5.23]
+LDL->HF          TRUE      0.050876    0.002295     22.17            [22.16, 22.17]
+SBP->CAD         TRUE      0.043072    0.008390      5.13              [5.13, 5.13]
+SBP->HF          TRUE      0.042486    0.003295     12.90            [12.89, 12.90]
+SBP->Stroke      TRUE      0.042714    0.004842      8.82              [8.82, 8.82]
+SBP->T2D         FALSE     0.033971    0.006071      5.60              [5.59, 5.60]
+Stroke->HF       FALSE     0.003472    0.000742      4.68              [4.67, 4.68]
+T2D->CAD         TRUE      0.035716    0.002820     12.67            [12.65, 12.68]
+T2D->HDL         FALSE     0.035716    0.004626      7.72              [7.71, 7.73]
+T2D->HF          TRUE      0.034905    0.000771     45.28            [45.24, 45.31]
+T2D->SBP         FALSE     0.035716    0.001813     19.70            [19.69, 19.72]
+T2D->Stroke      TRUE      0.035716    0.000868     41.13            [41.09, 41.16]
+TC->CAD          TRUE      0.063215    0.011011      5.74              [5.71, 5.76]
+TC->HF           TRUE      0.054844    0.002706     20.27            [20.26, 20.27]
+TG->CAD          TRUE      0.052703    0.008017      6.57              [6.55, 6.59]
+TG->HF           TRUE      0.044803    0.002881     15.55            [15.55, 15.55]
+TG->Stroke       TRUE      0.042881    0.002678     16.01            [16.01, 16.01]
+TG->T2D          FALSE     0.028586    0.014892      1.92              [1.92, 1.92]
 
-Edges with margin < 1.5 (would be genuinely fragile): 0
-Smallest margin in the whole staging graph: TG->T2D at 1.92x.
+Continuous-to-continuous edges (step 61c; 20 edges; prevalence-invariant, so low = margin = high):
+edge             cross       r2_exp      r2_out    margin
+BMI->HDL         TRUE      0.049254    0.008966      5.49
+BMI->HbA1c       TRUE      0.045094    0.013522      3.33
+BMI->TG          TRUE      0.049254    0.006716      7.33
+HDL->TC          FALSE     0.068803    0.024777      2.78
+HDL->TG          FALSE     0.068803    0.033827      2.03
+HbA1c->LDL       FALSE     0.108121    0.005967     18.12
+HbA1c->TC        FALSE     0.108121    0.006502     16.63
+HbA1c->TG        FALSE     0.108121    0.008618     12.55
+LDL->TC          FALSE     0.074028    0.068788      1.08
+LDL->TG          FALSE     0.074028    0.021466      3.45
+LDL->eGFR        FALSE     0.052588    0.003655     14.39
+TC->HDL          FALSE     0.068018    0.026792      2.54
+TC->LDL          FALSE     0.067892    0.064032      1.06
+TC->TG           FALSE     0.067892    0.021004      3.23
+TC->eGFR         FALSE     0.057021    0.004116     13.85
+TG->HDL          FALSE     0.054532    0.038661      1.41
+TG->HbA1c        FALSE     0.045891    0.023991      1.91
+TG->LDL          FALSE     0.054532    0.020717      2.63
+TG->SBP          FALSE     0.040779    0.006052      6.74
+TG->TC           FALSE     0.054532    0.025795      2.11
 
-READ (honest):
+Edges with a binary endpoint (34):
+  smallest margin: TG->T2D at 1.92x
+  margin < 1.5: 0
+Continuous-to-continuous edges (20):
+  smallest margin: TC->LDL at 1.06x
+  margin < 1.5: 3 - TC->LDL 1.06x (intra-stage), LDL->TC 1.08x (intra-stage), TG->HDL 1.41x (intra-stage)
+Whole staging graph (54 edges):
+  smallest margin: TC->LDL at 1.06x
+  smallest cross-stage margin (27 cross-stage edges): BMI->T2D at 2.30x
+  margin < 1.5: 3 - TC->LDL 1.06x (intra-stage), LDL->TC 1.08x (intra-stage), TG->HDL 1.41x (intra-stage)
+
+READ:
 - The defensible claim is NOT 'we swept prevalence and nothing flipped'. It is that the
-  liability-scale direction calls sit far from the flip boundary: the smallest margin in the
-  staging graph is 1.92x, whereas the entire plausible prevalence range perturbs
-  r^2 by ~3% at most. Prevalence mis-specification cannot
-  reach that boundary.
-- REMAINING LIMITATION, not addressed here: this covers only edges ALREADY in the staging
-  graph, which were filtered on the QUANTITATIVE Steiger gate. It cannot detect an edge the
-  liability scale would ADMIT that the quantitative gate wrongly rejected. Testing that
-  requires running the liability computation on the 19 Steiger-FALSE edges as well.
+  liability-scale direction calls sit far from the flip boundary: among the 34 edges with a
+  binary endpoint, the only edges prevalence can reach, the smallest margin is 1.92x,
+  whereas a 40-fold prevalence range moves a binary side's summed r^2 by at most 4.7%.
+  Prevalence mis-specification cannot reach that boundary.
+- The 20 continuous-to-continuous edges cannot move with prevalence. They hold the smallest
+  margins in the graph (TC->LDL at 1.06x); 3 sit below 1.5x, of which 0 cross-stage.
+- LIMITATION of this table: it covers only edges ALREADY in the staging graph, which were
+  filtered on the QUANTITATIVE Steiger gate, so it cannot detect an edge the liability scale
+  would ADMIT that the quantitative gate rejected. That needs the liability computation on the
+  4 Bonferroni-significant network edges the quantitative gate called Steiger-FALSE:
+  CAD->LDL, CAD->TC, HF->CAD, T2D->HbA1c.
+  Already computed: HF->CAD (liability scale, step 10a: correct direction FALSE).
+  Step 61d computes it for every network edge with a binary side, with and without the P floor
+  (results/steiger_network_liability.csv; summary in results/steiger_margin_exact.txt, D and E).

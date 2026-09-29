@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -21,12 +21,9 @@ BASE  <- P4_BASE
 INSTR <- file.path(BASE,"data/instruments"); HARM <- file.path(BASE,"data/harmonised")
 RES   <- file.path(BASE,"results")
 
-BIN <- list(
-  CAD   =list(ncase=181522, ncontrol=1047847, prev=0.06),
-  HF    =list(ncase=139533, ncontrol=1054983, prev=0.02),
-  T2D   =list(ncase=74124,  ncontrol=824006,  prev=0.10),
-  Stroke=list(ncase=73652,  ncontrol=1234808, prev=0.05),
-  CKD   =list(ncase=41395,  ncontrol=439303,  prev=0.09))
+# Source-matched case/control counts and base prevalences, shared with step 61 (2026-09-28).
+source(file.path(BASE, "scripts", "lib_steiger_counts.R"))
+BIN <- STEIGER_BIN
 is_bin <- function(x) x %in% names(BIN)
 
 fmt_exp <- function(f) format_data(read.delim(f, stringsAsFactors=FALSE), type="exposure",

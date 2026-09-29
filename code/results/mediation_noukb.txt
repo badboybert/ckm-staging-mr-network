@@ -1,0 +1,29 @@
+=== UK-Biobank-free heart-failure outcome: headline MVMR and mediation (pre-specified) ===
+
+self-check (shipped primary, BMI): product 20.5% [16.2, 25.3], difference 20.9% [7.3, 33.5]
+
+--- outcome: HERMESnoUKB (nSNP 285) ---
+  CAD -> HF | BMI, T2D (b)  +0.304 (se 0.033)   [shipped +0.278]
+  BMI -> HF | others        +0.422 (95% CI +0.327 to +0.518; P = 4.1e-16)   [shipped +0.415]
+  BMI -> HF total (HERMES)    +0.522 (se 0.032)
+    [primary   a=+0.387] proportion mediated: product 23% (17-29%), difference 19% (-3-39%); covariance sweep, product 15-31%
+    [secondary a=+0.422] proportion mediated: product 25% (18-33%), difference 19% (-3-39%); covariance sweep, product 16-35%
+  T2D -> HF | others        +0.014 (95% CI -0.027 to +0.056; P = 0.51)   [shipped +0.011]
+  T2D -> HF total (HERMES)    +0.046 (se 0.018)
+    [primary   a=+0.129] proportion mediated: product 85% (39-317%), difference 70% (-102-178%); covariance sweep, product 35-328%
+    [secondary a=+0.148] proportion mediated: product 97% (47-361%), difference 70% (-102-178%); covariance sweep, product 42-373%
+  criteria: S1 PASS | S2 PASS | S3 PASS  ->  DIRECTIONALLY STABLE
+
+--- outcome: FinnGen (nSNP 283) ---
+  CAD -> HF | BMI, T2D (b)  +0.216 (se 0.036)   [shipped +0.278]
+  BMI -> HF | others        +0.409 (95% CI +0.302 to +0.517; P = 1.1e-12)   [shipped +0.415]
+  BMI -> HF total (FinnGen)    +0.516 (se 0.032)
+    [primary   a=+0.387] proportion mediated: product 16% (10-23%), difference 21% (-4-43%); covariance sweep, product 10-25%
+    [secondary a=+0.281] proportion mediated: product 12% (7-17%), difference 21% (-4-43%); covariance sweep, product 6-19%
+  T2D -> HF | others        +0.028 (95% CI -0.020 to +0.075; P = 0.25)   [shipped +0.011]
+  T2D -> HF total (FinnGen)    +0.058 (se 0.017)
+    [primary   a=+0.129] proportion mediated: product 48% (23-118%), difference 52% (-75-136%); covariance sweep, product 20-126%
+    [secondary a=+0.147] proportion mediated: product 55% (26-135%), difference 52% (-75-136%); covariance sweep, product 23-145%
+  criteria: S1 PASS | S2 PASS | S3 PASS  ->  DIRECTIONALLY STABLE
+
+VERDICT (pre-specified; primary = HERMESnoUKB): STABLE | FinnGen: STABLE

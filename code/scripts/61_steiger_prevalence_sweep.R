@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -28,19 +28,17 @@ if (!nzchar(SHARED_LIB)) SHARED_LIB <- file.path(CKM_ROOT, "_shared")
 # Run: Rscript 61_steiger_prevalence_sweep.R
 # Out: results/steiger_prevalence_sweep.csv  (one row per edge x prevalence combination)
 #      results/steiger_prevalence_sweep.txt  (summary: which edges are direction-stable)
+#      results/steiger_prevalence_40x.csv    (per binary side: summed r^2 at prevalence 0.01 vs 0.40)
 
 suppressMessages({library(TwoSampleMR)})
 BASE  <- P4_BASE
 INSTR <- file.path(BASE, "data/instruments"); HARM <- file.path(BASE, "data/harmonised")
 RES   <- file.path(BASE, "results"); FIG <- file.path(BASE, "figures/data")
 
-# Sample sizes as in 10a_steiger.R; prevalence becomes a swept parameter rather than a constant.
-BIN <- list(
-  CAD    = list(ncase=181522, ncontrol=1047847, base=0.06, grid=c(0.03, 0.045, 0.06, 0.08, 0.10)),
-  HF     = list(ncase=139533, ncontrol=1054983, base=0.02, grid=c(0.01, 0.015, 0.02, 0.035, 0.05)),
-  T2D    = list(ncase=74124,  ncontrol=824006,  base=0.10, grid=c(0.05, 0.075, 0.10, 0.125, 0.15)),
-  Stroke = list(ncase=73652,  ncontrol=1234808, base=0.05, grid=c(0.02, 0.035, 0.05, 0.065, 0.08)),
-  CKD    = list(ncase=41395,  ncontrol=439303,  base=0.09, grid=c(0.05, 0.07, 0.09, 0.12, 0.15)))
+# Case/control counts and base prevalences from the definition 10a_steiger.R also sources
+# (2026-09-28); prevalence becomes a swept parameter rather than a constant.
+source(file.path(BASE, "scripts", "lib_steiger_counts.R"))
+BIN <- lapply(STEIGER_BIN, function(m) c(m, list(base = m$prev)))
 is_bin <- function(x) x %in% names(BIN)
 
 fmt_exp <- function(f) format_data(read.delim(f, stringsAsFactors=FALSE), type="exposure",
@@ -68,6 +66,7 @@ edges <- edges[is_bin(edges$exp) | is_bin(edges$out), c("exp", "out", "cross", "
 cat(sprintf("staging-graph edges involving a binary trait: %d\n", nrow(edges)))
 
 rows <- list(); k <- 0
+rows40 <- list()
 for (i in seq_len(nrow(edges))) {
   exp <- edges$exp[i]; out <- edges$out[i]; key <- paste0(exp, "__", out)
   ef <- file.path(INSTR, paste0(exp, ".clumped.tsv"))
@@ -99,6 +98,16 @@ for (i in seq_len(nrow(edges))) {
   # edges and printed a misleading "grid= 1"; the written rows were always correct.
   n_comb <- length(ge) * length(go)
   fl <- do.call(rbind, rows[(k - n_comb + 1):k])
+  # How far a 40-fold prevalence range (0.01 vs 0.40) moves each binary side's summed r^2 on these
+  # same harmonised SNPs. Measured per edge rather than quoted as one constant (2026-09-28).
+  for (side in c("exposure", "outcome")) {
+    tr <- if (side == "exposure") exp else out
+    if (!is_bin(tr)) next
+    lo <- sum(r_side_at(h, side, tr, 0.01)^2, na.rm=TRUE)
+    hi <- sum(r_side_at(h, side, tr, 0.40)^2, na.rm=TRUE)
+    rows40[[length(rows40) + 1]] <- data.frame(exposure=exp, outcome=out, side=side, trait=tr,
+      r2_prev_001=lo, r2_prev_040=hi, rel_change=abs(hi / lo - 1), stringsAsFactors=FALSE)
+  }
   cat(sprintf("%-16s nSNP=%4d  grid=%2d  direction TRUE in %d/%d combinations%s\n",
       key, nrow(h), nrow(fl), sum(fl$correct_dir), nrow(fl),
       if (length(unique(fl$correct_dir)) > 1) "   <-- FLIPS" else ""))
@@ -106,6 +115,8 @@ for (i in seq_len(nrow(edges))) {
 
 res <- do.call(rbind, rows)
 write.csv(res, file.path(RES, "steiger_prevalence_sweep.csv"), row.names=FALSE)
+r40 <- do.call(rbind, rows40)
+write.csv(r40, file.path(RES, "steiger_prevalence_40x.csv"), row.names=FALSE)
 
 # ---- summary -------------------------------------------------------------------------------
 sink(file.path(RES, "steiger_prevalence_sweep.txt"))
@@ -150,5 +161,11 @@ if (nrow(bad)) {
 } else {
   cat("  none\n")
 }
+j40 <- which.max(abs(r40$rel_change))
+# An upper bound printed to one decimal is rounded up, so it is never below the maximum (2026-09-28).
+cat(sprintf(paste0("\nA 40-fold prevalence range (0.01 vs 0.40) moves a binary side's summed r^2 by at most ",
+                   "%.1f%% (%s->%s, %s side; median %.1f%% over %d binary sides).\n"),
+            ceiling(1000 * abs(r40$rel_change[j40]) - 1e-9) / 10, r40$exposure[j40], r40$outcome[j40], r40$side[j40],
+            100 * median(r40$rel_change), nrow(r40)))
 sink()
-cat("\nwrote results/steiger_prevalence_sweep.{csv,txt}\n")
+cat("\nwrote results/steiger_prevalence_sweep.{csv,txt} and results/steiger_prevalence_40x.csv\n")

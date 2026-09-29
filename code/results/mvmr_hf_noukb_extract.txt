@@ -1,0 +1,3 @@
+primary HF_via_CAD matrix: 285 SNPs; panel alleles resolved for 285
+HERMESnoUKB: 285/285 instruments; missing 0: -
+FinnGen: 283/285 instruments; missing 2: rs17066856, rs42377

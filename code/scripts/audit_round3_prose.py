@@ -19,10 +19,10 @@ Verdict:
 A failing row is a HYPOTHESIS. Read the artifact before acting on it.
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -150,7 +150,7 @@ ROWS = [
     ("10.4-12", "Conclusion lean diabetes", r"lean-diabetes signature", None, None,
      "still in CONCLUSIONS; review asked to move it to the Discussion - open author decision"),
     # ---- 10.5 Figure labels
-    ("10.5-1", "Fig 1a", r"resolved in Fig", r"evaluated in Figure 3", None, ""),
+    ("10.5-1", "Fig 1a", r"resolved in Fig", r"evaluated in (Figure 3|the Results)", None, ""),   # 2026-09-25: CAD->SBP is not in Figure 3
     ("10.5-2", "Fig 1c", None, None, "DECLINED", "Facet split of 1c by outcome scale."),
     ("10.5-3", "Fig 1e", r"per-SD / log-OR", None, None, ""),
     ("10.5-4", "Fig 1g", r"inserts cleanly", r"no backward CAC edge", None, ""),

@@ -50,3 +50,5 @@ TG->T2D          False  intra           5        5  stable
 BASE-PREVALENCE CALLS (the values the shipped analysis uses):
   34 edges at base prevalence; Steiger-correct in 34
   none
+
+A 40-fold prevalence range (0.01 vs 0.40) moves a binary side's summed r^2 by at most 4.7% (TC->CAD, outcome side; median 0.5% over 42 binary sides).

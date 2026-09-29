@@ -10,10 +10,10 @@ ASSERTS the derived value matches what the figure has been drawing, and writes o
 Output: figures/suppfig_data/fig5_source.csv  (panel, row, label, group, b, se, p, source_file)
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -22,7 +22,7 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import csv, io, os, re
+import csv, io, math, os, re, sys
 from statistics import NormalDist
 
 
@@ -46,6 +46,14 @@ def se_from_p(b, p):
 BASE = P4_BASE
 RES = os.path.join(BASE, "results")
 OUT = os.path.join(BASE, "figures", "suppfig_data")
+
+# Taiwan Biobank population comparator (2026-09-28): read from scripts/lib_package.py, the one switch
+# the step-31 summary and the deposit and package builders also read. When False, the
+# KoGES-DM->TWB-Waist row is neither parsed from results/triangulation_summary.txt nor written to panel b
+# of fig5_source.csv, so Supplementary Figure S6b draws seven rows instead of eight. When True, the row
+# is restored exactly as before (step 31 then writes it to triangulation_summary.txt).
+sys.path.insert(0, os.path.join(BASE, "scripts"))
+from lib_package import INCLUDE_TWB
 
 rows = []
 def add(panel, row, label, group, b, se, p, src):
@@ -111,7 +119,8 @@ check("5b KoGES DM->BMI IVW", k_bmi["ivw_b"], -0.043, 5e-3)
 check("5b KoGES DM->BMI WM", k_bmi["wm_b"], -0.090, 5e-3)
 
 H, P = "Hospital biobank", "Population cohort"
-add("b", "BBJ  T2D→BMI (IVW)", "BBJ  T2D→BMI (IVW)", H, bbj["ivw_b"], bbj["ivw_se"], bbj["ivw_p"],
+# 2026-09-28: one space after "BBJ" (the label had two, which printed as a wider gap than in the TPMI row).
+add("b", "BBJ T2D→BMI (IVW)", "BBJ T2D→BMI (IVW)", H, bbj["ivw_b"], bbj["ivw_se"], bbj["ivw_p"],
     "results/network_eas_edges.csv")
 add("b", "TPMI T2D→BMI (IVW)", "TPMI T2D→BMI (IVW)", H, tpmi["ivw_b"], tpmi["ivw_se"], tpmi["ivw_p"],
     "results/network_tpmi_full.csv")
@@ -131,13 +140,15 @@ add("b", "KoGES DM→BMI (WM)", "KoGES DM→BMI (WM)", P, k_bmi["wm_b"], se_from
 add("b", "KoGES DM→Waist (WM)", "KoGES DM→Waist (WM)", P, k_wst["wm_b"], se_from_p(k_wst["wm_b"], k_wst["wm_p"]),
     k_wst["wm_p"], "results/koges_triangulation.csv (wm_b, wm_p; SE implied by wm_p)")
 # The TWB two-sample arm lives only in the triangulation summary; b and P are PARSED from its row.
-_twb = re.search(r"^KoGES-DM->TWB-Waist\s+2smpl\s+DM->Waist\s+(\d+)\s+\S+\s+\S+\s+([-+]?[\d.]+)\s+(\S+)",
-                 io.open(os.path.join(RES, "triangulation_summary.txt"), encoding="utf-8").read(), flags=re.M)
-if not _twb:
-    raise SystemExit("FIG5 PREP: could not parse the KoGES-DM->TWB-Waist row of triangulation_summary.txt")
-_twb_b, _twb_p = float(_twb.group(2)), float(_twb.group(3))
-add("b", "KoGES-DM→TWB-Waist (WM)", "KoGES-DM→TWB-Waist (WM)", P, _twb_b, se_from_p(_twb_b, _twb_p), _twb_p,
-    "results/triangulation_summary.txt (30b_twb_edge_mr.R; wm_b, wm_p; SE implied by wm_p)")
+# Written only when INCLUDE_TWB is True (read from lib_package at the top).
+if INCLUDE_TWB:
+    _twb = re.search(r"^KoGES-DM->TWB-Waist\s+2smpl\s+DM->Waist\s+(\d+)\s+\S+\s+\S+\s+([-+]?[\d.]+)\s+(\S+)",
+                     io.open(os.path.join(RES, "triangulation_summary.txt"), encoding="utf-8").read(), flags=re.M)
+    if not _twb:
+        raise SystemExit("FIG5 PREP: could not parse the KoGES-DM->TWB-Waist row of triangulation_summary.txt")
+    _twb_b, _twb_p = float(_twb.group(2)), float(_twb.group(3))
+    add("b", "KoGES-DM→TWB-Waist (WM)", "KoGES-DM→TWB-Waist (WM)", P, _twb_b, se_from_p(_twb_b, _twb_p), _twb_p,
+        "results/triangulation_summary.txt (KoGES-DM->TWB-Waist row; wm_b, wm_p; SE implied by wm_p)")
 
 add("d", "Fixed-effect IVW", "Fixed-effect IVW", "survives", mfix["ivw_b"], mfix["ivw_se"], mfix["ivw_p"],
     "results/network_eas_meta_fixed.csv")
@@ -155,27 +166,52 @@ _hk_b, _hk_lo, _hk_hi, _hk_p = (float(_hk.group(1)), float(_hk.group(2)),
                                 float(_hk.group(3)), float(_hk.group(4)))
 _hk_se = (_hk_hi - _hk_lo) / (2 * 1.96)          # effective se: b +/- 1.96*se reproduces the HK CI
 check("5d HK b", _hk_b, -0.071, 5e-3)
+# 2026-09-28: this se is NOT the Hartung-Knapp standard error. The HK interval uses a t quantile on k - 1 = 1 df
+# (12.71), so the HK SE is the half-width / 12.71 (~0.026), and b / se in this row does not reproduce its P. The
+# source_file text states what the column holds, so the row cannot be read as a z-test. Both facts are asserted.
+if abs((_hk_lo + _hk_hi) / 2 - _hk_b) > 5e-4:
+    raise SystemExit("FIG5 PREP: the Hartung-Knapp CI is not centred on its b, so b +/- 1.96*se would not draw it")
+_t975_1df = math.tan(math.pi * (0.975 - 0.5))      # t(0.975, df = 1): the Cauchy quantile, 12.706
+_hk_p_t1 = 1 - (2 / math.pi) * math.atan(abs(_hk_b) / ((_hk_hi - _hk_lo) / 2 / _t975_1df))
+if abs(_hk_p_t1 - _hk_p) > 5e-4:
+    raise SystemExit(f"FIG5 PREP: the HK P {_hk_p} is not the two-sided t(1 df) P {_hk_p_t1:.4f} its CI implies")
 add("d", "Hartung–Knapp (conservative)", "Hartung–Knapp (conservative)", "fails",
-    _hk_b, _hk_se, _hk_p, "results/h4_leandiabetes.txt (52_h4_leandiabetes.R)")
+    _hk_b, _hk_se, _hk_p,
+    "results/h4_leandiabetes.txt (Hartung-Knapp b, 95% CI and p; se column = 95% CI half-width / 1.96, so the "
+    "plotted interval equals the Hartung-Knapp CI; HK P from a t distribution on 1 df)")
 
 # ---------- 5c: per-SNP structure of KoGES DM->BMI ----------
-# The per-SNP Wald ratios were reported in the triangulation summary, not written to a CSV. Carry
-# them with the source named, and assert every value the summary DOES state.
+# Per-SNP Wald ratios and their first-order SEs are READ from results/koges_dm_bmi_persnp_wald.csv
+# (2026-09-28); they used to be typed here from a printed run. Only the nearest-gene labels are
+# annotation. The file carries them at 3 dp, and each must EQUAL the 3-dp value in DRAWN_3DP below;
+# every value the triangulation summary states is asserted too.
+GENE = {"rs11658063": "HNF1B", "rs35612982": "CDKAL1", "rs11187138": "HHEX", "rs60808706": "KCNQ1",
+        "rs10811662": "CDKN2A/B", "rs11558471": "SLC30A8", "rs2233580": "PAX4",
+        "rs2074356": "12q24/ALDH2", "rs6567160": "MC4R"}
+DRAWN_3DP = {"rs11658063": (-0.147, 0.038), "rs35612982": (-0.124, 0.018), "rs11187138": (-0.124, 0.032),
+             "rs60808706": (-0.100, 0.025), "rs10811662": (-0.073, 0.023), "rs11558471": (-0.069, 0.033),
+             "rs2233580": (0.007, 0.022), "rs2074356": (0.272, 0.041), "rs6567160": (0.493, 0.043)}
+persnp = rd("koges_dm_bmi_persnp_wald.csv")
+if sorted(r["SNP"] for r in persnp) != sorted(GENE):
+    raise SystemExit(f"FIG5 PREP: koges_dm_bmi_persnp_wald.csv SNPs {sorted(r['SNP'] for r in persnp)} "
+                     f"are not the nine labelled instruments")
+for r in persnp:
+    _wb, _ws = DRAWN_3DP[r["SNP"]]
+    if float(r["wald"]) != _wb or float(r["wald_se"]) != _ws:
+        raise SystemExit(f"FIG5 PREP: 5c {r['SNP']} wald {r['wald']} / se {r['wald_se']} is not the "
+                         f"drawn {_wb} / {_ws}")
 tri = io.open(os.path.join(RES, "triangulation_summary.txt"), encoding="utf-8").read()
-persnp = [("rs11658063", "HNF1B", -0.147, 0.038), ("rs35612982", "CDKAL1", -0.124, 0.018),
-          ("rs11187138", "HHEX", -0.124, 0.032), ("rs60808706", "KCNQ1", -0.100, 0.025),
-          ("rs10811662", "CDKN2A/B", -0.073, 0.023), ("rs11558471", "SLC30A8", -0.069, 0.033),
-          ("rs2233580", "PAX4", 0.007, 0.022), ("rs2074356", "12q24/ALDH2", 0.272, 0.041),
-          ("rs6567160", "MC4R", 0.493, 0.043)]
-for rs, gene, _b, _se in persnp:
+for rs, gene in GENE.items():
     if rs not in tri:
         raise SystemExit(f"FIG5 PREP: {rs} ({gene}) is not named in triangulation_summary.txt")
-if "PAX4 rs2233580 (+0.007)" not in tri:
+_pax4 = next(float(r["wald"]) for r in persnp if r["SNP"] == "rs2233580")
+if "PAX4 rs2233580 (%+.3f)" % _pax4 not in tri:
     raise SystemExit("FIG5 PREP: the PAX4 near-null value is not as stated in the summary")
 BETA, ADI = "β-cell / insulin-secretion", "adiposity"
-for rs, gene, b, se in persnp:
-    add("c", rs, f"{gene} ({rs})", ADI if gene in ("12q24/ALDH2", "MC4R") else BETA, b, se, None,
-        "results/triangulation_summary.txt (29b_koges_diag.R)")
+for r in persnp:
+    rs, gene = r["SNP"], GENE[r["SNP"]]
+    add("c", rs, f"{gene} ({rs})", ADI if gene in ("12q24/ALDH2", "MC4R") else BETA, r["wald"], r["wald_se"], None,
+        "results/koges_dm_bmi_persnp_wald.csv (wald, wald_se)")
 
 # ---------- 5e: both-significant sign divergences ----------
 want_e = {"BMI->HbA1c": (0.23, -0.23), "HbA1c->HF": (0.05, -0.18), "TG->LDL": (0.28, -0.11),

@@ -6,17 +6,18 @@ appearance). The manuscript sources stay in author-date because that is the form
 without renumbering anything; the numbered form is DERIVED here, so the two cannot disagree and
 switching journals is one flag, not a re-edit of every section.
 
-`build_manuscript_docx.py`, `build_submission_v1.py` and `gate_package.py` all call the same
-functions, so the shipped .md, the shipped .docx and the gate's expectation are the same transform
-of the same source by construction.
+`build_manuscript_docx.py`, `build_submission_v1.py`, `build_numbered_refs.py` and `gate_package.py`
+all call the same functions, so the shipped .md, the shipped .docx, the numbered reference list and
+the gate's expectation are the same transform of the same source by construction.
 
-Ordering is `build_numbered_refs.py`'s ordering, imported rather than re-implemented.
+This module is the ONE implementation of the ordering: `build_numbered_refs.py` imports `scan()` and
+`reference_list()` from here (2026-09-28; it used to carry its own copy over four sections only).
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -25,7 +26,7 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import os, re, unicodedata
+import json, os, re, unicodedata
 
 FIG = os.path.join(P4_BASE, "figures")
 
@@ -33,13 +34,25 @@ FIG = os.path.join(P4_BASE, "figures")
 # so it must be here too or a reference cited only in the Conclusions would get no number.
 SECTIONS = ["INTRODUCTION.md", "METHODS.md", "RESULTS.md", "DISCUSSION.md", "CONCLUSIONS.md"]
 
+# The Declarations follow the Conclusions and the List of abbreviations, so a reference cited only
+# there (the Zenodo deposit) is numbered after every body citation and no existing number moves
+# (2026-09-28). They are authored in FRONT_MATTER.md, after its "# Declarations" heading.
+DECLARATIONS_SOURCE = "FRONT_MATTER.md"
+DECLARATIONS_HEADING = "# Declarations"
+
 # Sections whose citations are rewritten. The abstract carries none (CVD forbids them there) and the
-# figure legends do cite, so they are included.
+# figure legends do cite, so they are included. The Declarations are rewritten through
+# convert_declarations(), because only the part of FRONT_MATTER.md after its heading ships as them.
 REWRITE = SECTIONS + ["FIGURE_LEGENDS.md"]
 
 
 def norm(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
+def has_pmid(entry):
+    """A master entry carries a PubMed identifier (software and data deposits do not)."""
+    return bool(re.fullmatch(r"\d{4,9}", (entry.get("pmid") or "").strip()))
 
 
 def _master():
@@ -49,7 +62,50 @@ def _master():
         if mm:
             key, cite, pmid, doi = (x.strip() for x in mm.groups())
             m[key] = dict(cite=cite, pmid=pmid.replace("**", "").strip(), doi=doi)
+    _check_deposit_entry(m)
     return m
+
+
+def _check_deposit_entry(master):
+    """The reference for the Zenodo deposit must carry the record's exact title: the manuscript title
+    plus DEPOSIT.json's record_title_suffix, which is what build_repo.py sends to Zenodo in
+    .zenodo.json. Asserted whenever the bibliography is read, so every builder and the gate refuse a
+    drifted title. (A shortened or replaced title is the defect class that survived longest in these
+    reference lists; refcheck.py compares the same entry against DataCite online.)"""
+    dep_p = os.path.join(os.path.dirname(FIG), "manifest", "DEPOSIT.json")
+    if not os.path.exists(dep_p):
+        return
+    dep = json.load(open(dep_p, encoding="utf-8"))
+    hits = [k for k, v in master.items() if v["doi"] == dep["concept_doi"]]
+    if not hits:
+        return
+    assert len(hits) == 1, f"REFERENCES_MASTER.md: {len(hits)} entries carry the deposit DOI: {hits}"
+    front = open(os.path.join(FIG, "FRONT_MATTER.md"), encoding="utf-8").read()
+    mt = re.search(r"##\s*Title\s*\n\*\*(.+?)\*\*", front, flags=re.S)
+    assert mt, "could not read the manuscript title from FRONT_MATTER.md"
+    record_title = " ".join(mt.group(1).split()) + dep["record_title_suffix"]
+    cite = master[hits[0]]["cite"]
+    assert f". {record_title} [Software]. Zenodo; " in cite, (
+        f"REFERENCES_MASTER.md {hits[0]}: the entry title is not the Zenodo record title\n"
+        f"    record: {record_title}\n    entry:  {cite}")
+    assert not has_pmid(master[hits[0]]), f"{hits[0]}: a software deposit has no PMID"
+
+
+def declarations_text(front_text):
+    """The part of FRONT_MATTER.md that ships as the Declarations (after its heading)."""
+    parts = front_text.split(DECLARATIONS_HEADING, 1)
+    return parts[1] if len(parts) == 2 else ""
+
+
+def _ordered_texts():
+    """(label, text) in manuscript order: the body sections, then the Declarations."""
+    for sec in SECTIONS:
+        p = os.path.join(FIG, sec)
+        if os.path.exists(p):
+            yield sec, _strip(p)
+    p = os.path.join(FIG, DECLARATIONS_SOURCE)
+    if os.path.exists(p):
+        yield "Declarations", declarations_text(_strip(p))
 
 
 # DETECTION regex. The optional parentheses let it recognise "Zheng et al. (2021)" as one token.
@@ -74,23 +130,35 @@ def _strip(p):
     return re.sub(r"<!--.*?-->", "", open(p, encoding="utf-8").read(), flags=re.S)
 
 
-def numbering():
-    """-> (master, ordered_keys, {master_key: number}). Order = first appearance across SECTIONS."""
+def scan():
+    """-> (master, ordered_keys, {master_key: number}, uncited_keys, unmatched_tokens).
+
+    Order = first appearance across SECTIONS and then the Declarations. An explicit "X et al. YYYY"
+    or "X and Y YYYY" token with no master entry is UNMATCHED; a bare "X YYYY" only counts when it
+    resolves, so noise such as "AHA 2023" is ignored."""
     master = _master()
     mnorm = {norm(k): k for k in master}
-    order, seen = [], set()
-    for sec in SECTIONS:
-        p = os.path.join(FIG, sec)
-        if not os.path.exists(p):
-            continue
-        for m in CITE_RE.finditer(_strip(p)):
+    order, seen, unmatched = [], set(), set()
+    for _label, text in _ordered_texts():
+        for m in CITE_RE.finditer(text):
             last = m.group(1) or m.group(3) or m.group(5)
             year = m.group(2) or m.group(4) or m.group(6)
             key = mnorm.get(norm(f"{last} {year}"))
-            if key and key not in seen:
-                seen.add(key)
-                order.append(key)
-    return master, order, {k: i for i, k in enumerate(order, 1)}
+            if key:
+                if key not in seen:
+                    seen.add(key)
+                    order.append(key)
+            elif m.group(1) or m.group(3):
+                unmatched.add(f"{last} {year}")
+    uncited = sorted(k for k in master if k not in seen)
+    return master, order, {k: i for i, k in enumerate(order, 1)}, uncited, sorted(unmatched)
+
+
+def numbering():
+    """-> (master, ordered_keys, {master_key: number}). Order = first appearance across SECTIONS,
+    then the Declarations."""
+    master, order, amap, _uncited, _unmatched = scan()
+    return master, order, amap
 
 
 def to_vancouver(text, amap=None, master=None):
@@ -194,9 +262,50 @@ def bracket_delta(src, out):
             "]": out.count("]") - src.count("]")}
 
 
+def unresolved(text, master=None):
+    """Explicit author-date citations ("X et al. YYYY", "X and Y YYYY") that NO master entry resolves
+    (2026-09-28). unconverted() cannot see these: it reports tokens the master resolves but the rewrite
+    missed, so a citation with no entry at all survives the conversion unchanged and unreported. A bare
+    "X YYYY" is not counted, for the reason scan() gives."""
+    if master is None:
+        master = _master()
+    mnorm = {norm(k) for k in master}
+    left = []
+    for m in CITE_RE.finditer(text):
+        if not (m.group(1) or m.group(3)):
+            continue
+        last = m.group(1) or m.group(3)
+        year = m.group(2) or m.group(4)
+        if norm(f"{last} {year}") not in mnorm:
+            left.append("no reference entry: " + " ".join(m.group(0).split()))
+    return left
+
+
+def convert_declarations(text, amap=None, master=None):
+    """Author-date -> Vancouver for the Declarations, with the same two checks the body sections
+    get: nothing author-date-shaped may survive, and the rewrite may not unbalance any bracket.
+    Raises rather than returning text that would ship a raw 'Name et al. YYYY' -- whether the master
+    resolves that citation or not."""
+    if amap is None or master is None:
+        master, _order, amap = numbering()
+    out = to_vancouver(text, amap, master)
+    left = unconverted(out, master, amap) + unresolved(out, master)
+    if left:
+        raise ValueError(f"Declarations: citations left unconverted -> {left[:5]}")
+    bd = bracket_delta(text, out)
+    if bd["("] != bd[")"] or bd["["] != bd["]"]:
+        raise ValueError(f"Declarations: Vancouver rewrite unbalanced brackets {bd}")
+    return out
+
+
 def reference_list(master, order):
     """Vancouver reference strings, numbered by first appearance, in CVD's stated example format
     (authors. Title. Journal abbrev. Year;Volume(Issue):Pages.) with the DOI appended -- CVD's own
-    "Article within a journal by DOI" example carries a DOI, and the PMID aids the editor."""
-    return [f"{i}. {master[k]['cite']} PMID: {master[k]['pmid']}. https://doi.org/{master[k]['doi']}"
-            for i, k in enumerate(order, 1)]
+    "Article within a journal by DOI" example carries a DOI, and the PMID aids the editor. An entry
+    with no PMID (the software deposit) is printed with its DOI alone, never as "PMID: -"."""
+    out = []
+    for i, k in enumerate(order, 1):
+        r = master[k]
+        pm = f" PMID: {r['pmid']}." if has_pmid(r) else ""
+        out.append(f"{i}. {r['cite']}{pm} https://doi.org/{r['doi']}")
+    return out

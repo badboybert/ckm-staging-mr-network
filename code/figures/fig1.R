@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -16,6 +16,10 @@ if (!nzchar(SHARED_LIB)) SHARED_LIB <- file.path(CKM_ROOT, "_shared")
 # Panels: a DAG (stage-lane flow) · b canonical/control edges · c staging permutation null
 #         d pre-registered falsifiable ledger (Component C) · e concordance robustness
 source(file.path(P4_BASE, "figures", "fig_setup.R"))
+# Typography pass (2026-09-25): tick labels (x and y) are 8 pt in every panel with axes; the theme's 10 pt
+# stays for axis titles. Added per panel, not with patchwork's "&", because "&" would also turn panel a's
+# theme_void axis.text from blank into text. The one exception is panel c's 15-row ledger (6.4 pt).
+TICK8 <- theme(axis.text = element_text(size = 8))
 suppressMessages(library(dplyr))
 D <- file.path(FIG, "data")
 edges <- read.csv(file.path(D, "fig1_edges.csv"), stringsAsFactors = FALSE)
@@ -48,33 +52,52 @@ if (abs(.recomp - PERM_P) > 1e-9)   # both sides exact now; MC-era 5e-4 would hi
   stop(sprintf("Figure 1b: stated perm P = %.5f but the plotted null yields %.5f", PERM_P, .recomp))
 
 # ---------- 1a. staged causal-network DAG (cross-stage edges) ----------
+# Annotation rule (2026-09-25): the node discs are now stage-coloured rounded boxes sized to their 7-pt bold
+# names. The eight stage-2 boxes alternate between two staggered columns in their former top-to-bottom order:
+# in one column, boxes ~11 pt tall would overlap on the 9.3-pt row pitch.
+# Layout fix (2026-09-25): on the evenly spaced columns (x = 0.78 / 1.22) 12 of 27 edges ran BEHIND a third
+# box, and a separated box turns that into a link that is not in the data (BMI->T2D came out of LDL; TG->HF
+# out of eGFR, which has no cross-stage edge). The positions below keep the columns, the order and the curves,
+# and were found by a search over the column x's and every node's height that leaves each edge clear of every
+# box it does not connect (read back from the PDF's own paths). The extra height came from raising the stage
+# headers, running the lanes into the gap under the panel, and moving the key and the stats block (below).
 node_xy <- tibble::tribble(
-  ~node,   ~x, ~y,
-  "BMI",    0,  0,
-  "SBP",    1,  3.2, "HbA1c", 1, 1.7, "T2D", 1, 0, "LDL", 1, -1.4, "TC", 1, -2.8, "TG", 1, -4.2, "HDL", 1, 4.6, "eGFR", 1, -5.6,
-  "CAD",    2,  0.3, "HF", 2, -2.2, "Stroke", 2, 2.6)
+  ~node,   ~x,     ~y,
+  "BMI",    0,    -1.49,
+  "SBP",   1.07,   5.25, "HbA1c", 0.69,  3.40, "T2D", 1.07,  0.50, "LDL", 0.69, -0.10,
+  "TC",    1.07,  -3.20, "TG",    0.69, -5.86, "HDL", 0.69,  5.85, "eGFR", 1.07, -7.20,
+  "CAD",    2,     3.05, "HF",    2,    -1.09, "Stroke", 2,   5.14)
 node_xy$stage <- STAGE[node_xy$node]
+# Box half-widths in points: half the 7-pt bold name (systemfonts: the metrics cairo uses) plus the padding.
+.pad <- 1.5
+node_xy$hw <- systemfonts::string_width(node_xy$node, family=FONT, bold=TRUE, size=7, res=720)/10/2 + .pad
 ce <- edges[edges$cross == "True", ]
 ce <- merge(ce, node_xy[, c("node","x","y")], by.x="exp", by.y="node")
-ce <- merge(ce, node_xy[, c("node","x","y")], by.x="out", by.y="node", suffixes=c("",".e"))
+ce <- merge(ce, node_xy[, c("node","x","y","hw")], by.x="out", by.y="node", suffixes=c("",".e"))
 ce$dir <- ifelse(ce$direction == "backward", "backward", "forward")
 
-# Round-7 C031: pull each edge back from the centre of its target node by the disc radius, in
-# data units (the x lane spacing is 1 unit; a size-8.5 disc is about 0.17 x-units and 0.42
-# y-units on this layout).
-.rx <- 0.11; .ry <- 0.80
-.dx <- ce$x.e - ce$x; .dy <- ce$y.e - ce$y
-.len <- pmax(sqrt((.dx/.rx)^2 + (.dy/.ry)^2), 1e-9)
-ce$x.t <- ce$x.e - .dx/.len
-ce$y.t <- ce$y.e - .dy/.len
+# Round-7 C031: pull each edge back from the centre of its target node so its arrowhead is not
+# hidden under the node.
+# Annotation rule (2026-09-25): the disc-radius ellipse (.rx/.ry) is replaced by the target BOX. Each edge ends
+# where its source->target chord leaves the box, plus a 1.5-pt gap. The chord is taken in points: .px/.py are
+# this layout's points per data unit (measured on the render, with free(pa) in the compose); .hh is the
+# measured box half-height. Re-measure them if the canvas or the row heights change.
+.px <- 132.7; .py <- 6.67; .hh <- 5.5; .gap <- 1.5   # measured: boxes 11.0 pt tall; BMI->CAD centres 265.5 pt apart
+.dx <- (ce$x.e - ce$x)*.px; .dy <- (ce$y.e - ce$y)*.py
+.s  <- pmin((ce$hw + .gap)/pmax(abs(.dx), 1e-9), (.hh + .gap)/pmax(abs(.dy), 1e-9))
+ce$x.t <- ce$x.e - .s*(ce$x.e - ce$x)
+ce$y.t <- ce$y.e - .s*(ce$y.e - ce$y)
 
 pa <- ggplot() +
   # stage lane guides
-  annotate("rect", xmin=-0.45, xmax=0.45, ymin=-6.4, ymax=5.4, fill=STAGE_COL["1"], alpha=0.06) +
-  annotate("rect", xmin= 0.55, xmax=1.45, ymin=-6.4, ymax=5.4, fill=STAGE_COL["2"], alpha=0.06) +
-  annotate("rect", xmin= 1.55, xmax=2.45, ymin=-6.4, ymax=5.4, fill=STAGE_COL["4"], alpha=0.06) +
+  # Layout fix (2026-09-25): lanes -6.4..5.4 -> -8.25..6.8, so the re-spaced boxes sit inside them.
+  annotate("rect", xmin=-0.45, xmax=0.45, ymin=-8.25, ymax=6.8, fill=STAGE_COL["1"], alpha=0.06) +
+  annotate("rect", xmin= 0.55, xmax=1.45, ymin=-8.25, ymax=6.8, fill=STAGE_COL["2"], alpha=0.06) +
+  annotate("rect", xmin= 1.55, xmax=2.45, ymin=-8.25, ymax=6.8, fill=STAGE_COL["4"], alpha=0.06) +
   # Round 7b: at y = 5.9 the HDL disc at the top of the stage-2 column covered "Stage 2".
-  annotate("text", x=c(0,1,2), y=7.25, label=c("Stage 1","Stage 2","Stage 4"), size=FS_T/.pt, fontface=2, colour="grey25") +
+  # Final check (2026-09-25): the stage headers were 11 pt, off the 8 / 10 / 12 scale; 10 pt, like a strip.
+  # Layout fix (2026-09-25): y 7.25 -> 8.0 (5 pt up) to give the lanes that height; still clear of tag a.
+  annotate("text", x=c(0,1,2), y=8.0, label=c("Stage 1","Stage 2","Stage 4"), size=PT(10), fontface=2, colour="grey25") +
   # Round-7 C031: every arrowhead used to land under a node disc (the discs are drawn after the
   # edges and are 8.5 pt across), so a figure whose whole point is DIRECTION showed none. Each
   # edge now stops short of the target node - the shortening is computed in the data units of
@@ -85,21 +108,31 @@ pa <- ggplot() +
   geom_curve(data=ce[ce$dir=="backward",], aes(x=x, y=y, xend=x.t, yend=y.t),
              curvature=-0.28, linewidth=0.7, colour=POS_COL, linetype="21",
              arrow=arrow(length=unit(4.4,"pt"), type="closed")) +
-  geom_point(data=node_xy, aes(x=x, y=y, fill=stage), shape=21, size=9.6, stroke=0.4, colour="white") +
-  geom_text(data=node_xy, aes(x=x, y=y, label=node), size=FS/.pt-1.5, fontface=2, colour="black") +
+  # Annotation rule (2026-09-25): the size-9.6 discs with 6-pt names became boxes around 7-pt names (see above);
+  # the thin white border keeps an edge that passes behind a box visibly interrupted.
+  geom_label(data=node_xy, aes(x=x, y=y, label=node, fill=stage), size=ANNOT, fontface=2, colour="black",
+             border.colour="white", linewidth=0.2, label.r=unit(2, "pt"), label.padding=unit(.pad, "pt")) +
   scale_fill_manual(values=STAGE_COL, guide="none") +
   # Round 7b: drawn as borderless rich text. As an annotate("label") it had grown a box, because
   # ggplot2 4 ignores label.size, and its third line was cut by the panel below.
-  rt_annot(x=-0.5, y=-3.2, hjust=0, vjust=1, size=FS/.pt-0.7, colour="grey15",
+  # Layout fix (2026-09-25): y -3.2 -> -3.9 (4.7 pt down, still inside the lengthened lane), so BMI can sit
+  # lower without its box touching the block.
+  rt_annot(x=-0.5, y=-3.9, hjust=0, vjust=1, size=ANNOT, colour="grey15",
            label=paste0("AHA CKM staging<br>concordance = ",
                         sprintf("%.3f", as.numeric(getv("observed_concordance"))), "<br>",
                         rt_p(PERM_P, "perm. P = "))) +
   # 2026-07-26: "resolved in Fig 3" -> "evaluated in Figure 3". Figure 3 grades these edges; it does
   # not resolve them (HF->CAD is reported as unresolved), so the old label promised more than the
   # figure it points at delivers.
-  annotate("text", x=1.0, y=-7.4, label="red dashed = reverse/feedback association (evaluated in Figure 3)", size=FS/.pt-1.2, colour=POS_COL, hjust=0.5) +
+  # Final check (2026-09-25): CAD->SBP, one of the two dashed edges, appears in no Figure 3 panel; both are
+  # evaluated in the Results (CAD->T2D also in Figure 3d).
+  # Annotation rule (2026-09-25): shortened to the key itself; the figure legend carries the rest.
+  # Layout fix (2026-09-25): moved from under the stage-2 lane (x = 1, y = -7.4) to the empty foot of the
+  # stage-4 lane, where the dashed edges start; the stage-2 boxes now use that depth.
+  annotate("text", x=2.0, y=-7.5, label="red dashed = reverse/feedback", size=ANNOT, colour=POS_COL, hjust=0.5) +
   coord_cartesian(xlim=c(-0.55,2.55), ylim=c(-7.7,7.65), clip="off") +
-  theme_void(base_family=FONT) + theme(plot.margin=margin(4,4,2,4))
+  # Layout pass (2026-09-24): theme_void's own plot.tag drew 'a' plain at 13.2 pt; match the bold FS_TAG of b-g.
+  theme_void(base_family=FONT) + theme(plot.margin=margin(4,4,2,4), plot.tag=element_text(size=FS_TAG, face="bold"))
 
 # ---------- 1b. canonical / control edges (validity) ----------
 ctrl <- data.frame(edge=c("LDL->CAD","BMI->CAD","BMI->T2D","HbA1c->T2D","TG->CAD","HDL->CAD"),
@@ -118,12 +151,13 @@ pb <- ggplot(ci, aes(b, edge, colour=sign)) +
   geom_point(size=2.1) +
   # Round 7b: drawn above the points, the top label ("0.51") was cut by the panel edge and "1.06"
   # reached the next row's interval; the estimates now sit in a fixed right-hand column.
-  geom_text(aes(x=1.52, label=sprintf("%.2f", b)), hjust=1, size=FS/.pt-0.8, colour="black") +
+  geom_text(aes(x=1.52, label=sprintf("%.2f", b)), hjust=1, size=ANNOT, colour="black") +   # annotation rule (2026-09-25): 7.7 -> 7 pt
   scale_colour_manual(values=c(pos=POS_COL, neg=NEG_COL), guide="none") +
   labs(x="MR estimate (per-SD / log-OR)", y=NULL,
        title="Canonical edges recovered (+/- controls)") +
   scale_x_continuous(breaks=c(-0.5, 0, 0.5, 1)) +
-  coord_cartesian(xlim=c(-0.6, 1.55)) + theme_ckm()
+  coord_cartesian(xlim=c(-0.6, 1.55)) + theme_ckm() +
+  TICK8   # Typography pass (2026-09-25): x and y ticks 10 -> 8 pt
 
 # ---------- 1c. staging permutation null ----------
 obs <- as.numeric(getv("observed_concordance")); pp <- PERM_P   # derived + asserted at the top
@@ -131,19 +165,12 @@ pc <- ggplot(perm, aes(concordance)) +
   geom_histogram(bins=40, fill="grey80", colour="white", linewidth=0.15) +
   geom_vline(xintercept=obs, colour=POS_COL, linewidth=0.7) +
   rt_annot(x=obs-0.02, y=Inf, label=paste0(sprintf("observed = %.3f", obs), "<br>", rt_p(pp, "P = ")),
-           colour=POS_COL, hjust=1, vjust=1.4, size=FS/.pt-0.7) +
-  # vjust must clear the "observed" annotation above it (at vjust=1.4 the two collide mid-panel), and
-  # the label must be LEFT-ANCHORED inside xlim — centred at x=0.30 it overran the 0.15 limit and the
-  # leading "la" was clipped.
-  # The null is the EXHAUSTIVE enumeration of every distinct stage labeling, not a Monte-Carlo sample.
-  # The count is read off the plotted vector so this caption cannot drift from what the panel shows —
-  # it previously read "(10,000 shuffles)" and survived the switch to exact enumeration untouched,
-  # because a hardcoded caption is invisible to both mtime staleness and number-vs-source checks.
-  annotate("text", x=0.17, y=Inf,
-           label=sprintf("label-permutation null\n(all %s labellings)", format(nrow(perm), big.mark=",")),
-           colour="grey35", hjust=0, vjust=3.4, size=FS/.pt-0.8, lineheight=0.95) +
+           colour=POS_COL, hjust=1, vjust=1.4, size=ANNOT) +   # annotation rule (2026-09-25): 8 -> 7 pt
+  # Annotation rule (2026-09-25): the on-panel note "label-permutation null (all N labellings)" is removed;
+  # legend b carries it. (It was the one place this script derived the labelling count from the plotted null.)
   labs(x="Cross-stage concordance", y="Permutations", title="AHA staging-order concordance vs chance") +
-  coord_cartesian(xlim=c(0.15,1.02)) + theme_ckm()
+  coord_cartesian(xlim=c(0.15,1.02)) + theme_ckm() +
+  TICK8   # Typography pass (2026-09-25): x and y ticks 10 -> 8 pt
 
 # ---------- 1d. pre-registered falsifiable ledger (Component C) ----------
 vc <- c(CONCORDANT="#2E7D32", INDETERMINATE="grey60", DISCORDANT="#E69F00", DISCORDANT_CAVEATED=POS_COL)
@@ -168,7 +195,7 @@ ledg$verdict <- factor(ledg$verdict, levels=c("CONCORDANT","INDETERMINATE","DISC
 .vshape <- c(CONCORDANT=16, INDETERMINATE=18, DISCORDANT=17, DISCORDANT_CAVEATED=15)
 pd <- ggplot(ledg, aes(bnum, transition, colour=verdict, shape=verdict)) +
   geom_point(size=2) +
-  geom_text(aes(label=sprintf("%.2f", bnum)), hjust=-0.35, size=FS/.pt-1.1, colour="grey30") +
+  geom_text(aes(label=sprintf("%.2f", bnum)), hjust=-0.35, size=ANNOT, colour="grey30") +   # annotation rule (2026-09-25): 6.9 -> 7 pt
   scale_colour_manual(values=vc, name=NULL, labels=.vlab) +
   scale_shape_manual(values=.vshape, name=NULL, labels=.vlab) +
   guides(colour=guide_legend(nrow=2, byrow=TRUE), shape=guide_legend(nrow=2, byrow=TRUE)) +
@@ -176,7 +203,11 @@ pd <- ggplot(ledg, aes(bnum, transition, colour=verdict, shape=verdict)) +
        # invariant #10: "pre-specified", never "pre-registered" (there is no time-stamped registration)
        title=sprintf("Falsifiable staging ledger (%d transitions)", nrow(ledg))) +
   coord_cartesian(xlim=c(0, 1.25)) + theme_ckm(legend="bottom") +
-  theme(legend.text=element_text(size=8), axis.text.y=element_text(size=6.4))
+  # Layout pass (2026-09-24): tighter legend spacing shrinks the empty band this legend leaves under b.
+  # Typography pass (2026-09-25): x ticks 10 -> 8 pt; the 15 row labels stay at 6.4 pt (the row pitch
+  # cannot hold 8 pt) - the one tick-label exception in the figure.
+  theme(legend.text=element_text(size=8), axis.text.x=element_text(size=8), axis.text.y=element_text(size=6.4),
+        legend.box.spacing=unit(2,"pt"), legend.key.spacing.y=unit(1,"pt"), legend.margin=margin(0,0,0,0))
 
 # ---------- 1e. concordance robustness across thresholds ----------
 # Both rows are DERIVED, never typed. The genome-wide-strict pair is parsed out of the analysis
@@ -193,15 +224,18 @@ rob <- data.frame(thr=c("Genome-wide-\nstrict threshold","Bonferroni\n(bidirecti
                   conc=c(.gw_conc, obs), p=c(.gw_p, pp), x=c(1,2))
 pe <- ggplot(rob, aes(x, conc)) +
   geom_hline(yintercept=0.5, linetype="dashed", colour="grey65", linewidth=0.3) +
-  annotate("text", x=1.5, y=0.525, vjust=0, label="chance (0.5)", size=FS/.pt-1, colour="grey55") +
+  # Typography pass (2026-09-25): "chance (0.5)" -> "null mean (0.5)". The line is the label-permutation
+  # null's mean, which is how Figure 4a names the same line.
+  # Annotation rule (2026-09-25): this label and the value labels below 7.15 -> 7 pt (ANNOT).
+  annotate("text", x=1.5, y=0.525, vjust=0, label="null mean (0.5)", size=ANNOT, colour="grey55") +
   geom_point(size=2.6, colour=POS_COL) +
-  rt_text(aes(label=paste0(sprintf("%.3f", conc), "<br>", rt_p(p))), vjust=-0.3, size=FS/.pt-1) +
+  rt_text(aes(label=paste0(sprintf("%.3f", conc), "<br>", rt_p(p))), vjust=-0.3, size=ANNOT) +
   scale_x_continuous(breaks=c(1,2), labels=rob$thr) +
   labs(x=NULL, y="Cross-stage\nconcordance", title="Robust to edge-inclusion threshold") +   # round 7c: cleared the tag
   # ylim upper must clear the TWO-LINE label drawn above a point at y = 1.000. At 1.08 the top line
   # ("1.000") was sliced by the panel edge in both the PNG and the PDF.
   coord_cartesian(xlim=c(0.6,2.4), ylim=c(0.45,1.32)) + theme_ckm() +
-  theme(axis.text.x=element_text(size=8))
+  TICK8     # Typography pass (2026-09-25): y ticks 10 -> 8 pt (x ticks were already 8)
 
 # ---------- 1f. constrained-null battery: how far the staging claim goes (E2) ----------
 # THE CEILING PANEL. The concordance beats a label permutation (the stage labels are not
@@ -250,9 +284,12 @@ pf <- ggplot(cn, aes(p, null, colour=verdict, shape=verdict)) +
   # Round 7b: at vjust -1.2 "P = 1.00" sat on the row above and "P = 0.27" crossed the 0.05 line.
   # Labels now sit beside their own point; the P = 1.00 point is at the right edge, so its label goes
   # below-left, clear of the degree-preserving row.
+  # Final check (2026-09-25): beside its point, "P = 0.27" ran ~1 pt past the panel's right edge once the 8-pt
+  # row labels narrowed the panel; the middle label now sits above its point (still clear of the 0.05 line).
   rt_text(aes(label=rt_p(p, "P = ", dec = 2),   # the prose states the ceiling P to two decimals (0.27)
-              hjust=ifelse(p > 0.5, 1.12, -0.25), vjust=ifelse(p > 0.5, 1.6, 0.5)),
-          size=FS/.pt-1.3, colour="black") +
+              hjust=ifelse(p > 0.5, 1.12, ifelse(p > 0.05, 0.5, -0.25)),
+              vjust=ifelse(p > 0.5, 1.6, ifelse(p > 0.05, -0.9, 0.5))),
+          size=ANNOT, colour="black") +   # annotation rule (2026-09-25): 6.3 -> 7 pt
   scale_colour_manual(values=c("exceeded"="#2E7D32","NOT exceeded"=POS_COL,"uninformative"=NULL_COL),
                       name=NULL) +
   scale_shape_manual(values=c("exceeded"=16,"NOT exceeded"=17,"uninformative"=15), name=NULL) +
@@ -263,16 +300,29 @@ pf <- ggplot(cn, aes(p, null, colour=verdict, shape=verdict)) +
   # plotting area visibly narrower than the rows above it.
   scale_y_discrete(labels=c("Label permutation"="Label\npermutation",
                             "Degree-preserving rewiring"="Degree-preserving\nrewiring",
-                            "Phenotype-class permutation"="Phenotype-class\npermutation")) +
-  annotate("text", x=0.05, y=3.85, label="P = 0.05", size=FS/.pt-1.6, colour="grey45", hjust=-0.1, vjust=1) +
+                            "Phenotype-class permutation"="Phenotype-class\npermutation"),
+                   expand=expansion(0)) +   # Typography pass (2026-09-25): see the ylim note below
+  # Typography pass (2026-09-25): was FS/.pt-1.6 = 5.45 pt; no text below 6 pt.
+  # Typography pass (2026-09-25): y 3.85 -> 3.45, just under the new ylim ceiling (3.5, no y expansion), so
+  # the label keeps its place at the top of the dashed line.
+  # Annotation rule (2026-09-25): 6 -> 7 pt (ANNOT).
+  annotate("text", x=0.05, y=3.45, label="P = 0.05", size=ANNOT, colour="grey45", hjust=-0.1, vjust=1) +
   # The robustness figures (LOO / drop-SBP+Stroke / bootstrap CI) are stated in the FIGURE LEGEND,
   # not on-panel: at this width the two-line annotation printed straight over the grey lollipop.
   # They are still derived here so the legend and the panel cannot drift apart:
   #   min LOO = rob2$concordance, drop SBP+Stroke, bootstrap CI = gb("ci_lo")/gb("ci_hi").
-  coord_cartesian(ylim=c(0.5,3.9), clip="off") +
+  # Typography pass (2026-09-25): at 8 pt the three two-line row labels touched (15.4 pt row pitch for
+  # 15.7 pt of ink). The discrete scale's default expansion added 0.6 units of blank above and below
+  # ylim (4.6 units in all); with no y expansion (scale_y_discrete above; x keeps its default) and
+  # explicit limits the same panel holds the rows ~23 pt apart, still leaving room below the bottom
+  # row for its below-left "P = 1.00" label.
+  coord_cartesian(ylim=c(0.4,3.5), clip="off") +
   guides(colour=guide_legend(nrow=1), shape=guide_legend(nrow=1)) +
   labs(x="P vs each null (log scale)", y=NULL) +
-  theme_ckm(legend="bottom") + theme(axis.text.y=element_text(size=6.6, lineheight=0.85))
+  # Typography pass (2026-09-25): ticks 6.6 (y) and 10 (x) -> 8 pt; legend 10 -> 8 pt, the size of panel
+  # c's legend, so the figure's two legends share one size.
+  theme_ckm(legend="bottom") + TICK8 +
+  theme(axis.text.y=element_text(size=8, lineheight=0.85), legend.text=element_text(size=8))
 
 # ---------- 1g. inserting the missing subclinical stage-3 tier (CAC) ----------
 cac <- read.csv(file.path(D, "fig1_cac_staging.csv"), stringsAsFactors=FALSE)
@@ -292,26 +342,36 @@ cac$lab <- ifelse(is.na(cac$p) | cac$p=="", sprintf("%.3f", cac$concordance),
 pg <- ggplot(cac, aes(network, concordance)) +
   geom_col(width=0.6, fill="#8DA0CB") +
   geom_hline(yintercept=0.5, linetype="dashed", colour="grey60", linewidth=0.3) +
-  rt_text(aes(label=lab), vjust=-0.2, size=FS/.pt-1.4) +
-  # Round 4 (T2-6) asked for this caveat to be enlarged or shortened. Raised from FS/.pt-1.6 to the
-  # size the bar-value labels use, and re-checked in the PNG for a collision with the bars.
-  annotate("text", x=2, y=0.30, size=FS/.pt-1.4, colour="grey30", lineheight=0.9,
-           label="no backward CAC edge\namong the directions tested") +
+  rt_text(aes(label=lab), vjust=-0.2, size=ANNOT) +   # annotation rule (2026-09-25): 6 -> 7 pt
+  # Annotation rule (2026-09-25): the on-panel caveat "no backward CAC edge among the directions tested"
+  # (round 4, T2-6) is removed; legend g carries it.
   coord_cartesian(ylim=c(0,1.34)) +
   labs(x=NULL, y="Cross-stage\nconcordance") +
-  theme_ckm() + theme(axis.text.x=element_text(size=8))
+  theme_ckm() + TICK8   # Typography pass (2026-09-25): y ticks 10 -> 8 pt (x ticks were already 8)
 
 # ---------- compose ----------
 # panel order: a DAG · b permutation-null · c falsifiable ledger · d threshold-robustness ·
 #              e control-strip · f constrained-null battery (the ceiling) · g CAC stage-3 tier
 # The DAG needs a tall row: squeezing it to 1.02 to fit the 4th row crushed the Stage-2 node column
 # and pushed the red-dashed caption onto the eGFR node. Give it back its height and grow the canvas.
-# f|g are inset to ~80% width via a nested spacer row so the composite reads with an even margin.
-# plot_spacer() does NOT consume a tag letter, so f and g keep their letters.
+# Layout pass (2026-09-24): f|g were inset by a nested spacer row, (plot_spacer() | pf | pg | plot_spacer())
+# with widths 0.12/1/1.25/0.12. That did not give an even margin: tag f sat at x = 86 pt against 11 for
+# the other tags, with 86 pt blank on the left and 36 on the right. f and g now fill the row.
+# free(pf, "space", "l") lets f's two-line y labels hang into the gutter so f's axis lines up with b and d;
+# free(..., "label", "b") pulls f's x title up to its ticks (g's two-line bar labels set the row's depth).
+# Only pf is freed: free() on the LAST plot of a nested row crashes patchwork 1.3.2.
 # Do NOT use a patchwork `design` grid for this: it forces ONE shared column grid across every row.
 # Round 7b: g widened so its three two-line bar labels no longer touch.
-row_fg <- (plot_spacer() | pf | pg | plot_spacer()) + plot_layout(widths=c(0.12, 1, 1.25, 0.12))
-fig1 <- (pa) / (pc | pd) / (pe | pb) / row_fg +
+# Typography pass (2026-09-25): at 8 pt f's widest row label ("Degree-preserving", 66 pt) no longer fits the
+# gutter left of the b/d axis. Moving that shared axis right reopened the band after tags b and d, so only
+# f's PANEL is freed ("panel"): its labels keep their width and its axis sits right of b/d's.
+row_fg <- (free(free(pf, "panel", "l"), "label", "b") | pg) + plot_layout(widths=c(1, 1.25))
+# Layout pass (2026-09-24): free(pa, side="lr") lets the axis-less DAG use the gutter the rows below keep
+# for their y axes, so the lanes start ~34 pt after tag a instead of ~76 (.rx above is rescaled to match).
+# free(pc, "label", "l") lets b's 'Permutations' sit at its ticks instead of in the column set by d's
+# two-line title. "label", not "space": "space" would shrink the shared column.
+row_bc <- (free(pc, "label", "l") | pd)
+fig1 <- free(pa, side="lr") / row_bc / (pe | pb) / row_fg +
   plot_layout(heights=c(1.16, 1.06, 0.84, 0.74)) +
   plot_annotation(tag_levels="a", theme=theme(plot.tag=element_text(size=FS_TAG, face="bold")))
 save_fig(fig1, "Figure1", 170, 224)

@@ -33,10 +33,10 @@ Environment overrides (for the mutation ladder, which must point this at COPIES)
 Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r7.py
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -202,6 +202,33 @@ ALLTXT = "\n".join(SURF.values())
 PALL = "\n".join(PSURF.values())
 F = json.load(open(os.path.join(BASE, "manifest", "CANONICAL_FACTS.json"), encoding="utf-8"))
 
+# 28 September 2026: round 11 (author-approved) deliberately changed several states this letter quotes or
+# pins - the Taiwan Biobank comparator and Reference 47 removed (48-56 became 47-55, the deposit is 56), the
+# Introduction's clinical question, the Research Insights 80% highlight, the cover letter's treatment
+# clauses, the Figure 2 "common driver" label, the title page, the Declarations and the Additional-file
+# table. Each such check now reads v4.6, the last package that carried the round-7 state, by FIXED path
+# (as round 10 pinned v4.5), and asserts the round-11 successor against the live package while refusing
+# the retired wording.
+P46 = os.path.join(ROOT, "submission package v4.6")
+_P46C = {}
+
+
+def p46(rel):
+    """One file of package v4.6, read with the live package's readers (cached). A missing file raises."""
+    if rel not in _P46C:
+        p = os.path.join(P46, *rel.split("/"))
+        e = os.path.splitext(p)[1].lower()
+        _P46C[rel] = (io.open(p, encoding="utf-8", errors="replace").read() if e in (".md", ".txt", ".csv")
+                      else docx_text(p) if e == ".docx" else xlsx_text(p) if e == ".xlsx" else pdf_text(p))
+    return _P46C[rel]
+
+
+def docx_units(p):
+    """The paragraphs and table cells of a .docx, as docx_text joins them, kept as a list."""
+    import docx
+    d = docx.Document(p)
+    return [q.text for q in d.paragraphs] + [c.text for t in d.tables for r in t.rows for c in r.cells]
+
 
 def md(rel, surf=None):
     return (surf or SURF).get(rel, "")
@@ -270,13 +297,32 @@ check("§0 every package file is either read as text or classified as binary (pn
       and all(os.path.splitext(o)[1].lower() in (".png", ".zip", ".lock") for o in OTHER), f"{OTHER}")
 check("§0 the docx reader recovered real content (manuscript .docx carries the Additional-file table)",
       "Additional file" in MAN_DOCX and "Research Insights" in MAN_DOCX)
+# 28 September 2026: round 11 removed the Taiwan Biobank S1 row, which held the workbook's only "Waist
+# circumference" - the string this probe read. The probe now reads a cell that ships (the European CKD
+# source row), and still proves the reader on the old string: the same reader recovers it from the v4.6
+# workbook, and it is gone from this one.
 check("§0 the xlsx reader recovered real content",
-      "Waist circumference" in md("04_supplementary/Supplementary_Tables.xlsx"))
+      "CKDGen (Wuttke)" in md("04_supplementary/Supplementary_Tables.xlsx")
+      and "Waist circumference" in p46("04_supplementary/Supplementary_Tables.xlsx")
+      and "Waist circumference" not in md("04_supplementary/Supplementary_Tables.xlsx"))
 _pdfs = {k: len(v) for k, v in SURF.items() if k.endswith(".pdf")}
 check("§0 all 12 figure PDFs read, each in the plausible 200–8,000 char band",
       len(_pdfs) == 12 and all(200 <= n <= 8000 for n in _pdfs.values()), f"{_pdfs}")
 check("§0 the previous package was read as fully (so its phrases can prove the absence checks live)",
       len(PSURF) >= 60 and "East-Asian-underpowered" in md("01_manuscript/CONCLUSIONS.md", PSURF))
+# 28 September 2026: v4.6 is now a frozen baseline this verifier reads for every claim round 11 superseded,
+# so it must still be the package that shipped: every row of its own manifest matches in md5 and size, and
+# the manifest covers the whole folder.
+_man46 = io.open(os.path.join(P46, "MANIFEST_checksums.txt"), encoding="utf-8").read()
+_rows46 = re.findall(r"^([0-9a-f]{32})\s+(\d+)\s+(\S.*?)\s*$", _man46, flags=re.M)
+_bad46 = [f for h, n, f in _rows46 if not os.path.isfile(os.path.join(P46, f))
+          or os.path.getsize(os.path.join(P46, f)) != int(n) or md5f(os.path.join(P46, f)) != h]
+_n46h = re.search(r"— (\d+) files", _man46.split("\n")[0])
+_f46 = sorted(os.path.relpath(p, P46).replace("\\", "/") for p in glob.glob(os.path.join(P46, "**", "*"), recursive=True)
+              if os.path.isfile(p) and not p.endswith("MANIFEST_checksums.txt"))
+check("§0 the frozen v4.6 package, read for the claims round 11 superseded, matches its own manifest",
+      _n46h and int(_n46h.group(1)) == len(_rows46) > 90 and not _bad46 and sorted(f for _, _, f in _rows46) == _f46,
+      f"{len(_rows46)} rows; mismatched {_bad46[:3]}")
 check("§0 the review was read: 8 mandatory items and a 19-row prose table",
       any(t[0][:2] == ["#", "Issue"] and len(t) - 1 == 8 for t in REV_TABLES)
       and any(t[0][:2] == ["Location", "Original"] and len(t) - 1 == 19 for t in REV_TABLES))
@@ -403,13 +449,41 @@ def ref_entry(n, refs=None):
 
 
 # ================================== blockquotes ==================================================
-_miss = [q[:60] for q in QUOTES if not any(norm(q) in t for t in SHIPPED_MD.values())]
-check(f"§Q every one of the letter's {len(QUOTES)} '> ' quotations occurs verbatim in a shipped "
-      f"01_manuscript/ or 02_cover_declarations/ .md", QUOTES and not _miss, f"{_miss}")
+# 28 September 2026: round 11 reworded two sentences this letter quotes (the Introduction's clinical
+# question; the Packer clause, whose reference number moved when Reference 47 was dropped). The letter
+# keeps its quotations - they record what round 7 shipped - and follows each with a dated note quoting the
+# shipped successor. A quotation so marked must have been verbatim in v4.6 (.md and .docx), must ship
+# nowhere now, and its successor must ship in a .md and a .docx; every other quotation must still ship. So
+# a note cannot excuse a live quotation, and deleting a note re-imposes the live requirement.
+_SUP = dict(re.findall(r'^> (.+)\n\s*\n\*\*\[28 September 2026: superseded — the shipped text now reads "([^"]+)"',
+                       LETC, flags=re.M))
+_LIVEQ = [q for q in QUOTES if q not in _SUP]
+_miss = [q[:60] for q in _LIVEQ if not any(norm(q) in t for t in SHIPPED_MD.values())]
+# 28 September 2026 (r7 non-vacuity review): these two labels said "every one of the letter's 12 quotations
+# not dated superseded" and "every quotation", while both checks read only the 10 without a superseded note.
+# The labels now name the total and the subset separately. The subset's size goes in the detail, not the
+# label: a label that interpolated it would rename the check whenever a note is added or deleted. A letter
+# whose every quotation carried a note would leave nothing to check, so an empty subset fails.
+check(f"§Q of the letter's {len(QUOTES)} '> ' quotations, each one not dated superseded occurs verbatim in a "
+      f"shipped 01_manuscript/ or 02_cover_declarations/ .md", QUOTES and _LIVEQ and not _miss,
+      f"checked={len(_LIVEQ)} superseded={len(_SUP)} missing={_miss}")
 _twins = {k: norm(v) for k, v in SURF.items() if k.endswith(".docx")}
-_nodocx = [q[:60] for q in QUOTES if not any(norm(q) in t for t in _twins.values())]
-check("§Q every quotation also reaches a shipped .docx (the representation the journal reads)",
-      QUOTES and not _nodocx, f"{_nodocx}")
+_nodocx = [q[:60] for q in _LIVEQ if not any(norm(q) in t for t in _twins.values())]
+check("§Q each quotation not dated superseded also reaches a shipped .docx (the representation the journal reads)",
+      QUOTES and _LIVEQ and not _nodocx, f"checked={len(_LIVEQ)} missing={_nodocx}")
+_P46FRONT = {os.path.relpath(p, P46).replace("\\", "/"): None
+             for sub in ("01_manuscript", "02_cover_declarations") for e in ("md", "docx")
+             for p in glob.glob(os.path.join(P46, sub, f"*.{e}"))}
+_p46md = [norm(p46(k)) for k in _P46FRONT if k.endswith(".md")]
+_p46dx = [norm(p46(k)) for k in _P46FRONT if k.endswith(".docx")]
+_ALLN = norm(ALLTXT)
+_supbad = [q[:60] for q, s in _SUP.items()
+           if not (any(norm(q) in t for t in _p46md) and any(norm(q) in t for t in _p46dx)
+                   and norm(q) not in _ALLN and len(s) >= 30 and norm(s) != norm(q)
+                   and any(norm(s) in t for t in SHIPPED_MD.values()) and any(norm(s) in t for t in _twins.values()))]
+check("§Q each quotation dated superseded (28 September 2026) was verbatim in v4.6 (.md and .docx), ships nowhere "
+      "now, and the successor its note quotes ships in a .md and a .docx",
+      _SUP and _p46md and _p46dx and not _supbad, f"superseded={len(_SUP)} failing={_supbad}")
 
 # ================================== 2. mandatory corrections =====================================
 _items = re.findall(r"^\*\*Item (\d+) — .*?\. (Done|Declined)\b", LETC, flags=re.M)
@@ -697,14 +771,31 @@ check("§3 Abstract: the 80% sentence opens 'in MVMR' and names the referent; 'i
 _t2 = lint(r'"(the total association was compatible with substantial, imprecisely quantified CAD mediation)"')
 check("§3 Abstract: the T2D sentence quoted in the note is in the Abstract", _t2 and _t2.group(1) in ABS)
 _bp = lint(r'"(In the specified model, ~80% of the BMI–HF association was not CAD-mediated\.)"')
-check("§3 Research Insights: 'bypasses' replaced by the quoted highlight", _bp and _bp.group(1) in RI)
+# 28 September 2026: round 11 wrote "an estimated 80%" for "~80%" in this highlight. The quoted round-8
+# wording is checked against v4.6, the last package that shipped it; the successor, which the letter's
+# dated note quotes, against the live row and its .docx twin; and the retired wording must be gone.
+_bp11 = lint(r'~80% of the BMI–HF association was not CAD-mediated\."[^"]{0,80}?\[28 September 2026: superseded — '
+             r'the shipped text now reads "([^"]+)"')
+_ri46 = p46("01_manuscript/RESEARCH_INSIGHTS.md")
+check("§3 Research Insights: 'bypasses' replaced by the quoted highlight (v4.6), now by its round-11 successor",
+      _bp and _bp.group(1) in _ri46 and _bp.group(1) not in RI and _bp.group(1) not in MAN_DOCX
+      and _bp11 and _bp11.group(1) != _bp.group(1) and _bp11.group(1) in RI and _bp11.group(1) in MAN_DOCX
+      and "bypasses" not in RI, f"{_bp11 and _bp11.group(1)}")
 _ip = paras(INTRO)
 _ix = next((i for i, p in enumerate(_ip) if p.startswith("The network comprises")), -1)
 _q_intro = next((q for q in QUOTES if q.startswith("The clinically decisive question")), "")
 _old_ip = paras(md("01_manuscript/INTRODUCTION.md", PSURF))
-check("§3 Introduction: split before 'The network comprises', the decisive question in the paragraph before",
-      _ix > 0 and _q_intro and _q_intro in _ip[_ix - 1]
-      and not any(p.startswith("The network comprises") for p in _old_ip), f"idx={_ix}")
+# 28 September 2026: round 11 reworded the sentence ("A clinically important question ..."). The split and
+# the R7 sentence are checked in v4.6, the successor (from the letter's dated note) in the live paragraph
+# before the split, and the R7 wording must be gone from the live Introduction.
+_s_intro = _SUP.get(_q_intro, "")
+_ip46 = paras(p46("01_manuscript/INTRODUCTION.md"))
+_ix46 = next((i for i, p in enumerate(_ip46) if p.startswith("The network comprises")), -1)
+check("§3 Introduction: split before 'The network comprises', the clinical question in the paragraph before "
+      "(the R7 sentence through v4.6, its round-11 successor now)",
+      _ix > 0 and _q_intro and _s_intro and norm(_s_intro) in norm(_ip[_ix - 1]) and norm(_q_intro) not in norm(INTRO)
+      and _ix46 > 0 and norm(_q_intro) in norm(_ip46[_ix46 - 1])
+      and not any(p.startswith("The network comprises") for p in _old_ip), f"idx={_ix} idx46={_ix46}")
 _rp1 = next((p for p in paras(RESU) if not p.startswith("#")), "")
 check("§3 Results opening: the biology comes first and the battery is referred to Methods in one sentence",
       "The dominant biological pattern was adiposity-centred" in _rp1
@@ -757,8 +848,20 @@ _cov_n = norm(COVER)
 _rev_cov = [r[2] for r in _rev_prose[1:] if r[0].startswith("Cover letter")]
 _rc = [re.search(r"“([^”]+)”", x).group(1).rstrip(".") for x in _rev_cov]
 _expand = lambda s: s.replace("HF", "heart failure").replace("CAD", "coronary disease")
-check("§3 Cover letter: both recommended wordings are in the cover letter (HF/CAD spelled out)",
-      len(_rc) == 2 and all(_expand(x) in _cov_n or x in _cov_n for x in _rc), f"{_rc}")
+# 28 September 2026: round 11 removed both treatment clauses from the cover letter (the glycaemic-treatment
+# clause and the weight-loss-trial clause). R7's claim is checked in v4.6, the last cover letter that
+# carried both; the live letter must keep the prioritisation stem of the first wording, say that therapies
+# were not compared, and carry neither clause in the .md or the .docx.
+_cov46 = norm(p46("02_cover_declarations/COVER_LETTER.md"))
+_cov_dx = norm(md("02_cover_declarations/COVER_LETTER.docx"))
+_stem = _expand(_rc[0]).split(", ")[0] if _rc else ""
+_tails = ([_rc[0].split(", ", 1)[1], _rc[1]] if len(_rc) == 2 and ", " in _rc[0] else [])
+check("§3 Cover letter: both recommended wordings were in the v4.6 cover letter (HF/CAD spelled out); round 11 "
+      "removed both clauses and keeps the prioritisation stem with 'therapies were not compared'",
+      len(_rc) == 2 and all(_expand(x) in _cov46 or x in _cov46 for x in _rc)
+      and len(_tails) == 2 and not any(_expand(t) in c or t in c for t in _tails for c in (_cov_n, _cov_dx))
+      and _stem.startswith("the genetics prioritise") and _stem in _cov_n and _stem in _cov_dx
+      and "therapies were not compared" in _cov_n and "therapies were not compared" in _cov_dx, f"{_rc}")
 for _ph in ("direction of travel", "rather than glycaemia, as the lever"):
     check(f"§3 Cover letter: '{_ph}' is gone (and was in the {PREV_VERSION} cover letter)",
           _ph in REV_TXT and absent_everywhere(_ph)[0]
@@ -801,23 +904,70 @@ _lcb = lint(r'only the methodological staging-bound paragraph opens with "([^"]+
 check("§4 (2) exactly one Results/Discussion paragraph opens on a flagged term, and it is the named one",
       _lcb and len(_flag) == 1 and _flag[0].startswith(_lcb.group(1)), f"{_flag}")
 _f4t = lint(r'the Figure 4 legend title is "([^"]+)"')
-check("§4 (5) the Figure 4 legend title is as quoted",
-      _f4t and f"**Figure 4 | {_f4t.group(1)}.**" in LEG, _f4t and _f4t.group(1))
+# Round 10 superseded the R7 title ("biological directions" implied more than the displayed test).
+# The R7 quote is checked against v4.5, the last package that carried it, and the successor against
+# the live legend, so neither a revert nor a silent third wording can pass.
+_leg45 = io.open(os.path.join(ROOT, "submission package v4.5", "01_manuscript", "FIGURE_LEGENDS.md"),
+                 encoding="utf-8").read()
+check("§4 (5) the Figure 4 legend title is as quoted (v4.5), and its round-10 successor ships",
+      _f4t and f"**Figure 4 | {_f4t.group(1)}.**" in _leg45
+      and "**Figure 4 | Cross-ancestry portability: shared directional MR signals, uncertain topology.**" in LEG,
+      _f4t and _f4t.group(1))
 check("§4 (6) the kidney paragraph names the open question and the limitations end on the next tests",
       "whether adiposity carries more kidney risk in East Asians is a question" in _anc
       and _dp_[-1].split(". ")[-1].startswith("The decisive next tests") if _dp_ else False)
 _old_refs = md("01_manuscript/REFERENCES_NUMBERED.md", PSURF)
-check("§4 Reference 53 is Packer, the list is unchanged (no haemodynamic source added; 23, 24, 47, 54, 55 as before)",
-      "Packer" in ref_entry(53) and [ref_entry(i) for i in range(1, 57)] == [ref_entry(i, _old_refs) for i in range(1, 57)]
-      and all(ref_entry(i) for i in (23, 24, 47, 54, 55)))
-check("§4 References 54–55 stay context: 'Those trials came first' beside [54,55]",
-      "[54,55]" in DISC and "Those trials came first" in DISC)
+
+
+def ref_no(pattern, refs=None):
+    """The number of the ONE reference entry whose text matches `pattern` (None unless exactly one does)."""
+    hits = [int(m.group(1)) for m in re.finditer(r"^(\d+)\. (.+)$", refs if refs is not None else REFS, flags=re.M)
+            if re.search(pattern, m.group(2))]
+    return hits[0] if len(hits) == 1 else None
+
+
+# 28 September 2026: round 11 dropped Reference 47 (Wei et al., the Taiwan Biobank) with the comparator, so
+# 48-56 became 47-55, and appended the code deposit as 56. R7's claim - Packer at 53, the list unchanged
+# from the reviewed package - is checked in v4.6, the last list it described. The live list must be
+# EXACTLY v4.6's without Wei plus one new last entry, the deposit: so no haemodynamic source (or anything
+# else) was added, and the retired Wei entry cannot return.
+_refs46 = p46("01_manuscript/REFERENCES_NUMBERED.md")
+_disc46 = p46("01_manuscript/DISCUSSION.md")
+_n46 = len(re.findall(r"^\d+\. ", _refs46, flags=re.M))
+_wei46 = ref_no(r"^Wei CY", _refs46)
+# 29 September 2026: round 11 also wrote three abbreviated page ranges in full (512-25 -> 512-525, 304-14 ->
+# 304-314 and one more); v4.6's entries are compared with their ranges expanded, so that and nothing else may differ.
+_full_pp = lambda e: re.sub(r":(\d+)-(\d+)\.", lambda m: f":{m.group(1)}-{m.group(1)[:len(m.group(1)) - len(m.group(2))]}"
+                           f"{m.group(2)}." if len(m.group(2)) < len(m.group(1)) else m.group(0), e)
+_expect = [_full_pp(ref_entry(i, _refs46)) for i in range(1, _n46 + 1) if i != _wei46]
+check(f"§4 Reference 53 was Packer and the list unchanged from {PREV_VERSION} through v4.6; round 11 dropped only "
+      "Wei [47] (Taiwan Biobank) and appended only the deposit [56], so Packer is 52 (no haemodynamic source added)",
+      "Packer" in ref_entry(53, _refs46) and _n46 == 56
+      and [ref_entry(i, _refs46) for i in range(1, 57)] == [ref_entry(i, _old_refs) for i in range(1, 57)]
+      and all(ref_entry(i, _refs46) for i in (23, 24, 47, 54, 55))
+      and _wei46 == 47 and "Taiwan Biobank" in ref_entry(47, _refs46)
+      and _refn == list(range(1, len(_expect) + 2)) and [ref_entry(i) for i in range(1, len(_expect) + 1)] == _expect
+      and "Zenodo" in ref_entry(len(_expect) + 1) and "[Software]" in ref_entry(len(_expect) + 1)
+      and ref_no(r"^Wei CY") is None and "Taiwan Biobank" not in REFS
+      and ref_no(r"^Packer M\. Epicardial") == 52, f"v4.6 entries={_n46} Wei={_wei46} live={len(_refn)}")
+# 28 September 2026: the two trial references are renumbered by round 11 (54-55 -> 53-54). Their numbers are
+# DERIVED from each list (the semaglutide and tirzepatide HFpEF trials), so the check asserts the claim -
+# the trials are cited as context beside "Those trials came first" - in v4.6 and now.
+_trials = lambda refs: (ref_no(r"^Kosiborod MN", refs), ref_no(r"^Packer M, Zile MR", refs))
+_t46, _t47 = _trials(_refs46), _trials(REFS)
+check("§4 the two HFpEF trial references stay context: 'Those trials came first' beside them "
+      "([54,55] through v4.6, renumbered by round 11)",
+      _t46 == (54, 55) and f"[{_t46[0]},{_t46[1]}]. Those trials came first" in _disc46
+      and None not in _t47 and _t47[1] == _t47[0] + 1 and f"[{_t47[0]},{_t47[1]}]. Those trials came first" in DISC
+      and DISC.count("Those trials came first") == 1, f"v4.6={_t46} live={_t47}")
 # Round 8 reordered the clause so [53] follows the epicardial route it supports and haemodynamic load
 # is left uncited; the round-7 form put haemodynamic load first, inside the cited clause.
+# 28 September 2026: Packer's number is DERIVED from the live list (52 since round 11 dropped Reference 47).
+_pk = ref_no(r"^Packer M\. Epicardial")
 check(f"§4 the Packer citation follows the epicardial route only, haemodynamic load uncited (it did not in {PREV_VERSION})",
-      re.search(r"epicardial adiposity driving inflammatory myocardial remodelling \[53\], or haemodynamic load", DISC)
+      _pk and re.search(rf"epicardial adiposity driving inflammatory myocardial remodelling \[{_pk}\], or haemodynamic load", DISC)
       and "haemodynamic load, epicardial adiposity and inflammatory myocardial remodelling"
-      in md("01_manuscript/DISCUSSION.md", PSURF))
+      in md("01_manuscript/DISCUSSION.md", PSURF), f"Packer={_pk}")
 
 # ================================== 5. figures ===================================================
 _ga = SURF["03_main_figures/GraphicalAbstract.pdf"]
@@ -837,13 +987,25 @@ _f1n = lint(r'"(\(native units; not comparable across rows\))"; "([^"]+)"')
 check("§5 Figure 1: the panel-c axis note and the legend title are as quoted",
       _f1n and _f1n.group(1) in _f1 and f"**Figure 1 | {_f1n.group(2)}.**" in LEG)
 _f2 = SURF["03_main_figures/Figure2.pdf"]
-check("§5 Figure 2: 'common driver' kept (no 'common upstream association'), label says '~80% not via CAD'",
-      "common driver" in _f2 and "common upstream association" not in ALLTXT and "~80% not via CAD" in _f2)
+# 28 September 2026: round 11 relabelled panel a "estimated ~80% not via CAD" (dropping "(common driver)")
+# and the legend's "(common driver)" became "in parallel". R7's "kept" is checked in v4.6, the last
+# package that carried it; the successor label and legend are checked live, the retired label must be
+# gone from both, and the review's optional "common upstream association" is still adopted nowhere.
+_f2_46 = p46("03_main_figures/Figure2.pdf")
+_leg2 = lambda leg: leg[leg.find("**Figure 2 |"): leg.find("**Figure 3 |")] if "**Figure 2 |" in leg else ""
+_leg2_46, _leg2_now = _leg2(p46("01_manuscript/FIGURE_LEGENDS.md")), _leg2(LEG)
+check("§5 Figure 2: 'common driver' kept through v4.6 beside '~80% not via CAD'; round 11 relabels panel a "
+      "'estimated ~80% not via CAD' and the legend says 'in parallel'; 'common upstream association' nowhere",
+      "common driver" in _f2_46 and "~80% not via CAD" in _f2_46 and "(common driver)" in _leg2_46
+      and "estimated ~80% not via CAD" in _f2 and "common driver" not in _f2
+      and _leg2_now and "(common driver)" not in _leg2_now and "in parallel" in _leg2_now
+      and "common upstream association" not in ALLTXT)
 check("§5 Figure 2: the Methods use the term (as 'common upstream driver')",
       re.search(r"common (upstream )?driver", METH) is not None)
 _f3 = SURF["03_main_figures/Figure3.pdf"]
 check("§5 Figure 3: the axis reads 'MR estimate' and the CAUSE calibration panel is kept",
-      "MR estimate (log-OR)" in _f3 and "correlated-marker negative control" in _f3 and _f3.count("CAUSE Δ-ELPD z") == 2)
+      "MR estimate (log-OR)" in _f3 and "correlated-marker negative control" in re.sub(r"\s+", " ", _f3)
+      and _f3.count("CAUSE Δ-ELPD z") == 2)
 _causal = re.compile(r"causal (effect|estimate)", re.I)
 for _fg in ("03_main_figures/Figure1.pdf", "03_main_figures/Figure3.pdf", "03_main_figures/Figure4.pdf",
             "04_supplementary/SupplFig2.pdf", "04_supplementary/SupplFig5.pdf", "04_supplementary/SupplFig6.pdf"):
@@ -859,7 +1021,9 @@ _s7s = lint(r'the S7 legend sentence "([^"]+)" is removed')
 check(f"§5/§7 the S7 revision-history sentence is gone from both SI representations (it was in {PREV_VERSION})",
       _s7s and _s7s.group(1) not in norm(SIMD) and _s7s.group(1) not in norm(md("04_supplementary/SUPPLEMENTARY_INFORMATION.docx"))
       and _s7s.group(1) in norm(md("04_supplementary/SUPPLEMENTARY_INFORMATION.md", PSURF)))
-_f5t = re.search(r"\| Item \| Recommendation \| Disposition \| v4\.4 file \|\n\|[-| ]+\|\n((?:\|.*\|\n?)+)", SEC.get(5, "").replace(PKG_VERSION, "v4.4"))
+# Round 10: the header is "v4.5 file"; replacing PKG_VERSION to match "v4.4 file" only worked while the
+# build cut v4.5. The table is what is counted, whatever version its header names.
+_f5t = re.search(r"\| Item \| Recommendation \| Disposition \| v[\d.]+ file \|\n\|[-| ]+\|\n((?:\|.*\|\n?)+)", SEC.get(5, ""))
 _nad = sum(1 for l in (_f5t.group(1).split("\n") if _f5t else []) if re.search(r"not adopted|panel kept", l, re.I))
 _n3 = lint(r"\((\w+) figure items,")
 check("§5 the number of optional figure suggestions not adopted matches the introduction",
@@ -915,11 +1079,78 @@ _ab_l1 = lint(r"\((\d+) words by Microsoft Word's own count")
 check("§6 the cover letter carries the date the letter gives (.md and .docx), not the old one",
       _cl_l and _cl_l.group(3) in COVER and _cl_l.group(3) in md("02_cover_declarations/COVER_LETTER.docx")
       and _cl_l.group(3) not in md("02_cover_declarations/COVER_LETTER.md", PSURF))
-check(f"§6 title page wording unchanged from {PREV_VERSION}; the title itself unchanged",
-      md("02_cover_declarations/TITLE_PAGE.md") == md("02_cover_declarations/TITLE_PAGE.md", PSURF))
-check(f"§6 Declarations unchanged from {PREV_VERSION} (.md bytes and .docx text)",
-      md("02_cover_declarations/DECLARATIONS.md") == md("02_cover_declarations/DECLARATIONS.md", PSURF)
-      and md("02_cover_declarations/DECLARATIONS.docx") == md("02_cover_declarations/DECLARATIONS.docx", PSURF))
+# 28 September 2026: round 11 changed the title page (H1 "Title page"; BS/MS degrees for two authors), the
+# Declarations and the Additional-file table. R7's "unchanged" is checked from the reviewed package through
+# v4.6, the last package it described. The live files must be v4.6 plus EXACTLY the round-11 edits: the
+# title page is v4.6 again once those three edits are undone (each must occur once, so a revert or any
+# further change fails); the Declarations may differ only in the paragraphs round 11 names, each carrying
+# its successor wording.
+def _undo(text, pairs):
+    for new, old in pairs:
+        if text.count(new) != 1:
+            return None
+        text = text.replace(new, old)
+    return text
+
+
+_R11_TP = (("# Title page\n", "# Front Matter\n"), ("Son Tung Nguyen, BS —", "Son Tung Nguyen —"),
+           ("Trang Huyen Nguyen, MS —", "Trang Huyen Nguyen —"))
+_tp46 = p46("02_cover_declarations/TITLE_PAGE.md")
+check(f"§6 title page wording unchanged from {PREV_VERSION} through v4.6; round 11 changed only the H1 ('Title page') "
+      "and two degrees; the title itself unchanged",
+      _tp46 == md("02_cover_declarations/TITLE_PAGE.md", PSURF)
+      and _undo(md("02_cover_declarations/TITLE_PAGE.md"), _R11_TP) == _tp46)
+_SW_FIELDS = ("Project name:", "Project home page:", "Archived version:", "Operating system(s):", "Programming language:",
+              "Other requirements:", "Licence:", "Any restrictions to use by non-academics:")
+
+
+def _decl_kind(u, new):
+    """Which round-11 Declarations edit a changed paragraph (.md) or unit (.docx) is; None if none is."""
+    s = re.sub(r"\s+", " ", u.replace("**", "")).strip()
+    if s.startswith("Ethics approval and consent to participate."):
+        return "ethics" if not new or "no new ethics approval or participant consent was required" in s else None
+    if s.startswith("Availability of data and materials."):
+        # 28 September 2026 (midpoint audit): the code sentence names the result tables, not the inputs, and
+        # cites the deposit after its DOI.
+        return "availability" if not new or ("Taiwan Biobank" not in s and "derived result tables it produces" in s
+                                             and re.search(r"release v[\d.]+, https://doi\.org/10\.5281/zenodo\.\d+ \[56\]", s)) else None
+    if s.startswith("Acknowledgements."):
+        return "ack" if not new or "UK Biobank)" in s else None
+    if new and s.startswith(_SW_FIELDS):
+        return "software"
+    if s.startswith("| File | Format"):                        # the .md table is one paragraph
+        fm = [f.strip() for f in re.findall(r"\| Additional file \d \| ([^|]+) \|", s)]
+        ok = fm == ([".docx", ".docx", ".xlsx", ".zip"] if new else ["DOCX", "DOCX", "XLSX", "ZIP"])
+        return "table" if ok and (("29 worksheets" in s) != new) else None
+    if s in ((".docx", ".xlsx", ".zip") if new else ("DOCX", "XLSX", "ZIP")):
+        return "format"
+    if s.startswith("Data sources, the complete 132-edge network"):
+        return "af3" if (("29 worksheets" not in s and "one table per worksheet" not in s
+                           and s.endswith("sensitivity tables, indexed by a contents sheet.")) if new else "29 worksheets" in s) else None
+    return None
+
+
+def _udiff(old, new):
+    from collections import Counter
+    co, cn = Counter(old), Counter(new)
+    return sorted(str(_decl_kind(u, True)) for u in (cn - co).elements()), \
+        sorted(str(_decl_kind(u, False)) for u in (co - cn).elements())
+
+
+_decl46_md = p46("02_cover_declarations/DECLARATIONS.md")
+_dmd = _udiff(paras(_decl46_md), paras(md("02_cover_declarations/DECLARATIONS.md")))
+_ddx = _udiff(docx_units(os.path.join(P46, "02_cover_declarations", "DECLARATIONS.docx")),
+              docx_units(os.path.join(PKG, "02_cover_declarations", "DECLARATIONS.docx")))
+_K4 = ["ack", "availability", "ethics"]
+check(f"§6 Declarations unchanged from {PREV_VERSION} through v4.6 (.md bytes and .docx text); round 11 changed only "
+      "the ethics, data-availability (no Taiwan Biobank; software block; deposit [56]), acknowledgement and "
+      "Additional-files entries",
+      _decl46_md == md("02_cover_declarations/DECLARATIONS.md", PSURF)
+      and p46("02_cover_declarations/DECLARATIONS.docx") == md("02_cover_declarations/DECLARATIONS.docx", PSURF)
+      and _dmd == (sorted(_K4 + ["table"] + ["software"] * len(_SW_FIELDS)), sorted(_K4 + ["table"]))
+      and _ddx == (sorted(_K4 + ["af3"] + ["software"] * len(_SW_FIELDS) + ["format"] * 4), sorted(_K4 + ["af3"] + ["format"] * 4))
+      and "Taiwan Biobank" not in md("02_cover_declarations/DECLARATIONS.md") + md("02_cover_declarations/DECLARATIONS.docx"),
+      f"md(new, gone)={_dmd} docx(new, gone)={_ddx}")
 
 
 def addfile_table(pkg):
@@ -931,9 +1162,30 @@ def addfile_table(pkg):
     return None
 
 
-check(f"§6 the manuscript's Additional-file table is unchanged from {PREV_VERSION}",
-      addfile_table(PKG) is not None and addfile_table(PKG) == addfile_table(PREV))
-_mp_new, _mp_old = paras(METH), paras(md("01_manuscript/METHODS.md", PSURF))
+# 28 September 2026: round 11 wrote the formats as file extensions and dropped the worksheet count from
+# Additional file 3. R7's "unchanged" is checked through v4.6; the live table must be v4.6's with exactly
+# those two edits applied, so any other change - or a revert - fails.
+def _af_r11(t):
+    if not t or len(t) != 5 or ", across 29 worksheets." not in t[3][3]:
+        return None
+    out = [r[:] for r in t]
+    for r in out[1:]:
+        r[1] = "." + r[1].lower()
+    out[3][3] = t[3][3].replace(", across 29 worksheets.", ", indexed by a contents sheet.")   # midpoint audit (2026-09-28)
+    return out
+
+
+_af46 = addfile_table(P46)
+check(f"§6 the manuscript's Additional-file table is unchanged from {PREV_VERSION} through v4.6; round 11 changed only "
+      "the Format column (.docx/.docx/.xlsx/.zip) and the Additional file 3 worksheet count",
+      _af46 is not None and _af46 == addfile_table(PREV) and _af_r11(_af46) is not None
+      and addfile_table(PKG) == _af_r11(_af46), f"{addfile_table(PKG)}")
+# Round 10 changed the Methods again (the UK-Biobank-free refit, the overlap statement, seeding). This
+# check is R7's claim about what changed from the reviewed package to the revision, so it compares
+# against v4.5, the last package before round 10; round 10's changes are verified by its own letter.
+_meth45 = io.open(os.path.join(ROOT, "submission package v4.5", "01_manuscript", "METHODS.md"),
+                  encoding="utf-8").read()
+_mp_new, _mp_old = paras(_meth45), paras(md("01_manuscript/METHODS.md", PSURF))
 _mdiff = [p for p in _mp_new if p not in _mp_old]
 # Between v4.3 and v4.4 only the kidney-interaction paragraph changed. Round 8 changed two further
 # sentences, both of which the letter names: the study-design label (summary-data, predominantly
@@ -1243,6 +1495,20 @@ def panel_top(pdf, label):
     return min(ys) if ys else None
 
 
+def _node_shape(g):
+    """A schematic node: a filled disc (four Bezier arcs, as drawn until 2026-09-25) or a filled rounded box
+    (geom_label since the author's 2026-09-25 annotation rule: straight sides joined by four corner arcs)."""
+    r, kinds = g["rect"], [it[0] for it in g["items"]]
+    if "f" not in (g.get("type") or ""):
+        return False
+    if kinds == ["c"] * 4 and abs(r.width - r.height) < 1 and r.width > 15:
+        return True
+    # geom_label writes its rounded box as ONE filled polyline of ~49 straight segments (no Bezier arcs); white fills are
+    # note boxes, not nodes
+    return (set(kinds) == {"l"} and len(kinds) >= 12 and 10 < r.width < 80 and 5 < r.height < 30
+            and g.get("fill") is not None and tuple(round(c, 2) for c in g["fill"]) != (1.0, 1.0, 1.0))
+
+
 def arrowheads(pdf):
     ymax = panel_top(pdf, "b")
     d = fitz.open(pdf)
@@ -1256,10 +1522,13 @@ def arrowheads(pdf):
         kinds = [it[0] for it in g["items"]]
         if "f" in (g.get("type") or "") and kinds == ["l", "l", "l"] and r.width < 10 and r.height < 10:
             tris.append((i, r))
-        if "f" in (g.get("type") or "") and kinds == ["c"] * 4 and abs(r.width - r.height) < 1 and r.width > 15:
+        if _node_shape(g):
             discs.append((i, r))
+    # a head is buried when its centre lies inside a node shape painted after it (disc: within its radius;
+    # box: inside its rectangle)
     vis = sum(1 for i, r in tris if not any(
-        j > i and math.hypot((r.x0 + r.x1) / 2 - (q.x0 + q.x1) / 2, (r.y0 + r.y1) / 2 - (q.y0 + q.y1) / 2) < q.width / 2
+        j > i and (fitz.Rect(q).contains(fitz.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)) if q.width - q.height > 1
+                   else math.hypot((r.x0 + r.x1) / 2 - (q.x0 + q.x1) / 2, (r.y0 + r.y1) / 2 - (q.y0 + q.y1) / 2) < q.width / 2)
         for j, q in discs))
     return len(tris), vis, len(discs)
 
@@ -1326,19 +1595,29 @@ check(f"§7.6 Figure 4c: 'y = x' overprinted the offset formula in {PREV_VERSION
 
 
 def disc_overlap(pdf):
+    """(overlapping node pairs, node shapes) in panel a. Discs overlap when their centres are closer than their radii;
+    boxes when their rectangles intersect by more than 0.5 pt."""
     ymax = panel_top(pdf, "b")
     d = fitz.open(pdf)
     dr = d[0].get_drawings()
     d.close()
-    ds = [g["rect"] for g in dr if ymax and g["rect"].y1 < ymax and "f" in (g.get("type") or "")
-          and [it[0] for it in g["items"]] == ["c"] * 4 and abs(g["rect"].width - g["rect"].height) < 1]
-    return sum(1 for i in range(len(ds)) for j in range(i + 1, len(ds))
-               if math.hypot((ds[i].x0 + ds[i].x1 - ds[j].x0 - ds[j].x1) / 2, (ds[i].y0 + ds[i].y1 - ds[j].y0 - ds[j].y1) / 2)
-               < (ds[i].width + ds[j].width) / 2 - 0.5), len(ds)
+    ds = [g["rect"] for g in dr if ymax and g["rect"].y1 < ymax and _node_shape(g)]
+
+    def _ov(a, b):
+        if abs(a.width - a.height) < 1 and abs(b.width - b.height) < 1:
+            return math.hypot((a.x0 + a.x1 - b.x0 - b.x1) / 2, (a.y0 + a.y1 - b.y0 - b.y1) / 2) < (a.width + b.width) / 2 - 0.5
+        i = fitz.Rect(a) & fitz.Rect(b)
+        return not i.is_empty and i.width > 0.5 and i.height > 0.5
+    return sum(1 for i in range(len(ds)) for j in range(i + 1, len(ds)) if _ov(ds[i], ds[j])), len(ds)
 
 
+# The round-7 letter conceded the overlapping stage-2 discs, and this check held that concession true. The author's
+# 2026-09-25 annotation rule redrew the nodes as boxes sized to 7-pt names, in two staggered columns; the check now
+# requires the v4.5 overlap to have been real and the current Figure 1a to have none.
+_do_old = disc_overlap(os.path.join(PREV, "03_main_figures", "Figure1.pdf"))
 _do = disc_overlap(os.path.join(PKG, "03_main_figures", "Figure1.pdf"))
-check("§7.6 Figure 1a: overlapping node discs remain, as the letter concedes", _do[0] >= 1, f"(overlaps, discs)={_do}")
+check(f"§7.6 Figure 1a: node discs overlapped in {PREV_VERSION}; the node boxes do not (2026-09-25 redesign)",
+      _do_old[0] >= 1 and _do[0] == 0 and _do[1] >= 12, f"(overlaps, shapes) old={_do_old} new={_do}")
 # 7.8 Table 1 cascade row, against the results files
 BBJ = rows_csv(os.path.join(RES, "network_eas_edges.csv"))
 TPMI = rows_csv(os.path.join(RES, "network_tpmi_full.csv"))
@@ -1467,7 +1746,12 @@ check("§7.10/§9 the deposit is released at the tag the letter names, and that 
 # the suite grew to eleven, while the R8 letter said 11/11 - two shipped documents describing the same
 # suite differently. The size is read from verify_all.py, the way the R8 verifier already reads it.
 _va_src = io.open(os.path.join(BASE, "scripts", "verify_all.py"), encoding="utf-8").read()
-_suite_n = len(re.findall(r'\("([A-Za-z0-9_]+\.py)"', re.search(r"^SUITE = \[(.*?)^\]", _va_src, re.S | re.M).group(1)))
+# A dated verification table states the suite as it stood THEN. Round 10 had rewritten these tables to
+# the live size, which made a dated record false; the size is now the suite minus the scripts later
+# rounds added.
+# 28 September 2026: round 11's verifier joined SUITE; it is filtered too, as r8 and r9b already do.
+_LATER = {"verify_rebuttal_r10.py", "verify_rebuttal_r11.py"}
+_suite_n = len([s for s in re.findall(r'\("([A-Za-z0-9_]+\.py)"', re.search(r"^SUITE = \[(.*?)^\]", _va_src, re.S | re.M).group(1)) if s not in _LATER])
 check("§8 the letter's suite size is verify_all.py's",
       f"({_suite_n} scripts)" in LET and f"{_suite_n} / {_suite_n} green" in LET, f"suite={_suite_n}")
 
@@ -1561,6 +1845,19 @@ else:
         for p in glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md")):
             shutil.copy2(p, SBASE)
         shutil.copytree(PKG, SPKG)
+        # 28 September 2026: round 11 re-pointed verify_rebuttal_r3/r5/r6 at frozen earlier packages (v4.6,
+        # v4.5) under the paper root, which this sandbox did not carry - so they crashed here with no RESULT
+        # line while green in the real tree. Copy in every frozen package the sandboxed scripts name, derived
+        # from their own source (never typed); the real ones are only read.
+        _frozen = set()
+        for _s in [f"verify_rebuttal_r{n}.py" for n in range(2, 7)] + ["qa_manuscript.py", "gate_package.py",
+                                                                        "derive_facts.py", "scan_claims.py"]:
+            if os.path.isfile(os.path.join(SCR, _s)):
+                _frozen |= set(re.findall(r'"submission package (v\d+(?:\.\d+)*)"',
+                                          io.open(os.path.join(SCR, _s), encoding="utf-8").read()))
+        for _v in sorted(_frozen - {PKG_VERSION}):
+            if os.path.isdir(os.path.join(ROOT, f"submission package {_v}")):
+                shutil.copytree(os.path.join(ROOT, f"submission package {_v}"), SROOT + f"/submission package {_v}")
         # Rewrite the paper root to the sandbox, then the PARENT root (some analysis scripts and lib_formats
         # name "…/CKM papers") to a non-existent sandbox folder, so no sandbox script can reach the real tree.
         _PARENT = os.path.dirname(ROOT)
@@ -1649,8 +1946,18 @@ check("§9 the legend wording the letter lists as done really is: no 'IVW causal
       and "strongly causal" not in _sim("S4")
       and "strongly causal" not in md("04_supplementary/Supplementary_Tables.xlsx"))
 _todo = md("_author_todo/AUTHOR_TODO.md")
-check("§9 AUTHOR_TODO.md carries the two standing items (TPMI/KoGES data-access wording; LLM disclosure)",
-      "TPMI and KoGES data-access wording" in _todo and "large-language-model disclosure" in _todo)
+# Round 9b: this asserted the two items were still OPEN, so confirming them turned it red. What
+# matters is that they are RECORDED - an author confirmation that leaves no trace is not a
+# confirmation - and that the record says which state they are in. Both halves are asserted.
+_todo_open = _todo.split("Done, and no longer author decisions")[0]
+_todo_done = _todo.split("Done, and no longer author decisions")[-1]
+for _item in ("TPMI and KoGES data-access wording", "arge-language-model disclosure"):
+    check(f"§9 AUTHOR_TODO.md records the {_item.split()[0]} item, and records it as confirmed",
+          _item in _todo and _item in _todo_done and _item not in _todo_open,
+          "missing, or still listed as outstanding")
+check("§9 the confirmation is dated, so the record says WHEN the authors signed off",
+      _todo_done.count("CONFIRMED by the authors (2026-") >= 2,
+      "confirmations carry no date")
 check("§9 the response letter does not ship (no file, no heading, no opening sentence in any surface or the archive)",
       not glob.glob(os.path.join(PKG, "**", "RESPONSE_TO_INTERNAL_REVIEW*"), recursive=True)
       and not any("Response to the round-7 biological and clinical" in t or "We thank the reviewer for pushing the paper" in t
@@ -1665,7 +1972,9 @@ print("\nNOT MACHINE-CHECKED HERE (stated so that silence is not read as verific
 for _n in ("that the v4.3 PNG twins 'fell back to another font and looked right' (raster font identity; no OCR here)",
            "editorial judgements: 'every Results heading states a conclusion'; 'most paragraphs end on their bound'",
            "the Oxford Academic issue label (the letter itself says it was not re-checked)",
-           "process statements: which checks ran on a sandbox copy in the authors' own run; verify_repo.py not re-run"):
+           "process statements: which checks ran on a sandbox copy in the authors' own run; verify_repo.py not re-run",
+           # 28 September 2026: the §8 dated note describes this verifier (which table rows it checks live).
+           "the §8 dated note's account of which table rows this verifier checks live and which record 2026-09-22"):
     print("  -", _n)
 if SKIPPED:
     print(f"\nSKIPPED: {len(SKIPPED)} live re-run check(s) (CKM_R7_SKIP_RERUN) — this run is NOT a full verification")

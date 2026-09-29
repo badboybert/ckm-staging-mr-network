@@ -16,10 +16,10 @@ Differs from the working-tree builder (build_submission_package.py) in four ways
 Author/creator metadata = Bertrand Chin-Ming Tan (global rule 8).
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -32,7 +32,8 @@ import os, re, sys, csv, json, glob, shutil, hashlib, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib_vancouver as VAN
 import lib_docx
-from datetime import date, datetime
+import lib_package as LP
+from datetime import date, datetime, timezone
 from docx import Document
 from docx.shared import Pt, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -48,13 +49,21 @@ SD_F1 = os.path.join(FIG, "data")
 # v1 = the 111-edge pre-peer-review package, now SUPERSEDED and deliberately left untouched on disk
 # as a historical record. v2 = the 132-edge rewrite. Because PKG is derived from this constant, the
 # clear-and-rebuild block below can only ever empty the directory of the version being cut.
-PKG_VERSION = "v4.5"   # round 8 (final integrity review + figure addendum): a uniquely named frozen package
+PKG_VERSION = "v4.7"   # final revision (2026-09-28); v4.6 is kept on disk as the previous record
 PKG = os.path.join(ROOT, f"submission package {PKG_VERSION}")
+# Deposit identifiers and the release the statements name: ONE source, manifest/DEPOSIT.json.
+DEP = json.load(open(os.path.join(BASE, "manifest", "DEPOSIT.json"), encoding="utf-8"))
+CITED_RELEASE = DEP["cited_version"]
 
 PROBLEMS = []
 def require(cond, msg):
     if not cond:
         PROBLEMS.append(msg)
+
+# The Taiwan Biobank switch lives in lib_package; the figure, workbook and summary builders import it,
+# and any local definition must agree (2026-09-28).
+for _m in LP.twb_switch_mismatches(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))):
+    require(False, f"Taiwan Biobank switch disagrees with lib_package.INCLUDE_TWB: {_m}")
 
 def rd(p):
     return open(p, encoding="utf-8").read() if os.path.exists(p) else ""
@@ -101,7 +110,12 @@ require(os.path.exists(xlsx_path), "Supplementary_Tables.xlsx missing")
 # after it was drawn, the claim is unverified. Each fig*.R is parsed for the data files it reads and
 # every render must post-date all of them.
 _fig_stale = []
-for _rs in sorted(glob.glob(os.path.join(FIG, "fig*.R")) + glob.glob(os.path.join(FIG, "suppfig*.R"))):
+# Final check (2026-09-25): fig_setup.R was skipped outright, although every renderer sources it and it holds
+# the house theme (tick, legend and title sizes) and the PNG/PDF writer, so a theme edit left every render
+# stale with nothing to notice; and graphical_abstract.R was never matched by the glob at all.
+_SETUP = os.path.join(FIG, "fig_setup.R")
+for _rs in sorted(glob.glob(os.path.join(FIG, "fig*.R")) + glob.glob(os.path.join(FIG, "suppfig*.R"))
+                  + [os.path.join(FIG, "graphical_abstract.R")]):
     _base = os.path.splitext(os.path.basename(_rs))[0]
     if _base == "fig_setup":
         continue
@@ -112,7 +126,8 @@ for _rs in sorted(glob.glob(os.path.join(FIG, "fig*.R")) + glob.glob(os.path.joi
     # `Figure6.pdf` no longer exist, so `_outs` came out empty and BOTH renderers were skipped by
     # this gate entirely — including the synthesis panel that changed twice today.
     _names = re.findall(r'save_fig\([^,]+,\s*"([^"]+)"', _src)
-    _outs = [os.path.join(FIG, f"{n}.{e}") for n in _names for e in ("pdf", "png")]
+    _names += re.findall(r'file\.path\(FIG,\s*"([A-Za-z0-9_]+)\.(?:pdf|png)"\)', _src)   # ggsave-style writers (the GA)
+    _outs = [os.path.join(FIG, f"{n}.{e}") for n in sorted(set(_names)) for e in ("pdf", "png")]
     _outs = [o for o in _outs if os.path.exists(o)]
     if not _outs:
         continue                      # script with no shipped render (e.g. a retired supp figure)
@@ -121,6 +136,8 @@ for _rs in sorted(glob.glob(os.path.join(FIG, "fig*.R")) + glob.glob(os.path.joi
     # a .R and forgetting to re-render ships the old label with no trace in the copy.
     if os.path.getmtime(_rs) > _omt + 1:
         _fig_stale.append(f"{os.path.basename(_outs[0])} predates its renderer {os.path.basename(_rs)}")
+    if "fig_setup.R" in _src and os.path.getmtime(_SETUP) > _omt + 1:
+        _fig_stale.append(f"{os.path.basename(_outs[0])} predates fig_setup.R, which {os.path.basename(_rs)} sources")
     for _f in sorted(set(re.findall(r"[\"']([A-Za-z0-9_./-]+\.(?:csv|txt|tsv))[\"']", _src))):
         for _cand in (os.path.join(FIG, "data", os.path.basename(_f)),
                       os.path.join(FIG, "suppfig_data", os.path.basename(_f)),
@@ -339,11 +356,25 @@ def finalize(d, path, title):
     cp.author = "Bertrand Chin-Ming Tan"
     cp.last_modified_by = "Bertrand Chin-Ming Tan"
     cp.title = title
+    # dc:description carries the generator default ("generated by python-docx") unless cleared; the
+    # other free-text fields are cleared with it so no template text survives (2026-09-28).
     cp.comments = ""
+    cp.subject = ""
+    cp.keywords = ""
+    cp.category = ""
     # python-docx ships a template whose created/modified stamps are 2013-12-23T23:15:00Z. Left
     # alone, every document in the package advertises that date and a generator default.
-    cp.created = cp.modified = datetime.now()
+    # (2026-09-28) The stamp is written with a "Z" (UTC) suffix, so it is taken in UTC: local time under that
+    # suffix read eight hours late in Taiwan, which can fall on the day after the cover letter's date.
+    cp.created = cp.modified = datetime.now(timezone.utc)
     d.save(path)
+    lib_docx.scrub_generator_props(path)                 # template app.xml and thumbnail (2026-09-28)
+    # The document title is what a file browser and the journal portal display: it must be the
+    # article title or the Additional-file label, never the internal project label (2026-09-28).
+    _cp = Document(path).core_properties
+    require(_cp.title == title and "CKM Paper" not in _cp.title and _cp.author == "Bertrand Chin-Ming Tan"
+            and not _cp.comments, f"{os.path.basename(path)}: document properties not set as intended "
+                                  f"(title {_cp.title!r}, author {_cp.author!r}, description {_cp.comments!r})")
 
 # ============================ 4. 01_manuscript ==============================
 shutil.copy2(docx_path, os.path.join(PKG, "01_manuscript", "CKM_Paper4_manuscript.docx"))
@@ -385,8 +416,19 @@ for f in ["INTRODUCTION.md", "METHODS.md", "RESULTS.md", "DISCUSSION.md",
 
 # ============================ 5. 02_cover_declarations ======================
 cd = os.path.join(PKG, "02_cover_declarations")
-for src, out, title in [("COVER_LETTER.md", "COVER_LETTER", "CKM Paper 4 cover letter"),
-                        ("STROBE_MR_CHECKLIST.md", "STROBE_MR_CHECKLIST", "CKM Paper 4 STROBE-MR checklist")]:
+# Document titles (2026-09-28): the article title for the manuscript-side documents, and
+# "Additional file N: <title>" for the Additional files, with N from the upload map and the title from
+# the Declarations inventory, so neither is typed here.
+_INV = {r["n"]: r for r in LP.parse_inventory(front_filled.split("# Declarations", 1)[-1])}
+require(sorted(_INV) == sorted(LP.ADDITIONAL_FILES),
+        f"the Declarations inventory declares Additional files {sorted(_INV)}; the upload map holds "
+        f"{sorted(LP.ADDITIONAL_FILES)}")
+def af_title(path):
+    n = LP.additional_file_number(path)
+    return f"Additional file {n}: {_INV[n]['title']}" if n in _INV else f"Additional file {n}"
+for src, out, title in [("COVER_LETTER.md", "COVER_LETTER", TITLE),
+                        ("STROBE_MR_CHECKLIST.md", "STROBE_MR_CHECKLIST",
+                         af_title("02_cover_declarations/STROBE_MR_CHECKLIST.docx"))]:
     txt = rd(os.path.join(FIG, src))
     if out == "COVER_LETTER":
         # Round 8b (review): the date was a literal in the source, so a rebuild left the letter
@@ -395,7 +437,12 @@ for src, out, title in [("COVER_LETTER.md", "COVER_LETTER", "CKM Paper 4 cover l
                           if os.name != "nt" else date.today().strftime("%B %#d, %Y"),
                           txt, count=1, flags=re.M)
         require(_n == 1, "COVER_LETTER.md has no date line to stamp")
-    d = new_doc(compact=(out == "COVER_LETTER")); render_md(d, txt); finalize(d, os.path.join(cd, out + ".docx"), title)
+    d = new_doc(compact=(out == "COVER_LETTER")); render_md(d, txt)
+    if out == "STROBE_MR_CHECKLIST":
+        # A multi-page Additional file carries page numbers, from the manuscript's footer code (2026-09-28).
+        # The one-page cover letter gets no footer.
+        lib_docx.add_page_number_footer(d.sections[0])
+    finalize(d, os.path.join(cd, out + ".docx"), title)
     open(os.path.join(cd, out + ".md"), "w", encoding="utf-8").write(clean_md(txt))
 
 title_md = front_filled.split("# Declarations")[0]
@@ -414,10 +461,50 @@ if _m_metrics:
 require("see ABSTRACT.md" not in title_md and "short variant" not in title_md,
         "the title page still points at an editable source file or names an unshipped abstract variant")
 decl_md = "# Declarations" + front_filled.split("# Declarations")[1] if "# Declarations" in front_filled else ""
-d = new_doc(compact=True); render_md(d, title_md); finalize(d, os.path.join(cd, "TITLE_PAGE.docx"), "CKM Paper 4 title page")
-d = new_doc(); render_md(d, decl_md); finalize(d, os.path.join(cd, "DECLARATIONS.docx"), "CKM Paper 4 declarations")
+# 2026-09-28: the Declarations cite the Zenodo deposit. They are converted to Vancouver by the function
+# build_manuscript_docx.py uses for the manuscript's Declarations, numbered after the Conclusions, and
+# the conversion refuses if any author-date citation survives. Both twins are rendered from this string.
+try:
+    decl_md = VAN.convert_declarations(decl_md, VAN_AMAP, VAN_MASTER)
+except ValueError as _e:
+    require(False, str(_e))
+require(not (VAN.unconverted(clean_md(decl_md), VAN_MASTER, VAN_AMAP) + VAN.unresolved(clean_md(decl_md), VAN_MASTER)),
+        "DECLARATIONS: an author-date citation survives the Vancouver conversion")
+d = new_doc(compact=True); render_md(d, title_md); finalize(d, os.path.join(cd, "TITLE_PAGE.docx"), TITLE)
+d = new_doc(); render_md(d, decl_md); finalize(d, os.path.join(cd, "DECLARATIONS.docx"), TITLE)
 open(os.path.join(cd, "TITLE_PAGE.md"), "w", encoding="utf-8").write(clean_md(title_md))
 open(os.path.join(cd, "DECLARATIONS.md"), "w", encoding="utf-8").write(clean_md(decl_md))
+# Read both Declarations twins back: no raw author-date citation may survive in either representation.
+_dd = Document(os.path.join(cd, "DECLARATIONS.docx"))
+_dd_txt = "\n".join([p.text for p in _dd.paragraphs]
+                    + [c.text for t in _dd.tables for r in t.rows for c in r.cells])
+# What the title page carries that the manuscript .docx does not, DERIVED for the README upload row and
+# the to-do item (2026-09-28): every author's ORCID and degrees from the title page's "Author details"
+# section, against the ORCIDs the manuscript .docx prints.
+_ORCID_RX = r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]"
+_ad = re.search(r"^##\s*Author details[^\n]*\n(.*?)(?=^##\s|\Z)", title_md, flags=re.S | re.M)
+require(bool(_ad), "the title page has no 'Author details' section to derive the upload-row wording from")
+_authors = re.findall(r"^(?P<name>[^,\n\u2014]+?)(?:,\s*(?P<deg>[^\n\u2014]+?))?\s+\u2014\s+ORCID\s+(" + _ORCID_RX + ")",
+                      _ad.group(1) if _ad else "", flags=re.M)
+_n_auth = len(_authors)
+_n_deg = sum(1 for _a in _authors if _a[1].strip())
+_tp_orcids = {_a[2] for _a in _authors}
+_ms_doc = Document(docx_path)
+_ms_orcids = set(re.findall(_ORCID_RX, "\n".join(p.text for p in _ms_doc.paragraphs))) & _tp_orcids
+require(_n_auth >= 2 and len(_tp_orcids) == _n_auth,
+        f"title page 'Author details': {_n_auth} authors parsed, {len(_tp_orcids)} distinct ORCIDs")
+_tp_gives = ("every author's degrees and ORCID" if _n_deg == _n_auth else
+             f"every author's ORCID and the degrees of {_n_deg} of the {_n_auth} authors")
+_ms_gives = ("none of them" if not _ms_orcids else
+             "only the corresponding author's" if len(_ms_orcids) == 1 else
+             "all of them" if _ms_orcids == _tp_orcids else f"{len(_ms_orcids)} of the {_n_auth} ORCIDs")
+_TP_ROW = (f"as is; it gives {_tp_gives}, and the manuscript .docx gives {_ms_gives} "
+           f"(or enter them in the portal author fields instead)")
+for _nm, _t in (("DECLARATIONS.md", rd(os.path.join(cd, "DECLARATIONS.md"))), ("DECLARATIONS.docx", _dd_txt)):
+    require(len(_t) > 1500, f"{_nm}: read back only {len(_t)} characters")
+    # unconverted(): a resolvable citation the rewrite missed; unresolved(): one with no reference entry.
+    _left_dd = VAN.unconverted(_t, VAN_MASTER, VAN_AMAP) + VAN.unresolved(_t, VAN_MASTER)
+    require(not _left_dd, f"{_nm}: author-date citation survives -> {_left_dd[:3]}")
 
 # ---- authorship metadata on the figure PDFs (global rule 8; round 7c) -----------------------------
 # cairo_pdf records no author. Stamp it in the BUILD TREE, so each package copy stays byte-identical to
@@ -518,12 +605,16 @@ require(embedded == n_supp, f"embedded {embedded} supplementary figures, expecte
 # The two shipped twins of Additional file 2 must be the SAME document. This paragraph reached the
 # .docx and not the .md, so a numbers-multiset guard across the representation boundary showed
 # 245 -> 247 and the .md never told the reader where the tables were. Built once, emitted twice.
-_tables_note = (f"Supplementary Tables S1–S{F['supp_tables']} are provided as a separate Excel "
-                f"workbook (Supplementary_Tables.xlsx) containing {F['supp_table_sheets']} "
-                f"worksheets; the contents sheet lists all tables.")
+# 2026-09-28: the note names the workbook by its Additional-file label, not its package file name, which
+# the portal replaces at upload. The label comes from the upload map; the table count from the facts.
+_tables_note = (f"Supplementary Tables S1–S{F['supp_tables']} are provided as Additional file "
+                f"{LP.additional_file_number('04_supplementary/Supplementary_Tables.xlsx')}, an Excel "
+                f"workbook whose contents sheet lists every table.")
 si.add_heading("Supplementary Tables", 2)
 si.add_paragraph(_tables_note)
-finalize(si, os.path.join(sup, "SUPPLEMENTARY_INFORMATION.docx"), "CKM Paper 4 Supplementary Information")
+lib_docx.add_page_number_footer(si.sections[0])          # page numbers, as the manuscript (2026-09-28)
+finalize(si, os.path.join(sup, "SUPPLEMENTARY_INFORMATION.docx"),
+         af_title("04_supplementary/SUPPLEMENTARY_INFORMATION.docx"))
 open(os.path.join(sup, "SUPPLEMENTARY_INFORMATION.md"), "w", encoding="utf-8").write(
     methtext.rstrip() + "\n\n" + legtext.rstrip()
     + "\n\n## Supplementary Tables\n\n" + _tables_note + "\n")
@@ -591,11 +682,16 @@ for f in wanted:
 require(not unresolved, f"source-data files cited by figure scripts but not found on disk: {unresolved}")
 
 # ---- source-data manifest: figure -> file map, derived ----
-lines = ["# Source data manifest — CKM Paper 4", "",
-         "Every file in `05_source_data/` with the display item it backs. This map is generated by",
-         "`scripts/build_submission_v1.py` from the files each figure script actually reads, so it",
-         "cannot fall out of step with the figures.", "",
-         "| Display item | Source-data file(s) | Origin in the analysis tree |", "|---|---|---|"]
+# 2026-09-28: this file ships inside Additional file 4, so it is written for the journal's reader: no
+# package folder names, no build-script names, no analysis-tree directories, and every row is labelled
+# by the display item it backs (the preparation scripts used to appear under their own file names).
+_AF4 = LP.additional_file_number("04_supplementary/Source_Data.zip")
+_AF3 = LP.additional_file_number("04_supplementary/Supplementary_Tables.xlsx")
+lines = ["# Source data manifest", "",
+         f"Every source-data file shipped with the manuscript as Additional file {_AF4}, with the display",
+         "item it backs. The map is derived from the files each figure is drawn from, so it cannot fall",
+         "out of step with the figures.", "",
+         "| Display item | Source-data file(s) |", "|---|---|"]
 NAMED = {"prep_fig1.py": "Figure 1 (panel data preparation)",
          "suppfig6_staging_null.py": "Figure 4b (staging permutation nulls)"}
 def label(script):
@@ -611,24 +707,59 @@ def label(script):
             return (f"Supplementary Figure S{m.group(2)}" if m.group(1) == "SupplFig"
                     else f"Figure {m.group(2)}")
     m = re.match(r"(supp)?fig(\d)\.R", script)
-    return (f"Supplementary Figure S{m.group(2)}" if m.group(1) else f"Figure {m.group(2)}") if m else script
-for s in sorted(READS, key=lambda x: (label(x).startswith("Supplementary"), label(x), x)):
-    if not READS[s]:
-        continue
+    if m:
+        return f"Supplementary Figure S{m.group(2)}" if m.group(1) else f"Figure {m.group(2)}"
+    # A preparation script renders nothing; it is labelled by the display items whose renderer reads a
+    # panel-data file it names (2026-09-28). Deriving the label keeps script names out of the manifest.
+    return _prep_label(script)
+
+def _and(xs):
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+def _prep_label(script):
+    panel = {f for f in READS.get(script, []) if resolved.get(f, "").startswith(("figures/data/",
+                                                                                "figures/suppfig_data/"))}
+    items = {label(r) for r in READS if RENDER_OUT.get(r) and set(READS[r]) & panel}
+    main = sorted(int(re.match(r"Figure (\d+)$", i).group(1)) for i in items if re.match(r"Figure \d+$", i))
+    supp = sorted(int(re.match(r"Supplementary Figure S(\d+)$", i).group(1))
+                  for i in items if re.match(r"Supplementary Figure S\d+$", i))
+    parts = []
+    if main:
+        parts.append(("Figure " if len(main) == 1 else "Figures ") + _and([str(n) for n in main]))
+    if supp:
+        parts.append(("Supplementary Figure " if len(supp) == 1 else "Supplementary Figures ")
+                     + _and([f"S{n}" for n in supp]))
+    require(bool(parts), f"source-data manifest: no display item reads the panel data {script} prepares")
+    return ("; ".join(parts) or "Figure panels") + " (panel data preparation)"
+
+for s in sorted((x for x in READS if READS[x]), key=lambda x: (label(x).startswith("Supplementary"), label(x), x)):
     files = ", ".join(f"`{f}`" for f in READS[s])
-    origins = ", ".join(sorted({os.path.dirname(resolved[f]) for f in READS[s] if f in resolved}))
-    lines.append(f"| {label(s)} | {files} | {origins} |")
-lines.append(f"| Supplementary Tables S1–S{F['supp_tables']} | " +
-             ", ".join(f"`{f}`" for f in TABLE_ONLY) +
-             " (plus the figure files above) | results |")
+    lines.append(f"| {label(s)} | {files} |")
+lines.append(f"| Supplementary Tables S1–S{F['supp_tables']} (Additional file {_AF3}) | " +
+             ", ".join(f"`{f}`" for f in TABLE_ONLY) + " (plus the figure files above) |")
 lines += ["",
           "## Not shipped as files",
-          "Per-edge pipeline intermediates (`data/instruments/<EXPOSURE>.clumped.tsv`,",
-          "`data/harmonised/<EXPOSURE>__<OUTCOME>.outcome.tsv`) are inputs to the harmonisation step",
-          "described in the Methods and in the Supplementary Figure S3/S4 legends. They are",
-          "regenerated deterministically by the analysis code rather than shipped, because they are",
-          "per-trait GWAS extracts; the code repository named in the Declarations reproduces them.", ""]
-open(os.path.join(sd, "SOURCE_DATA_MANIFEST.md"), "w", encoding="utf-8").write("\n".join(lines))
+          "Per-edge pipeline intermediates (the clumped instrument list for each exposure and the harmonised",
+          "exposure–outcome file for each edge) are inputs to the harmonisation step described in the Methods",
+          "and in the Supplementary Figure S3/S4 legends. They are not shipped, because they are per-trait",
+          "extracts of third-party GWAS summary statistics. The analysis code in the repository named in the",
+          "Declarations reproduces them from the source summary statistics listed in Supplementary Table S1,",
+          "which are not redistributed.", ""]
+# Final audit (round 10, m-11): the mediation files carry the T2D point fraction as computed, which the
+# Results and the Figure 2 legend decline to report. Say so where the files are listed.
+require("fig2_mediation.csv" in resolved, "fig2_mediation.csv is no longer shipped; update the reading note")
+lines += ["## Reading note",
+          "`fig2_mediation.csv`" + (" and `mediation_covariance_sensitivity.csv`"
+                                  if "mediation_covariance_sensitivity.csv" in resolved else "") +
+          " carry the T2D mediated fraction as a point value because the computation produces one. The",
+          "paper reports the T2D fraction as an interval only, because it is too dependent on the unidentified",
+          "instrument covariance to reduce to a point value (Results; Figure 2 legend).", ""]
+_sdm_txt = "\n".join(lines)
+# Reader-facing: the manifest may name its CSVs, and nothing of the build tree.
+_sdm_bad = re.findall(r"05_source_data|scripts/|figures/|results/|data/|[\w-]+\.(?:py|R|sh)\b|CKM Paper|"
+                      r"Origin in the analysis tree", _sdm_txt)
+require(not _sdm_bad, f"SOURCE_DATA_MANIFEST.md carries build-tree language: {sorted(set(_sdm_bad))[:6]}")
+open(os.path.join(sd, "SOURCE_DATA_MANIFEST.md"), "w", encoding="utf-8").write(_sdm_txt)
 
 # ---- Additional file 4: ONE physical upload ------------------------------------------------------
 # Round 5 (M5). The journal requires each Additional file to be a single, sequentially named upload.
@@ -650,27 +781,132 @@ require(_n_zip > 40, f"Source_Data.zip holds only {_n_zip} entries — the sourc
 # ============================ 9. _author_todo ===============================
 over_full = F["abstract_full_words"] > 350
 over_cap = F["abstract_cap_words"] > 250
+# 2026-09-28: the deposit item is DERIVED from manifest/DEPOSIT.json (the release the statements name,
+# the latest released version and the package it archives), and states the step that creates the
+# Zenodo version (publishing a GitHub Release, not pushing a tag) and the online check that closes it.
+# (2026-09-28) It also lists what must precede the commit: rebuild the deposit, stage it, then run the offline
+# verify_repo.py. The offline check runs AFTER `git add -A` because two of its checks read the git index (every
+# deposit file tracked; index equal to the folder) and fail on a rebuilt but unstaged deposit. The --release
+# check compares the tag with the local commit only, so without these steps a stale commit would pass it.
+_released = LP.semver(DEP["version"]) is not None and LP.semver(DEP["version"]) >= LP.semver(CITED_RELEASE)
+if not _released:
+    _deposit_item = (
+        f"- [ ] **Deposit release.** Release {DEP['version']} archives the code of package "
+        f"{DEP['version_archives_package']}; package v4.6 was not released. The Methods, the Declarations,\n"
+        f"      STROBE-MR item 19 and the cover letter name release {CITED_RELEASE} under concept DOI "
+        f"{DEP['concept_doi']}.\n"
+        f"      After the final revision, and before committing: from `paper 4/independent_build/` run\n"
+        f"      `python scripts/build_repo.py`; then, from `paper 4/`, run `git -C repo add -A`; then run\n"
+        f"      `python scripts/verify_repo.py` from `paper 4/independent_build/`, which must report 0 FAILED,\n"
+        f"      including its check that no build-tree source is newer than its deposited copy and its check\n"
+        f"      that the git index holds what the deposit folder holds (the first fails if the rebuild is\n"
+        f"      skipped, the second if the `git add` is). Only then commit `paper 4/repo`, tag exactly\n"
+        f"      {CITED_RELEASE}, push, and publish a GitHub Release for that tag; publishing the Release is what\n"
+        f"      creates the Zenodo version. Then run\n"
+        f"      `python scripts/verify_repo.py --release`, which confirms that the latest Zenodo version under the\n"
+        f"      concept DOI is {CITED_RELEASE}, that it points at the {CITED_RELEASE} tree, and that the tag holds\n"
+        f"      the committed deposit, the refit scripts and their plan, and every file the workbook's contents\n"
+        f"      sheet names. Tagging any other name needs a rebuild of this package, because the release label\n"
+        f"      is printed in the statements.")
+else:
+    _deposit_item = (
+        f"- [ ] **Deposit release.** Release {CITED_RELEASE} is recorded in manifest/DEPOSIT.json as the latest\n"
+        f"      version under concept DOI {DEP['concept_doi']}. Run `python scripts/verify_repo.py --release`\n"
+        f"      once more before submitting, and tick this item when it passes.")
+# (2026-09-28) A per-variant file from a controlled-access cohort is deposited only on the authors' confirmation
+# (lib_package.PER_VARIANT_CONFIRMED). The confirmation is recorded in the Done list below, where the authors see
+# it; any other listed file refuses the build until its own dated line is added. The count is read from the file.
+_PV_FILE = "koges_dm_bmi_persnp_wald.csv"
+require(set(LP.PER_VARIANT_CONFIRMED) == {_PV_FILE},
+        f"lib_package.PER_VARIANT_CONFIRMED lists {sorted(LP.PER_VARIANT_CONFIRMED)}; AUTHOR_TODO records the "
+        f"confirmation for {_PV_FILE} only, so add a dated Done line for any other file")
+with open(os.path.join(RES, _PV_FILE), encoding="utf-8") as _fh:
+    _pv_rows = list(csv.DictReader(_fh))
+_pv_dp = max((len(v.split(".")[1]) if "." in v else 0) for r in _pv_rows for k, v in r.items() if k != "SNP")
+require(len(_pv_rows) == len({r["SNP"] for r in _pv_rows}) and _pv_dp <= 3,
+        f"{_PV_FILE}: {len(_pv_rows)} rows, up to {_pv_dp} decimals; the Done line says one row per SNP, at 3 dp")
+# (2026-09-28) The Done line also says these values are unchanged from the v4.6 source data and already public in
+# the latest released deposit. Both are read here: Figure S6c (fig5_source.csv panel c) in the frozen v4.6 package,
+# and the same file at the released tag of paper 4/repo (read with `git show`, which changes nothing).
+_pv_set = {(r["SNP"], float(r["wald"]), float(r["wald_se"])) for r in _pv_rows}
+def _s6c(text):
+    return {(r["row"], float(r["b"]), float(r["se"])) for r in csv.DictReader(text.splitlines()) if r["panel"] == "c"}
+with open(os.path.join(ROOT, "submission package v4.6", "05_source_data", "fig5_source.csv"), encoding="utf-8") as _fh:
+    _pv_v46 = _s6c(_fh.read())
+_pv_git = subprocess.run(["git", "-C", os.path.join(ROOT, "repo"), "show",
+                          f"{DEP['version']}:source_data/fig5_source.csv"],
+                         capture_output=True, encoding="utf-8")
+require(_pv_git.returncode == 0,
+        f"cannot read source_data/fig5_source.csv at release {DEP['version']}: {_pv_git.stderr.strip()[:200]}")
+_pv_rel = _s6c(_pv_git.stdout)
+require(_pv_set == _pv_v46 and _pv_set == _pv_rel,
+        f"{_PV_FILE} differs from Figure S6c: {sorted(_pv_set ^ _pv_v46)[:4]} vs v4.6, "
+        f"{sorted(_pv_set ^ _pv_rel)[:4]} vs {DEP['version']}; the Done line says the values are already public")
+_PV_N = ("one two three four five six seven eight nine".split()[len(_pv_rows) - 1]
+         if 1 <= len(_pv_rows) <= 9 else str(len(_pv_rows)))
+# (2026-09-28) Two author confirmations recorded in the Done list. The co-authors' degrees are read from the
+# title page's "Author details"; the Done line's account of the ethics statement is checked against the
+# Declarations the package ships.
+_DEG_ADDED = ("Son Tung Nguyen", "Trang Huyen Nguyen")
+_deg_of = {_a[0].strip(): _a[1].strip() for _a in _authors}
+require(all(_deg_of.get(_nm) for _nm in _DEG_ADDED),
+        f"title page 'Author details': no degree for {[_nm for _nm in _DEG_ADDED if not _deg_of.get(_nm)]}")
+_deg_done = " and ".join(f"{_deg_of.get(_nm, '?')} ({_nm})" for _nm in _DEG_ADDED)
+require("so no new ethics approval or participant consent was required" in " ".join(decl_md.split()),
+        "DECLARATIONS: the ethics statement no longer says no new approval or consent was required, as the "
+        "AUTHOR_TODO Done line records")
+_upload_list = "; ".join(f"`{os.path.basename(p)}` as `{n}`" for p, n in
+                         sorted(LP.UPLOAD_NAMES.items(), key=lambda kv: LP.additional_file_number(kv[0])))
 todo = f"""# Author to-do before submission — CKM Paper 4
 
-Everything below needs information only the authors hold, or a decision only they can make. The
-scientific content, figures, tables, references and package structure are complete and verified.
+Everything below needs an action, information or a decision that only the authors can supply.
 
 ## Required
-- [ ] Commit and push the deposit repository after this build (the concept DOI already cited
-      resolves to the latest Zenodo version; a new GitHub release archives the updated code).
-- [ ] Confirm TPMI and KoGES data-access wording (DECLARATIONS.docx; Supplementary Table S1).
-      TPMI is cited via its cohort-descriptor paper (Yang HC et al., Nature 2025;648:117-127);
-      the data-access wording itself is author-supplied.
-- [ ] Any suggested or excluded reviewers (COVER_LETTER.docx). The letter is dated with the day the
-      package was assembled ({date.today().isoformat()}); submitting on a different date needs a
-      rebuild, a new manifest and a new archive.
-- [ ] Confirm the large-language-model disclosure in Methods, "Software and reproducibility"
-      (METHODS.md; CKM_Paper4_manuscript.docx). Cardiovascular Diabetology requires that LLM use be
-      documented in the Methods section. A draft statement is in place naming the assistance given
-      and affirming author verification and responsibility; only the authors can confirm that it
-      describes the assistance actually used, so amend it if it does not.
+{_deposit_item}
+- [ ] **Portal upload.** Upload only the files `README_SUBMISSION.md` lists under "What goes to the
+      journal", and give the {len(LP.UPLOAD_NAMES)} Additional files the names the manuscript declares:
+      {_upload_list}. Decide whether to upload `TITLE_PAGE.docx` or to enter the authors' degrees
+      and ORCIDs in the portal author fields: the title page gives {_tp_gives}, and the manuscript
+      .docx gives {_ms_gives}. Check that the portal lists exactly {len(LP.UPLOAD_NAMES)} additional
+      files, in that order.
+- [ ] **Journal collection.** Submit to the collection "Cardiovascular-Kidney-Metabolic (CKM)
+      Syndrome: Risk Stratification, Prognostic Implications and Therapeutic Innovation" (submission
+      deadline 23 November 2026). The cover letter names it; select it in Snapp if the submission form
+      asks.
+- [ ] **Graphical abstract.** Upload `03_main_figures/GraphicalAbstract.png` in the figures slot; the
+      journal accepts JPEG, PNG or SVG for the graphical abstract, not PDF.
+- [ ] **Portal PDF check.** Inspect the portal-generated PDF at 100% zoom: the Abstract, Table 1,
+      Figures 2 and 4, Supplementary Figure S6, the Declarations and every link.
+- [ ] **Author approval.** All authors approve the exact portal-generated PDF, and no stale v4.5 or
+      v4.6 file is selected in the portal.
+- [ ] **Reviewer suggestions.** Enter any suggested or excluded reviewers in the Snapp reviewer fields,
+      not in the cover letter: the letter fills exactly one page, so an added line pushes its signature
+      onto a second. If the letter itself must change, edit `figures/COVER_LETTER.md` and rebuild, so
+      that COVER_LETTER.docx and COVER_LETTER.md stay the same text.
+- [ ] **Reference re-check.** On the upload day, re-check every entry of the reference list against
+      PubMed or Crossref (title, first author, year, journal, volume, pages), and check that the
+      portal's bibliographic export matches the manuscript's numbered list.
+- [ ] **Submission date.** The cover letter is dated with the day the package was assembled
+      ({date.today().isoformat()}). If the upload day is not the build day, rebuild on the upload day,
+      which also writes a new manifest and a new archive.
 
 ## Done, and no longer author decisions
+- [x] TPMI and KoGES data-access wording CONFIRMED by the authors (2026-09-23), unchanged as
+      written: the statistics are available from the respective consortia under their data-access
+      policies, and TPMI is cited via its cohort-descriptor paper (Yang HC et al., Nature
+      2025;648:117-127). DECLARATIONS.docx and Supplementary Table S1.
+- [x] Large-language-model disclosure CONFIRMED by the authors (2026-09-23), unchanged as written:
+      Methods, "Software and reproducibility", naming the three roles the assistance took and
+      affirming that the authors made every analytic and interpretive decision, verified all outputs
+      and take full responsibility. Cardiovascular Diabetology requires the statement in Methods.
+- [x] KoGES per-variant deposit CONFIRMED by the corresponding author (2026-09-28): the {_PV_N} per-SNP
+      Wald ratios and their SEs at 3 dp, unchanged from the v4.6 source data and already public in
+      deposit {DEP['version']}, may be deposited as `results/{_PV_FILE}` and shipped in
+      the source data (Additional file {_AF4}).
+- [x] Ethics statement CONFIRMED by the corresponding author (2026-09-28): no ethics committee was
+      involved; the ethics statement says no new approval or consent was required.
+- [x] Co-author degrees supplied by the corresponding author (2026-09-28): {_deg_done},
+      in place of the 2026-08-14 decision to omit them.
 - [x] Target journal chosen: **Cardiovascular Diabetology**. Citations are converted to numbered
       Vancouver at build time by `scripts/lib_vancouver.py` ({F['references_cited']} references, ordered by
       first appearance); the shipped .docx and .md carry the numbers, and the gate re-derives them.
@@ -688,12 +924,16 @@ scientific content, figures, tables, references and package structure are comple
 - [x] Graphical abstract (920 x 300 px, caption baked in) and the Research Insights table are built
       and included; both are journal-specific items, not author decisions.
 
-## Optional
-- [ ] Redraw the two conceptual panels (Figure 1a staged DAG, Figure 2a common-driver-versus-cascade
-      cartoon) in BioRender or Illustrator per figures/BIORENDER_SPEC.md. The data panels are already
-      at reference caliber; these two are ggplot-drawn.
+- [x] Conceptual-panel redraw (Figure 1a staged DAG, Figure 2a cartoon) NOT pursued: the art style
+      is left as it is unless the editor asks (figures/BIORENDER_SPEC.md is kept if one does).
 """
 open(os.path.join(PKG, "_author_todo", "AUTHOR_TODO.md"), "w", encoding="utf-8").write(todo)
+# Round 10: README_SUBMISSION listed items as outstanding that this list had already marked done - two
+# hand-maintained copies of one fact. The README now reads the open items from the list above.
+_req = todo.split("## Required", 1)[1].split("\n## ", 1)[0]
+TODO_OPEN = re.findall(r"^- \[ \] \*\*(.+?)\.\*\*", _req, re.M)
+require(TODO_OPEN and len(TODO_OPEN) == _req.count("- [ ]"),
+        "AUTHOR_TODO: every open Required item must start with a bold label the README can read")
 
 # ---- R environment lockfile (round-2 item B-2 #22) ----
 _lock = os.path.join(BASE, "manifest", "renv.lock")
@@ -735,6 +975,43 @@ require(len(_fig_rows) == F["main_figures"] + F["supp_figures"] + 1,
         f"a renderer is missing, retired or double-claimed")
 fig_map = "| Script | Renders |\n|---|---|\n" + "\n".join(_fig_rows)
 abs_w = F["abstract_full_words"]
+# References with a PubMed record vs those resolved elsewhere (the software deposit, via DataCite).
+_n_pm = sum(1 for k in VAN_ORDER if VAN.has_pmid(VAN_MASTER[k]))
+_refs_line = (f"{F['references_cited']} references resolved against their registries ({_n_pm} in PubMed"
+              + (f", {len(VAN_ORDER) - _n_pm} software/data deposit through DataCite" if len(VAN_ORDER) > _n_pm else "")
+              + ")")
+require(len(VAN_ORDER) == F["references_cited"],
+        f"the reference builder numbers {len(VAN_ORDER)} references, the canonical facts {F['references_cited']}")
+
+# ---- the upload set (2026-09-28) -----------------------------------------------------------------
+# What is uploaded, and under which name, is DERIVED: the Additional files come from the upload map that
+# gate F24 also reads, and every listed file must exist in this package.
+_UPLOAD = ([("Manuscript", "01_manuscript/CKM_Paper4_manuscript.docx", "as is"),
+            ("Cover letter", "02_cover_declarations/COVER_LETTER.docx", "as is"),
+            ("Title page", "02_cover_declarations/TITLE_PAGE.docx",
+             _TP_ROW)]
+           + [(f"Figure {i}", f"03_main_figures/Figure{i}.pdf", "as is (PDF)") for i in range(1, n_main + 1)]
+           + [("Graphical abstract", "03_main_figures/GraphicalAbstract.png",
+               "in the figures slot (PNG; the journal accepts JPEG, PNG or SVG here, not PDF)")])
+for _p, _n in sorted(LP.UPLOAD_NAMES.items(), key=lambda kv: LP.additional_file_number(kv[0])):
+    _UPLOAD.append((f"Additional file {LP.additional_file_number(_p)}", _p, f"`{_n}`"))
+for _it, _p, _how in _UPLOAD:
+    require(os.path.exists(os.path.join(PKG, *_p.split("/"))), f"README upload set names {_p}, which is not in the package")
+_upload_tbl = "\n".join(["| Portal item | Package file | Upload as |", "|---|---|---|"]
+                        + [LP.upload_row(_p) if _it.startswith("Additional file") else f"| {_it} | `{_p}` | {_how} |"
+                           for _it, _p, _how in _UPLOAD])
+_twb_note = ("" if LP.INCLUDE_TWB else
+             " and analysis steps " + " and ".join(re.match(r"(\d+[a-z]?)_", s).group(1)
+                                                   for s in LP.TWB_ONLY_SCRIPTS)
+             + " (the Taiwan Biobank waist comparator, which this version does not report)")
+# (2026-09-28) The deposit builder is not in the release: it excludes itself, because its table of local
+# absolute paths is what it rewrites. The README says so rather than implying every build script is deposited.
+require(os.path.isfile(os.path.join(BASE, "scripts", "build_repo.py")), "scripts/build_repo.py is missing")
+_excl_note = ", except the deposit builder (`scripts/build_repo.py`)" + _twb_note
+_deposit_line = (f"The Declarations, the Methods, STROBE-MR item 19 and the cover letter name release {CITED_RELEASE} "
+                 f"under concept DOI {DEP['concept_doi']}; "
+                 + ("publishing that release is the open deposit item above." if not _released
+                    else "that release is published."))
 
 readme = f"""# Submission package {PKG_VERSION} — CKM Paper 4
 
@@ -755,7 +1032,7 @@ submission package {PKG_VERSION}/
 │                                       Research Insights, Abstract, Figure legends)
 ├── 02_cover_declarations/
 │   ├── COVER_LETTER.docx / .md
-│   ├── TITLE_PAGE.docx / .md           derived word counts and display-item counts
+│   ├── TITLE_PAGE.docx / .md           title, authors, degrees and ORCIDs, affiliations, keywords
 │   ├── DECLARATIONS.docx / .md
 │   └── STROBE_MR_CHECKLIST.docx / .md  {n_strobe_rows}-row map (Skrivankova 2021, PMID 34698778)
 ├── 03_main_figures/                    Figure1–Figure{n_main} + GraphicalAbstract, PNG + vector PDF
@@ -787,12 +1064,12 @@ asserted by `scripts/gate_package.py`; none is hand-maintained.
 | Supplementary figures | {n_supp} |
 | Supplementary tables | S1–S{F['supp_tables']} across {F['supp_table_sheets'] - 1} table worksheets ({F['supp_table_sheets']} sheets including the contents index) |
 | References | {F['references_cited']} cited, {F['references_uncited']} uncited, {F['references_unmatched']} unmatched |
-| Causal network | {F['network_edges_total']} directed edges tested; {F['edges_passing_bonferroni']} pass Bonferroni (0.05/{F['network_edges_total']} = {F['bonferroni_threshold']:.1e}) |
+| Bidirectional MR network | {F['network_edges_total']} directed edges tested; {F['edges_passing_bonferroni']} pass Bonferroni (0.05/{F['network_edges_total']} = {F['bonferroni_threshold']:.1e}) |
 
 ## Readiness
 Present and gate-checked: the manuscript and all sections, {n_main} main figures ({F['total_panels']} panels),
-{n_supp} supplementary figures, Supplementary Tables S1–S{F['supp_tables']}, {F['references_cited']} PubMed-verified
-references with no uncited or unmatched entries, the STROBE-MR checklist, the cover letter, and
+{n_supp} supplementary figures, Supplementary Tables S1–S{F['supp_tables']}, {_refs_line}
+with no uncited or unmatched entries, the STROBE-MR checklist, the cover letter, and
 per-figure source data. The gates below check provenance, cross-file identity, counts against source
 and claims against the current analysis; they are not a substitute for scientific review.
 
@@ -800,16 +1077,24 @@ The journal is chosen (Cardiovascular Diabetology), references are built in numb
 order by first appearance, and the abstract is {abs_w} words by this package's whitespace
 convention. The binding count is Microsoft Word's, which splits en-dash compounds and therefore
 runs a little higher; it was measured under the journal's 350-word limit before this build.
-Outstanding work is author-supplied only, and `_author_todo/AUTHOR_TODO.md` is the authoritative
-list: the data-access wording for the East Asian cohorts, the large-language-model disclosure,
-and pushing and releasing the deposit. The repository URL and the archived concept DOI are
-already filled in the Declarations, the Methods and the cover letter.
+`_author_todo/AUTHOR_TODO.md` is the authoritative list of outstanding work; its open items are:
+{'; '.join(t.lower() for t in TODO_OPEN)}. {_deposit_line}
 
 ## What goes to the journal
-The numbered folders are journal-facing: `01_manuscript`, `02_cover_declarations`,
-`03_main_figures`, `04_supplementary` and `05_source_data`. `_author_todo/AUTHOR_TODO.md`,
-this README, `MANIFEST_checksums.txt` and `renv.lock` are internal build records: they travel
-with the archive so the package is self-describing, and they are NOT uploaded to the portal.
+Upload these files, and only these. The package keeps its descriptive file names; the
+{len(LP.UPLOAD_NAMES)} Additional files are uploaded under the names the manuscript's Additional-files
+table declares.
+
+{_upload_tbl}
+
+Everything else in the numbered folders is an archive copy and is not uploaded: the .md mirrors of
+every document, `05_source_data/` (the same files as Additional file {_AF4}), the standalone
+SupplFig1–SupplFig{n_supp} files (embedded in Additional file
+{LP.additional_file_number('04_supplementary/SUPPLEMENTARY_INFORMATION.docx')}), `DECLARATIONS.docx`
+(its text is inside the manuscript .docx), the PNG copies of Figures 1–{n_main} and the PDF copy of the
+graphical abstract. `_author_todo/AUTHOR_TODO.md`, this README, `MANIFEST_checksums.txt` and
+`renv.lock` are internal build records: they travel with the archive so the package is
+self-describing, and they are not uploaded to the portal.
 
 ## How this package is verified
 `scripts/gate_package.py` runs its gate families (A-F) over **every file in this package**, not a subset:
@@ -845,8 +1130,16 @@ renders Supplementary Figure S6 and fig6.R renders S7):
 
 The R environment is recorded in `renv.lock` (`Rscript scripts/build_renv_lock.R`).
 Analysis code that produced `results/` is in `independent_build/scripts/` (numbered {script_lo}–{script_hi},
-plus the build, gate and figure scripts); the deposit named in the Declarations is the whole directory.
+plus the build, gate and figure scripts). Release {CITED_RELEASE}, named in the Declarations, holds all of those
+{"once it is published" if not _released else "as published"}{_excl_note}. It also holds the working helpers that
+produced a shipped result (code/scripts/provenance); other underscore-prefixed working scripts are not deposited.
 """
+# 2026-09-28: two statements this file used to hard-code are now derived or dropped: "author-supplied
+# only" (the open items include portal actions) and a deposit claim that did not name the release.
+require("author-supplied only" not in readme and f"release {CITED_RELEASE}" in readme,
+        "README: the deposit statement must name the cited release and must not call the open items author-supplied only")
+require(re.search(rf"release {re.escape(CITED_RELEASE)}\b", todo, re.I) and "complete and verified" not in todo,
+        "AUTHOR_TODO: the deposit item must name the cited release, with no blanket completeness claim")
 open(os.path.join(PKG, "README_SUBMISSION.md"), "w", encoding="utf-8").write(readme)
 
 # ============================ 11. checksums =================================

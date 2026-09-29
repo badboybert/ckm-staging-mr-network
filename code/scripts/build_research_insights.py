@@ -16,10 +16,10 @@ Every limit is asserted here rather than counted by eye: the character budget is
 one-word edit can breach it, and a breach is invisible in a rendered table.
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -40,17 +40,20 @@ WORD_LIMIT = 200
 
 SECTIONS = [
     ("What is currently known about this topic?", 3, [
-        "AHA CKM staging places adiposity and dysglycaemia in earlier clinical stages of CVD.",
+        "AHA CKM staging places adiposity and dysglycaemia in stages that precede CVD.",   # 2026-09-28; 29 September: "clinical" dropped, because the extra line pushed the table's last row onto manuscript page 5 (verify_rebuttal_r7, Word)
         "That ordering rests on observational data, where confounding is hard to exclude.",
-        "CAD-independent adiposity effects on heart failure are already reported (HERMES, 2020).",
+        "CAD-independent adiposity effects on heart failure have been reported (HERMES, 2020).",   # 2026-09-28
     ]),
     ("What is the key research question?", 1, [
         "Does CKM stage ordering hold genetically, and does adiposity act beyond CAD in heart failure?",
     ]),
+    # Round 10 (internal review section 4): the complete-network and degree-null messages merge into one
+    # bullet (keeping "European" - both the network and the staging test are European only), freeing the
+    # third slot for the same-model T2D contrast. The middle bullet is unchanged.
     ("What is new?", 3, [
-        "All 132 directed edges among 12 CKM traits were estimated bidirectionally in Europeans.",
-        "In the specified model, ~80% of the BMI–HF association was not CAD-mediated.",   # round 7c: "that split" had no antecedent in its cell
-        "Stage concordance beat a label permutation but NOT a degree-preserving null.",
+        "Full 132-edge European network: stage order beat label permutation, not a degree-preserving null.",
+        "In the specified model, an estimated 80% of the BMI–HF association was not CAD-mediated.",   # round 7c: "that split" had no antecedent in its cell; 2026-09-28: "an estimated" added
+        "In the same model, no CAD-independent type 2 diabetes–HF association was detected.",
     ]),
     ("How might this study influence clinical practice?", 1, [
         "Supports research on adiposity-related HF pathways beyond CAD; therapies were not compared.",

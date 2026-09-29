@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -66,8 +66,11 @@ if (!grepl(gsub("([+])", "\\\\\\1", lab(bmi_hf_direct)), .abs_txt, fixed = FALSE
 
 # ---- layout ------------------------------------------------------------------------------
 # A 920x300 canvas is very wide and very short, so the vertical budget is allocated explicitly:
-#   96-89 title/subtitle | 80 direct-effect label | 76-24 the diagram | 22 the null route
+#   96-89 title/subtitle | 80 direct-effect label | 76-24 the diagram | 21 the null route
 #   14 rule | 8-4 caption. Nodes are 20 wide, so no centre may sit closer than 11 to an edge.
+#   Layout pass (2026-09-24): the null route moved 22 -> 21. At 22 its italic ascenders touched the
+#   T2D box's bottom border (box y = 24..40; 0.17-0.25 pt of overlap on the render). At 21 the ink
+#   clears the border by 1.2 pt and the rule at y = 14 by 4.9 pt.
 nodes <- data.frame(
   id   = c("BMI", "T2D", "CAD", "HF"),
   lbl  = c("Adiposity\n(BMI)", "Type 2\ndiabetes", "Coronary\nartery disease", "Heart\nfailure"),
@@ -90,7 +93,11 @@ arrows <- data.frame(
 alab <- data.frame(
   # Round 8b (review): the strap line is centred at 55, not 50/52, so its LEFT EDGE clears the
   # Adiposity box (x = 2..22) and it can sit at y = 77 without crossing the box top at y = 76.
-  x   = c(  55,   30,   30,   69.5),
+  # Round 10 (midpoint audit): the two "(total)" labels were struck by their own grey arrows (each
+  # sat on the shaft's line at x = 30) and the +0.29 label sat under the red arrowhead. There is no
+  # room ABOVE the grey arrows - the red strap runs about 9 units higher - so both move BELOW their
+  # arrows, and the CAD->HF label moves below the blue shaft into the gap between the two boxes.
+  x   = c(  55,   27,   30,   69.5),
   # Round-7: the red strap line sat 6 units under the second subtitle and their glyph boxes touched
   # (caught by the new overlapping-text gate). Dropped to 77 for clear separation.
   # Round 8 (review): the +0.29 label at y=54 sat on the blue CAD->HF shaft, so it moved to 55.6.
@@ -99,7 +106,7 @@ alab <- data.frame(
   # There is no y that clears both: the band between the subtitle's descenders (~80) and the box
   # top (76) is ~4 units and this label's glyph box is ~6.7. It moved sideways instead, so 77 is
   # safe again. Measured on the render: 0 pt of text overlap, 4.5 pt clear of the box edge.
-  y   = c(  77,   62,   38,   55.6),
+  y   = c(  77,   54,   33,   45.5),
   txt = c(sprintf("CAD-INDEPENDENT  %s log-odds/SD  (%.0f%% estimated not via CAD)",   # round 7c: model-bound, per review; same length as before
                   lab(bmi_hf_direct), 100 - bmi_pm),
           sprintf("%s (total)", lab(getb("BMI", "CAD"))),
@@ -110,7 +117,7 @@ alab <- data.frame(
   stringsAsFactors = FALSE)
 
 # The one thing a reader must not miss: type 2 diabetes has NO detectable direct route.
-blocked <- data.frame(x = 50, y = 22,
+blocked <- data.frame(x = 50, y = 21,   # Layout pass (2026-09-24): was 22, touching the T2D box
                       txt = sprintf("no CAD-independent type 2 diabetes route detected in this MVMR model (%s, P = %.2f)",
                                     lab(t2d_direct), t2d_direct_p))
 

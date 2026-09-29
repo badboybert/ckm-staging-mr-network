@@ -1,5 +1,5 @@
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py; see the note in the Python header. Set CKM_P4_BASE to override.
+# Injected by the deposit builder (not in this deposit); see the Python header. Set CKM_P4_BASE to override.
 P4_BASE <- Sys.getenv("CKM_P4_BASE")
 if (!nzchar(P4_BASE)) {
   .args <- commandArgs(trailingOnly = FALSE)
@@ -71,12 +71,20 @@ sf4 <- ggplot(pD, aes(b, rank)) +
             fill="#B2182B", alpha=0.10) +
   geom_vline(data=aR, aes(xintercept=b), colour="#B2182B", linewidth=0.6, linetype="22") +
   geom_point(size=0.5, colour="grey30", alpha=0.6) +
-  geom_text(data=aR, aes(x=b, y=Inf, label=sprintf("All IVW = %.3f\n(n=%d SNPs)", b, n)),
-            colour="#B2182B", hjust=0.5, vjust=1.4, size=FS/.pt-1.1, lineheight=0.9, inherit.aes=FALSE) +
+  # Layout pass (2026-09-24): the label was centred ON the dashed IVW line (x=b), so the line and the
+  # top of the ranked point cloud printed through it. It now sits in each facet's top-left corner,
+  # which ranking leaves empty (high rank = high estimate = right-hand side). Anchored at the band's
+  # own left edge (x=lo), not the panel edge (x=-Inf): the band starts ~9 pt inside the axis, so an
+  # -Inf anchor ran the band's tint boundary through "All" and "(n=".
+  geom_text(data=aR, aes(x=lo, y=Inf, label=sprintf("All IVW = %.3f\n(n=%d SNPs)", b, n)),
+            colour="#B2182B", hjust=-0.06, vjust=1.4, size=ANNOT, lineheight=0.9, inherit.aes=FALSE) +   # Annotation rule (2026-09-25): 6.9 -> ANNOT (7 pt)
   facet_wrap(~edge, scales="free", nrow=2) +
   labs(x="Leave-one-out IVW estimate (one SNP removed)", y="Rank of leave-one-out estimate",
        title="Ranked leave-one-out estimates stay inside the full-instrument 95% CI (band)") +
-  theme_ckm(legend="none")
+  theme_ckm(legend="none") +
+  # Typography pass (2026-09-25): tick labels 10 -> 8 pt, the house size for axis ticks; axis titles and
+  # facet strips stay at the theme's 10 pt.
+  theme(axis.text=element_text(size=8))
 
 save_fig(sf4, "SupplFig4", 170, 124)
 cat("SF4 done; rendered from results/leaveoneout_headline.csv (", nrow(LOOALL), "rows read )\n")

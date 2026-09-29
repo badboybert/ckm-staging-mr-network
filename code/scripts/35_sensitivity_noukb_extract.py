@@ -12,10 +12,10 @@ Checkpoint: a provider is skipped if ALL its per-exposure output files already e
 N.B. exposure side (Yengo-BMI, Evangelou-SBP) still contains UKB -> this is OUTCOME-side only.
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -39,7 +39,13 @@ def exps_for(outcome):
 
 # N constants (affect Steiger directionality ONLY, not beta/P) -- all flagged in output.
 N_FINNGEN = 500348   # FinnGen R12 data-freeze total (cohort total; endpoint-specific effective N unknown)
-N_MAHAJAN = 231436   # Mahajan 2018 Nat Genet EUR (74,124 cases + 157,312 controls), no-UKB DIAGRAM
+# Final audit (round 10, m-13): this was 231,436, the EFFECTIVE N of the FULL meta-analysis INCLUDING
+# UK Biobank (Mahajan 2018, 74,124 cases / 824,006 controls), under a comment whose arithmetic was
+# invented. The release used here excludes UK Biobank, which contributed 19,119 cases and 423,698
+# controls (Mahajan 2018 Supplementary Table 1), leaving 55,005 cases + 400,308 controls = 455,313.
+# That total is DERIVED by subtraction (no source states it), and it follows this pipeline's convention
+# of TOTAL N for a constant-N provider (N_MEGA, N_FINNGEN). It affects Steiger direction only.
+N_MAHAJAN = 455313   # Mahajan 2018 EUR without UK Biobank: 55,005 cases + 400,308 controls (derived)
 N_MEGA    = 446696   # MEGASTROKE all-stroke EUR (non-UKB release)
 # Round-7 provenance correction. Was 567460 - the N of a later CKDGen release - on a file whose own
 # ##SAMPLE header declares TotalControls=133413.0, matching GWAS Catalog GCST003372 (Pattaro 2016).

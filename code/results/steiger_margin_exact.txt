@@ -1,0 +1,183 @@
+=== Steiger margins and direction calls with the P floor removed ===
+
+TwoSampleMR::format_data sets every P below min_pval = 1e-200 to 1e-200, and get_r_from_pn(p, n)
+then understates r^2 for those variants. 'floored' = the shipped computation;
+'exact' = continuous sides from the P the input file reports (no floor), and from beta/SE
+(get_r_from_bsen) only where that P is 0. Binary sides on the liability scale
+(get_r_from_lor) never read P.
+
+Instruments at the floor (P <= 1e-200 after format_data), per exposure file:
+  BMI       1 of 521   reported P = 0 (beta/SE used): 1
+  CAD       1 of 180   reported P = 0 (beta/SE used): 0   binary: read only by the quantitative approximation (C)
+  eGFR      1 of 343   reported P = 0 (beta/SE used): 0
+  HbA1c    10 of 415   reported P = 0 (beta/SE used): 3
+  HDL      23 of 590   reported P = 0 (beta/SE used): 13
+  LDL      26 of 536   reported P = 0 (beta/SE used): 17
+  T2D       1 of 119   reported P = 0 (beta/SE used): 1   binary: read only by the quantitative approximation (C)
+  TC       26 of 570   reported P = 0 (beta/SE used): 15
+  TG       17 of 541   reported P = 0 (beta/SE used): 13
+
+A. STAGING GRAPH (54 edges; the rows of steiger_margin.csv)
+  floored computation reproduces steiger_margin.csv: 54/54 margins (4 dp)
+  smallest margin:             floored TC->LDL at 1.06x  |  exact TC->LDL at 1.01x
+  smallest cross-stage margin: floored BMI->T2D at 2.30x  |  exact BMI->T2D at 2.34x   (27 cross-stage edges)
+  margin < 1.5, floored (3): TC->LDL 1.06x, LDL->TC 1.08x, TG->HDL 1.41x
+  margin < 1.5, exact   (5): TC->LDL 1.01x, TG->HDL 1.01x, LDL->TC 1.12x, TC->HDL 1.44x, HDL->TG 1.49x
+  cross-stage edges with exact margin < 1.5: 0
+  direction calls that flip (margin crosses 1): 0
+  edges with a floored variant on either side: 40; margin moves (exact / floored):
+    TC->LDL        floored   1.06x  exact   1.01x   (floored variants: exp 26, out 23)
+    TG->HDL        floored   1.41x  exact   1.01x   (floored variants: exp 17, out 14)
+    LDL->TC        floored   1.08x  exact   1.12x   (floored variants: exp 26, out 27)
+    TC->HDL        floored   2.54x  exact   1.44x   (floored variants: exp 26, out 13)
+    HDL->TG        floored   2.03x  exact   1.49x   (floored variants: exp 23, out 13)
+    LDL->TG        floored   3.45x  exact   2.01x   (floored variants: exp 26, out 9)
+    TC->TG         floored   3.23x  exact   2.04x   (floored variants: exp 26, out 8)
+    TG->TC         floored   2.11x  exact   2.07x   (floored variants: exp 17, out 9)
+    HDL->TC        floored   2.78x  exact   2.23x   (floored variants: exp 23, out 10)
+    BMI->T2D       floored   2.30x  exact   2.34x   (floored variants: exp 1, out 0)
+    TG->HbA1c      floored   1.91x  exact   2.38x   (floored variants: exp 16, out 1)
+    TG->LDL        floored   2.63x  exact   2.44x   (floored variants: exp 17, out 5)
+    TG->T2D        floored   1.92x  exact   2.49x   (floored variants: exp 9, out 0)
+    HbA1c->T2D     floored   2.76x  exact   3.04x   (floored variants: exp 6, out 0)
+    BMI->HbA1c     floored   3.33x  exact   3.27x   (floored variants: exp 1, out 1)
+    HDL->T2D       floored   3.41x  exact   4.21x   (floored variants: exp 12, out 0)
+    BMI->TG        floored   7.33x  exact   4.56x   (floored variants: exp 1, out 1)
+    T2D->HDL       floored   7.72x  exact   4.72x   (floored variants: exp 0, out 1)
+    BMI->HDL       floored   5.49x  exact   5.23x   (floored variants: exp 1, out 1)
+    LDL->CAD       floored   5.22x  exact   6.49x   (floored variants: exp 25, out 0)
+    TC->CAD        floored   5.74x  exact   7.09x   (floored variants: exp 25, out 0)
+    TG->SBP        floored   6.74x  exact   8.49x   (floored variants: exp 13, out 0)
+    TG->CAD        floored   6.57x  exact   8.50x   (floored variants: exp 17, out 0)
+    HDL->CAD       floored   8.57x  exact  10.51x   (floored variants: exp 23, out 0)
+    BMI->CAD       floored  11.28x  exact  11.42x   (floored variants: exp 1, out 0)
+    HbA1c->TG      floored  12.55x  exact  11.52x   (floored variants: exp 10, out 2)
+    BMI->HF        floored  13.00x  exact  13.17x   (floored variants: exp 1, out 0)
+    HbA1c->TC      floored  16.63x  exact  16.82x   (floored variants: exp 10, out 1)
+    LDL->eGFR      floored  14.39x  exact  17.51x   (floored variants: exp 21, out 0)
+    TC->eGFR       floored  13.85x  exact  17.57x   (floored variants: exp 25, out 0)
+    HbA1c->LDL     floored  18.12x  exact  17.94x   (floored variants: exp 10, out 1)
+    BMI->Stroke    floored  18.52x  exact  18.76x   (floored variants: exp 1, out 0)
+    TG->HF         floored  15.55x  exact  19.41x   (floored variants: exp 14, out 0)
+    TG->Stroke     floored  16.01x  exact  19.96x   (floored variants: exp 13, out 0)
+    HDL->HF        floored  19.17x  exact  23.72x   (floored variants: exp 22, out 0)
+    HDL->Stroke    floored  20.20x  exact  25.12x   (floored variants: exp 22, out 0)
+    TC->HF         floored  20.27x  exact  25.43x   (floored variants: exp 24, out 0)
+    LDL->HF        floored  22.17x  exact  28.24x   (floored variants: exp 20, out 0)
+    HbA1c->CAD     floored  32.18x  exact  35.20x   (floored variants: exp 10, out 0)
+    HbA1c->Stroke  floored  50.97x  exact  55.24x   (floored variants: exp 9, out 0)
+
+B. HEADLINE LIABILITY-SCALE EDGES (18; results/steiger_lor.csv)
+  floored computation reproduces steiger_lor.csv: 18/18 rows (r^2, call and P)
+  correct direction: floored 17/18  |  exact 17/18; calls that flip: 0
+  edge             r2x flr r2x exact   r2y flr r2y exact        P flr     P exact
+  LDL->CAD         0.06443   0.08016   0.01235   0.01235            0           0
+  CAD->HF          0.02585   0.02585   0.00275   0.00275            0           0
+  HF->CAD          0.00392   0.00392   0.00731   0.00731     5.48e-78    5.48e-78   wrong direction
+  BMI->CAD         0.04916   0.04981   0.00436   0.00436            0           0
+  BMI->T2D         0.04469   0.04533   0.01940   0.01940            0           0
+  T2D->CAD         0.03572   0.03572   0.00282   0.00282            0           0
+  T2D->HF          0.03491   0.03491   0.00077   0.00077            0           0
+  SBP->Stroke      0.04271   0.04271   0.00484   0.00484            0           0
+  CAD->T2D         0.01917   0.01917   0.00347   0.00347            0           0
+  HF->T2D          0.00293   0.00293   0.00166   0.00166     5.33e-18    5.33e-18
+  HbA1c->T2D       0.06263   0.06902   0.02271   0.02271            0           0
+  LDL->HF          0.05088   0.06480   0.00229   0.00229            0           0
+  BMI->HF          0.04902   0.04967   0.00377   0.00377            0           0
+  BMI->Stroke      0.04921   0.04985   0.00266   0.00266            0           0
+  SBP->CAD         0.04307   0.04307   0.00839   0.00839            0           0
+  SBP->HF          0.04249   0.04249   0.00329   0.00329            0           0
+  T2D->BMI         0.03266   0.03266   0.00509   0.00636            0           0
+  CAD->BMI         0.01320   0.01320   0.00186   0.00186            0           0
+
+C. NETWORK GATE (132 edges; quantitative approximation on both sides, as 06_mr.R)
+  floored recomputation reproduces the shipped Steiger call and P: 132/132
+  edges with a floored variant on either side: 106
+  calls that flip with the floor removed: 2 - CAD->HDL (TRUE -> FALSE); CAD->TG (TRUE -> FALSE)
+  of which Bonferroni-significant (P < 0.05/132), i.e. able to change staging-graph membership: 0
+
+D. NETWORK EDGES WITH A BINARY SIDE, LIABILITY SCALE (76 of 132; steiger_network_liability.csv)
+  Binary sides on the liability scale at base prevalence, as step 10a; the quantitative gate
+  (06_mr.R) treats them as continuous.
+  Bonferroni-significant: 38
+  liability floored: correct 71/76; calls that differ from the quantitative gate: 10 (3 Bonferroni-significant)
+    CAD->LDL       FALSE -> TRUE  margin  1.80x  cross-stage, backward, Bonferroni-significant
+    CAD->TC        FALSE -> TRUE  margin  1.88x  cross-stage, backward, Bonferroni-significant
+    T2D->HbA1c     FALSE -> TRUE  margin  1.29x  intra-stage, Bonferroni-significant
+    HF->HbA1c      FALSE -> TRUE  margin  1.31x  cross-stage, backward
+    HF->HDL        FALSE -> TRUE  margin  2.54x  cross-stage, backward
+    HF->SBP        FALSE -> TRUE  margin  2.54x  cross-stage, backward
+    Stroke->HbA1c  FALSE -> TRUE  margin  1.91x  cross-stage, backward
+    Stroke->LDL    FALSE -> TRUE  margin  1.78x  cross-stage, backward
+    Stroke->SBP    FALSE -> TRUE  margin  2.13x  cross-stage, backward
+    Stroke->TC     FALSE -> TRUE  margin  1.77x  cross-stage, backward
+  liability exact  : correct 66/76; calls that differ from the quantitative gate: 7 (1 Bonferroni-significant)
+    T2D->HbA1c     FALSE -> TRUE  margin  1.19x  intra-stage, Bonferroni-significant
+    CAD->HDL       TRUE  -> FALSE margin  0.84x  cross-stage, backward
+    HF->HbA1c      FALSE -> TRUE  margin  1.31x  cross-stage, backward
+    HF->HDL        FALSE -> TRUE  margin  2.54x  cross-stage, backward
+    HF->SBP        FALSE -> TRUE  margin  2.54x  cross-stage, backward
+    Stroke->HbA1c  FALSE -> TRUE  margin  1.91x  cross-stage, backward
+    Stroke->SBP    FALSE -> TRUE  margin  2.13x  cross-stage, backward
+
+E. STAGING GRAPH IMPLIED BY EACH STEIGER COMPUTATION
+  Admission as figures/prep_fig1.py: Bonferroni-significant (P < 0.05/132) and Steiger-correct.
+  Edges without a binary side keep the quantitative call of the same floored/exact computation.
+  The shipped row reproduces fig1_edges.csv (edge set) and fig1_staging_stat.csv (counts).
+  computation                      edges  cross  forward  backward  fwd / cross  change vs shipped
+  quantitative, floored (shipped)     54     27       25         2     25/27 0.926  none
+  quantitative, exact                 54     27       25         2     25/27 0.926  none
+  liability scale, floored            57     29       25         4     25/29 0.862  + CAD->LDL, CAD->TC, T2D->HbA1c
+  liability scale, exact              55     27       25         2     25/27 0.926  + T2D->HbA1c
+
+F. STAGING-GRAPH EDGES ON THE NETWORK GATE'S OWN COMPUTATION (54; margin_floored / margin_exact
+   in steiger_network_exact.csv)
+  Quantitative approximation on both sides, as 06_mr.R and section C. Section A puts binary sides on
+  the liability scale instead; the two agree to within 0.1% on all 20 edges without a binary side.
+  X->SBP rows on the position-matched extraction, the set on which 06_mr.R made the shipped calls:
+    smallest margin:             floored TC->LDL at 1.06x  |  exact TC->LDL at 1.01x
+    smallest cross-stage margin: floored CAD->SBP at 1.33x  |  exact CAD->SBP at 1.37x   (27 cross-stage edges)
+    margin < 1.5, floored (4): TC->LDL 1.06x, LDL->TC 1.08x, CAD->SBP 1.33x, TG->HDL 1.41x
+    margin < 1.5, exact   (6): TC->LDL 1.01x, TG->HDL 1.01x, LDL->TC 1.12x, CAD->SBP 1.37x, TC->HDL 1.44x, HDL->TG 1.49x
+    cross-stage edges with margin < 1.5: floored 1, exact 1
+  X->SBP rows on the strict sets that carry their IVW estimates (section G; 3 of the 54 edges):
+    smallest margin:             floored TC->LDL at 1.06x  |  exact TC->LDL at 1.01x
+    smallest cross-stage margin: floored CAD->SBP at 1.79x  |  exact CAD->SBP at 1.85x   (27 cross-stage edges)
+    margin < 1.5, floored (3): TC->LDL 1.06x, LDL->TC 1.08x, TG->HDL 1.41x
+    margin < 1.5, exact   (5): TC->LDL 1.01x, TG->HDL 1.01x, LDL->TC 1.12x, TC->HDL 1.44x, HDL->TG 1.49x
+    cross-stage edges with margin < 1.5: floored 0, exact 0
+  Section A (liability scale) with its X->SBP rows on the strict sets:
+    smallest margin:             floored TC->LDL at 1.06x  |  exact TC->LDL at 1.01x
+    smallest cross-stage margin: floored BMI->T2D at 2.30x  |  exact BMI->T2D at 2.34x   (27 cross-stage edges)
+    margin < 1.5, floored (3): TC->LDL 1.06x, LDL->TC 1.08x, TG->HDL 1.41x
+    margin < 1.5, exact   (5): TC->LDL 1.01x, TG->HDL 1.01x, LDL->TC 1.12x, TC->HDL 1.44x, HDL->TG 1.49x
+    cross-stage edges with margin < 1.5: floored 0, exact 0
+
+G. X->SBP ON THE ALLELE-COMPATIBLE (STRICT) OUTCOME SETS (11 edges; steiger_sbp_strict.csv)
+  forward_local_edges.csv carries, for each X->SBP edge, the IVW estimate from the strict set
+  (<exp>__SBP.strict.outcome.tsv; steps 62, 63, 73) and the Steiger call and P that 06_mr.R computed
+  on the position-matched extraction (<exp>__SBP.outcome.tsv).
+  position-matched floored recomputation reproduces the shipped call and P: 11/11
+  strict harmonisation reproduces the shipped nSNP and IVW estimate and SE: 11/11
+  Network gate (quantitative approximation):
+  edge            nSNP pos    strict   pos flr    exact   str flr    exact  call pos    call str          P pos   P strict
+  BMI->SBP             505       452    10.71x   10.85x    10.95x   11.11x  TRUE/TRUE   TRUE/TRUE             0          0
+  CAD->SBP             167       141     1.33x    1.37x     1.79x    1.85x  TRUE/TRUE   TRUE/TRUE       6.2e-22   1.17e-66   in staging graph
+  eGFR->SBP            320       266     5.83x    5.86x     5.81x    5.84x  TRUE/TRUE   TRUE/TRUE             0          0
+  HbA1c->SBP           281       281    27.03x   29.36x    27.03x   29.36x  TRUE/TRUE   TRUE/TRUE             0          0
+  HDL->SBP             439       379     9.36x   11.60x     9.33x   11.38x  TRUE/TRUE   TRUE/TRUE             0          0
+  HF->SBP               44        38     0.90x    0.90x     0.86x    0.86x  FALSE/FALSE FALSE/FALSE        0.15     0.0656
+  LDL->SBP             336       296    12.24x   15.06x    12.14x   15.10x  TRUE/TRUE   TRUE/TRUE             0          0
+  Stroke->SBP           23        22     0.48x    0.48x     0.48x    0.48x  FALSE/FALSE FALSE/FALSE    5.64e-18    4.6e-17
+  T2D->SBP             116       110     7.63x    8.24x     7.83x    8.49x  TRUE/TRUE   TRUE/TRUE             0          0   in staging graph
+  TC->SBP              397       347    11.33x   14.71x    11.13x   14.33x  TRUE/TRUE   TRUE/TRUE             0          0
+  TG->SBP              416       370     6.74x    8.49x     6.85x    8.71x  TRUE/TRUE   TRUE/TRUE             0          0   in staging graph
+  (calls are floored/exact; P is the floored gate P, as shipped)
+  gate calls that differ between the two sets: floored 0; exact 0
+  liability-scale calls that differ between the two sets: floored 0; exact 0
+  CAD->SBP (cross-stage, backward):
+    gate margin:            position-matched 1.33x floored, 1.37x exact; strict 1.79x floored, 1.85x exact
+    liability-scale margin: position-matched 3.03x floored, 3.03x exact; strict 4.10x floored, 4.10x exact
+  T2D->SBP (intra-stage):
+    gate margin:            position-matched 7.63x floored, 8.24x exact; strict 7.83x floored, 8.49x exact
+    liability-scale margin: position-matched 19.70x floored, 19.70x exact; strict 20.27x floored, 20.27x exact

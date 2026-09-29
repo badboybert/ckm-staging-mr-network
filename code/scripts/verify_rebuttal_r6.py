@@ -16,10 +16,10 @@ verify_rebuttal_r6_mutations.py for the mutation ladder.
 Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r6.py
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -44,6 +44,10 @@ PKG_VERSION = _m.group(1)
 # Overridable so the mutation ladder can point this verifier at a MUTATED COPY.
 PKG = os.environ.get("CKM_R6_PKG") or os.path.join(ROOT, f"submission package {PKG_VERSION}")
 LETTER = os.environ.get("CKM_R6_LETTER") or os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R6.md")
+# 28 September 2026: Round 11 removed the Taiwan Biobank comparator and the Wei 2021 reference this round
+# added. The round-6 claim about it is checked against v4.6, the last package that carried it (a FIXED
+# path, not PKG_VERSION - the historical state must not move with the build). Overridable for the ladder.
+PREV_PKG = os.environ.get("CKM_R6_PREV_PKG") or os.path.join(ROOT, "submission package v4.6")
 
 sys.path.insert(0, SHARED_LIB)
 from pdftext import pdf_text                                                # noqa: E402
@@ -106,8 +110,11 @@ print(f"  {len(SURF)} shipped surfaces read\n")
 check("§0 the package was fully read", len(SURF) >= 60, f"{len(SURF)} text-bearing")
 check("§0 the docx reader recovered real content",
       "Additional file" in SURF.get("01_manuscript/CKM_Paper4_manuscript.docx", ""))
+# 28 September 2026: Round 11 deleted the Taiwan Biobank S1 row that held the workbook's only "Waist
+# circumference" (the old probe). The probe is now the Table S1 caption opener, which occurs once in the
+# v4.6 and v4.7 workbooks; the retired row is refused by the §3 Round-11 retirement check below.
 check("§0 the xlsx reader recovered real content",
-      "Waist circumference" in SURF.get("04_supplementary/Supplementary_Tables.xlsx", ""))
+      "Table S1 | GWAS data sources" in SURF.get("04_supplementary/Supplementary_Tables.xlsx", ""))
 _pdfs = [len(v) for k, v in SURF.items() if k.endswith(".pdf")]
 check("§0 every figure PDF is in the plausible 200–8,000 char band",
       _pdfs and all(200 <= n <= 8000 for n in _pdfs), f"{sorted(_pdfs)[:3]}..{sorted(_pdfs)[-2:]}")
@@ -181,8 +188,46 @@ check("§3 M5: Reference 5 (Yin) carries the article number 189",
       "Cardiovasc Diabetol. 2026;25:189" in REFS)
 check("§3 M5: the TPMI cohort reference (Yang, PMID 41092961) is cited",
       "41092961" in REFS and "Taiwan Precision Medicine Initiative provides a cohort" in REFS)
-check("§3 M5: the Taiwan Biobank cohort reference (Wei, PMID 33574314) is cited",
-      "33574314" in REFS and "Genetic profiles of 103,106 individuals in the Taiwan Biobank" in REFS)
+# 28 September 2026: Round 11 removed the Taiwan Biobank waist comparator everywhere, so the Wei 2021
+# reference this round added is no longer cited (old references 48-56 are now 47-55; the Zenodo deposit
+# is the new 56). The round-6 claim is checked against v4.6, the last package that carried it. The live
+# package must carry the successor state and refuse the retired wording: no journal-facing file cites Wei
+# or names the Taiwan Biobank (nor keeps the retired S1 "Waist circumference" row), while the TPMI
+# descriptor it was paired with remains in the same files, so the absence reader is shown to see "Taiwan".
+_refs46 = io.open(os.path.join(PREV_PKG, "01_manuscript", "REFERENCES_NUMBERED.md"), encoding="utf-8").read()
+check("§3 M5: the Taiwan Biobank cohort reference (Wei, PMID 33574314) was cited through v4.6",
+      "33574314" in _refs46 and "Genetic profiles of 103,106 individuals in the Taiwan Biobank" in _refs46)
+# README_SUBMISSION.md (the package guide, outside folders 01-05) legitimately says the deposit omits the
+# Taiwan Biobank steps "which this version does not report"; the scope is the journal-facing folders.
+_JOURNAL = {k: v for k, v in SURF.items() if re.match(r"0[1-5]_", k)}
+_RETIRED = ("Taiwan Biobank", "33574314", "Genetic profiles of 103,106 individuals", "Waist circumference")
+_twb = sorted({f"{k}: {s}" for k, v in _JOURNAL.items() for s in _RETIRED if s in v})
+_tpmi = [k for k in ("01_manuscript/REFERENCES_NUMBERED.md", "01_manuscript/METHODS.md",
+                     "04_supplementary/Supplementary_Tables.xlsx")
+         if "Taiwan Precision Medicine Initiative" not in SURF.get(k, "")]
+check("§3 M5 (Round 11): no journal-facing file cites Wei or names the Taiwan Biobank; the TPMI descriptor remains",
+      len(_JOURNAL) >= 60 and not _twb and not _tpmi,
+      f"{len(_JOURNAL)} journal-facing; retired={_twb[:4]} tpmi-missing={_tpmi}")
+# The letter's dated notes quote reference NUMBERS; read each back from the list it describes.
+
+
+def _refno(txt, needle):
+    _m = re.search(rf"^(\d+)\. [^\n]*{re.escape(needle)}", txt, flags=re.M)
+    return _m and int(_m.group(1))
+
+
+_LETn = re.sub(r"\s+", " ", LET)
+_nw = re.search(r"\[28 September 2026: superseded — Round 11 removed the Taiwan Biobank [^\]]*?"
+                r"\(PMID 33574314; reference (\d+) in v4\.6\) is no longer cited in v4\.7", _LETn)
+_nb = re.search(r"In v4\.7 Bowman is reference (\d+) and Packer is reference (\d+); "
+                r"PREVENT \(ref (\d+)\) and Ke et al\. \(ref (\d+)\) are unchanged", _LETn)
+_live = [_refno(REFS, "Bowman L, Hopewell JC"), _refno(REFS, "Packer M. Epicardial"),
+         _refno(REFS, "Novel Prediction Equations"), _refno(REFS, "Ke C, Narayan KMV")]
+check("§3 M5: the letter's 28 September 2026 notes give the v4.6 Wei and the live reference numbers",
+      _nw is not None and int(_nw.group(1)) == _refno(_refs46, "PMID: 33574314")
+      and _nb is not None and [int(x) for x in _nb.groups()] == _live and None not in _live,
+      f"wei={_nw and _nw.group(1)} v4.6={_refno(_refs46, 'PMID: 33574314')} "
+      f"note={_nb and _nb.groups()} live={_live}")
 _refn = sorted({int(x) for x in re.findall(r"^\s*(\d+)\.", REFS, flags=re.M)})
 check("§3 M5: the numbered list is 1..N contiguous with no gaps",
       _refn == list(range(1, F["references_cited"] + 1)), f"{_refn[:3]}..{_refn[-2:]}")
@@ -192,9 +237,12 @@ _fig2 = SURF.get("03_main_figures/Figure2.pdf", "")
 check("§4 Figure 2 panel d is relabelled 'Q-minimisation' (shorthand 'qhet' gone)",
       "Q-minimisation" in _fig2 and "qhet" not in _fig2.lower())
 _fig3 = SURF.get("03_main_figures/Figure3.pdf", "")
+# Layout pass (2026-09-24): the panel-e label now wraps over two lines, so the term is read with its
+# whitespace normalised; the claim is that the full term is used, not that it sits on one line.
+_fig3n = re.sub(r"\s+", " ", _fig3)
 check("§4 Figure 3 uses the contiguous 'correlated-marker negative control' label",
-      "correlated-marker negative control" in _fig3
-      and re.search(r"(?<!correlated-marker )negative control", _fig3) is None)
+      "correlated-marker negative control" in _fig3n
+      and re.search(r"(?<!correlated-marker )negative control", _fig3n) is None)
 # Exclude the reference list: a citation title is quoted verbatim and must never be re-spelled
 # (ref 11, Chen 2021, is "The trans-ancestral genomic architecture of glycemic traits").
 _man_prose = "\n".join(v for k, v in SURF.items()

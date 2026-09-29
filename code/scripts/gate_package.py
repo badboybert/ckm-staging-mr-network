@@ -15,10 +15,10 @@ gate, and unclaimed files are a FAILURE. A gate that silently sweeps a subset ma
 confidence, which is worse than no gate.
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -258,8 +258,17 @@ for f in ["INTRODUCTION.md", "METHODS.md", "RESULTS.md", "DISCUSSION.md", "CONCL
 # B3b: no shipped text surface may still carry an author-date citation, and the in-text numbers must
 # be exactly 1..N with no gaps. A gap means a reference is listed but never cited, which is the
 # defect Vancouver conversions produce most often.
+# The shipped Declarations are scanned as well (2026-09-28): the Zenodo deposit is cited only there,
+# numbered after every body reference, so without them its number reads as missing, and a raw
+# author-date citation left in them would ship unseen. A missing Declarations file is a failure.
+_b3b_files = sorted(glob.glob(os.path.join(PKG, "01_manuscript", "*.md")))
+_b3b_decl = os.path.join(PKG, "02_cover_declarations", "DECLARATIONS.md")
+if not os.path.exists(_b3b_decl):
+    fail("GATE B [Vancouver numbering] 02_cover_declarations/DECLARATIONS.md is missing; "
+         "the citations it carries cannot be checked")
+_b3b_files.append(_b3b_decl)
 _cited = set()
-for _f in sorted(glob.glob(os.path.join(PKG, "01_manuscript", "*.md"))):
+for _f in _b3b_files:
     # REFERENCES_NUMBERED.md is the BIBLIOGRAPHY plus its author-date -> number map. Author names
     # and years are its content, not unconverted citations, so scanning it for author-date tokens
     # reports the file doing its job as a defect.
@@ -269,7 +278,7 @@ for _f in sorted(glob.glob(os.path.join(PKG, "01_manuscript", "*.md"))):
     _left = VAN.unconverted(_t, VAN_MASTER, VAN_AMAP)
     if _left:
         fail(f"GATE B [author-date survives Vancouver conversion] "
-             f"01_manuscript/{os.path.basename(_f)}: {_left[:3]}")
+             f"{rel(_f)}: {_left[:3]}")
     for _m in re.finditer(r"\[(\d+(?:,\d+)*)\]", _t):
         _cited |= {int(x) for x in _m.group(1).split(",")}
 _expected = set(range(1, len(VAN_ORDER) + 1))
@@ -698,7 +707,10 @@ if not _m_full:
     fail("GATE C [abstract] FULL abstract block not found in ABSTRACT.md")
 else:
     _body = re.sub(r"^#.*$", "", _m_full.group(1), flags=re.M).replace("**", "").replace("---", " ")
-    _worst = len(_body.split())
+    # Round 10: split on en and em dashes as well. Microsoft Word, whose count the journal applies,
+    # counts "blood-pressure–kidney" as two words; a whitespace split gave 341 where Word gives 346, so
+    # this "worst case" was not the worst case and a 352-word abstract would have passed it.
+    _worst = len(re.split(r"[\s–—]+", _body.strip()))
     if F["abstract_full_words"] > CVD_ABSTRACT_LIMIT:
         fail(f"GATE C [abstract over journal limit] {F['abstract_full_words']} words "
              f"> {CVD_ABSTRACT_LIMIT} (project convention)")
@@ -1042,32 +1054,25 @@ else:
 # F35. DEPOSIT IDENTIFIERS come from one file and cite the CONCEPT DOI. The author pasted the VERSION
 #      DOI (10.5281/zenodo.22813027) when v1.2.0 was archived -- the same mix-up Paper B had. The
 #      concept DOI resolves to the latest version and is what a manuscript should cite; the version
-#      DOI pins v1.2.0 alone. Both are in manifest/DEPOSIT.json, re-derived from the Zenodo API.
+#      DOI pins one release alone. Both are in manifest/DEPOSIT.json, re-derived from the Zenodo API.
+#      Extended 2026-09-28: the concept DOI resolves to whatever was released last, so the statements
+#      also name the release they describe. Every journal-facing surface that cites the concept DOI
+#      must name "release <cited_version>" from DEPOSIT.json, no other release label may appear, the
+#      code-availability surfaces must all cite the DOI, and cited_version must not be older than the
+#      released version (after release the two are equal). Any other release-shaped label (a released
+#      deposit version anywhere on a journal-facing surface, or any "vX.Y.Z" in words about the deposit)
+#      fails, and so does a link to a Zenodo VERSION record (DEPOSIT.json released_version_records).
+#      The rule lives in scripts/lib_package.py so it can be tested on synthetic inputs; whether the
+#      release actually exists is checked online by `verify_repo.py --release`.
+import lib_package as _lp
 _dep_p = os.path.join(BASE, "manifest", "DEPOSIT.json")
 if not os.path.exists(_dep_p):
     fail("GATE F [deposit ids] manifest/DEPOSIT.json missing")
 else:
     with open(_dep_p, encoding="utf-8") as _fh:
         _dep = json.load(_fh)
-    _seen_doi = 0
-    for _k, _txt in _SURF.items():
-        if "prior to publication" in _txt:
-            fail(f"GATE F [deposit ids] {_k} still ships the interim 'prior to publication' placeholder")
-        if _dep["version_doi"] in _txt:
-            fail(f"GATE F [deposit ids] {_k} cites the VERSION DOI {_dep['version_doi']}; cite the "
-                 f"concept DOI {_dep['concept_doi']}")
-        for _m in re.finditer(r"10\.5281/zenodo\.(\d+)", _txt):
-            _seen_doi += 1
-            if _m.group(0) not in (_dep["concept_doi"],):
-                fail(f"GATE F [deposit ids] {_k} cites {_m.group(0)}, which is not this deposit's "
-                     f"concept DOI {_dep['concept_doi']}")
-        for _m in re.finditer(r"https?://github\.com/[\w.-]+/[\w.-]+", _txt):
-            if _m.group(0).rstrip(".") != _dep["repository_url"]:
-                fail(f"GATE F [deposit ids] {_k} links {_m.group(0)}; the deposit is "
-                     f"{_dep['repository_url']}")
-    if _seen_doi == 0:
-        fail("GATE F [deposit ids] no shipped surface cites the Zenodo DOI — the code-availability "
-             "statement was removed rather than filled")
+    for _msg in _lp.check_deposit_ids(_SURF, _dep):
+        fail(_msg)
 
 # F8. Supplementary Methods must reach BOTH shipped twins, and must not be duplicated in the main
 #     Methods. The move was deferred for exactly this reason: SUPPLEMENTARY_INFORMATION.md is written
@@ -1179,15 +1184,25 @@ else:
         fail(f"GATE F [global offset] the Supplementary Figure S6 legend must report {_slope_s}, the "
              f"same fit Figure 4c draws")
 
-# F14. Every figure legend, main and supplementary, within the 300-word limit. The main legends were
-#      trimmed in v4.3 and S6 was left at 419 words.
+# F14. Every figure legend, main and supplementary, within the journal's limits: title <= 15 words and
+#      legend <= 300 words, counted SEPARATELY (BMC/Springer states them separately). The main legends were
+#      trimmed in v4.3 and S6 was left at 419 words. Round 10 (final audit, m-21): the count was title plus
+#      legend by whitespace, which Microsoft Word does not reproduce - Word also splits on en and em dashes,
+#      and gave 301 for Figure 4 and S6 against this gate's 300 while the gate said 300. Both parts are now
+#      counted the way GATE C counts the abstract.
+_wc = lambda s: len([w for w in re.split(r"[\s\u2013\u2014]+", s.replace("**", "").replace("*", "")) if w])
 def _legend_words(txt, pat):
+    """{name: (title words, legend words)}; the title is the bold run after 'Figure N |'."""
     out, hits = {}, [(m.start(), m.group(1)) for m in re.finditer(pat, txt)]
     for i, (s, name) in enumerate(hits):
         e = hits[i + 1][0] if i + 1 < len(hits) else len(txt)
-        out[name] = len(txt[s:e].split())
+        seg = txt[s:e]
+        m = re.match(r"\*\*[^|]*\|\s*(.*?)\*\*(.*)", seg, flags=re.S)
+        out[name] = (_wc(m.group(1)), _wc(m.group(2))) if m else (0, _wc(seg))
+        if not m:
+            fail(f"GATE F [legend length] {name}: no bold title found, so title and legend cannot be separated")
     return out
-_LEGEND_CAP = 300
+_LEGEND_CAP, _TITLE_CAP = 300, 15
 _sfw = _legend_words(_TXT.get("04_supplementary/SUPPLEMENTARY_INFORMATION.md", ""),
                      r"\*\*(Supplementary Figure S\d+) \|")
 if len(_sfw) < 7:
@@ -1195,9 +1210,21 @@ if len(_sfw) < 7:
 _mfw = _legend_words(_TXT.get("01_manuscript/FIGURE_LEGENDS.md", ""), r"\*\*(Figure \d+) \|")
 if len(_mfw) < 4:
     fail(f"GATE F [scope] only {len(_mfw)} main legends found; expected 4")
-for _n, _w in sorted({**_mfw, **_sfw}.items()):
+for _n, (_tw, _w) in sorted({**_mfw, **_sfw}.items()):
     if _w > _LEGEND_CAP:
         fail(f"GATE F [legend length] {_n} legend is {_w} words, over the {_LEGEND_CAP}-word limit")
+    if _tw > _TITLE_CAP or _tw == 0:
+        fail(f"GATE F [legend length] {_n} title is {_tw} words (limit {_TITLE_CAP})")
+
+# F14b. AN ARROW WITH NO LEFT OPERAND (round 10, final audit m-4). "The →BMI lean-diabetes edge" had shipped
+#       in every package from v1: the Discussion, the STROBE checklist (twice), the S6 legend note, and the S8
+#       title and Contents row. A directed edge needs both ends. An arrow that abuts its right operand with
+#       nothing but a space, a bracket or a line start before it is flagged; spaced arrows ("x → y") pass.
+#       Scope: the authored text surfaces. Figure PDFs are excluded: Figure 2's panel label "adiposity →HF"
+#       has its left operand, and a pattern cannot tell a missing operand from a spacing choice in a label.
+for _k, _t in sorted((k, v) for k, v in _READER.items() if k.endswith((".md", ".docx", ".xlsx"))):
+    for _m in re.finditer(r"(?:^|[\s(\[])\u2192(?=[^\s\u2192])", _t, flags=re.M):
+        fail(f"GATE F [arrow with no left operand] {_k}: '{_t[max(0, _m.start() - 20):_m.end() + 12]}'")
 
 # F15. Build-tree paths in reader-facing text. The criterion is REACHABILITY: no surface the journal
 #      receives may name a location the reader cannot open. `05_source_data/forward_local_edges.csv`
@@ -1415,33 +1442,19 @@ for _bad in ("Manuscript metrics", "short variant", "ABSTRACT.md", "Main text to
 # F24. Each declared Additional file must be ONE physical upload, sequentially named. The inventory
 #      declared "Additional file 4 | PDF" for seven SupplFig PDFs and "Additional file 5 | CSV" for
 #      forty-seven CSVs — many files described as one, which the journal's instructions do not allow.
-_decl = _TXT.get("02_cover_declarations/DECLARATIONS.md", "")
-_af = re.findall(r"\| (Additional file (\d+)) \| (\w+) \|([^|]*)\|", _decl)
-if len(_af) < 3:
-    fail(f"GATE F [scope] only {len(_af)} Additional-file rows parsed from DECLARATIONS.md")
-else:
-    _nums = [int(n) for _, n, _f, _d in _af]
-    if _nums != list(range(1, len(_nums) + 1)):
-        fail(f"GATE F [additional files] not numbered sequentially from 1: {_nums}")
-    _EXPECT = {1: "02_cover_declarations/STROBE_MR_CHECKLIST.docx",
-               2: "04_supplementary/SUPPLEMENTARY_INFORMATION.docx",
-               3: "04_supplementary/Supplementary_Tables.xlsx",
-               4: "04_supplementary/Source_Data.zip"}
-    for _, _n, _fmt, _ in _af:
-        _want = _EXPECT.get(int(_n))
-        if _want is None:
-            fail(f"GATE F [additional files] Additional file {_n} is declared but has no known "
-                 f"physical upload")
-        elif not os.path.exists(os.path.join(PKG, _want.replace("/", os.sep))):
-            fail(f"GATE F [additional files] Additional file {_n} is declared but {_want} is not "
-                 f"in the package")
-        elif _want.rsplit(".", 1)[1].upper() != _fmt.upper():
-            fail(f"GATE F [additional files] Additional file {_n} is declared {_fmt} but the "
-                 f"physical upload is {_want.rsplit('.', 1)[1].upper()}")
-    _cited = {int(x) for t in _READER.values() for x in re.findall(r"Additional files? (\d+)", t)}
-    if _cited - set(_nums):
-        fail(f"GATE F [additional files] the text cites Additional file(s) {sorted(_cited - set(_nums))} "
-             f"which the inventory does not declare")
+#      Extended 2026-09-28: the Format column states the file EXTENSION (".docx"), which must equal the
+#      physical file's; the package keeps its descriptive names and each Additional file is uploaded as
+#      "Additional file N.<ext>". One map (scripts/lib_package.py UPLOAD_NAMES) is the expectation here
+#      and the source of the README upload table, so the inventory, the map, the README and the
+#      physical files are asserted to agree. Because the map feeds both the README and this check, the
+#      file it sends as Additional file N is also identified from its own CONTENT (its first heading,
+#      the workbook's Contents title and sheet span, the source-data manifest's heading) and must match
+#      the title the inventory declares for N; two .docx files share an extension, so a swapped map
+#      would otherwise pass.
+import lib_package as _lp
+for _msg in _lp.check_additional_files(_TXT.get("02_cover_declarations/DECLARATIONS.md", ""),
+                                       _TXT.get("README_SUBMISSION.md", ""), PKG, _READER.values()):
+    fail(_msg)
 
 # F22. THE GRAPHICAL ABSTRACT MUST AGREE WITH THE MANUSCRIPT. It printed the BMI→HF direct effect as
 #      +0.41 while the Abstract, Results, Discussion and Figure 2 all printed +0.42, through every
@@ -1710,6 +1723,100 @@ try:
         if _bad:
             fail(f"GATE F [overlapping text] {rel(_p)}: {len(_bad)} overprinted word pair(s), "
                  f"first: {_bad[0]}")
+
+    # F27b. CHARACTER-LEVEL OVERPRINT (round 10). F27 compares WORD boxes, and when two tick labels of
+    #       adjacent facets touch, the PDF fuses them into ONE word ("0.040.0" in the v4.5 SupplFig5), so
+    #       F27 could not see the collision it exists for. Every horizontal text line is now walked
+    #       character by character: a character that starts more than 1 pt inside the previous one, on
+    #       the same baseline, is an overprint. Rotated text is exempt; kerning never reaches 1 pt.
+    #       Calibrated on the 12 shipped figure PDFs (0 hits) and on the v4.5 SupplFig5 (1 hit, 3.33 pt).
+    # F27c (round 10, final audit m-20): the same-line walk cannot see one LABEL printed over another on a
+    #       different text line (Figure 3 carried '0.27' into 'Egger' through every round). The cross-line
+    #       pass compares ink boxes (baseline to cap height) of characters on different lines. Both scans live
+    #       in scripts/overprint.py, which verify_rebuttal_r10.py imports too, so the gate and the letter's
+    #       check are one implementation.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import overprint as _ovp
+    for _p in _PDF_PATHS:
+        _same, _cross = _ovp.scan(_p)
+        if _same:
+            fail(f"GATE F [overprinted characters] {rel(_p)}: {len(_same)} pair(s), first: {_same[0]}")
+        if _cross:
+            fail(f"GATE F [label over label] {rel(_p)}: {len(_cross)} character pair(s), first: {_cross[0]}")
+    # F27d (2026-09-25, author-requested typography rule): no figure text below 6 pt. v4.5 shipped Figure 4's
+    #       annotations at 5.2-5.7 pt and no check asserted a floor. Plotmath exponents and subscripts are
+    #       exempt (overprint.below_floor); its self-test uses the v4.5 Figure 4 as the positive control.
+    for _p in _PDF_PATHS:
+        _d = _fitz.open(_p)
+        _small, _ = _ovp.below_floor(_d[0])
+        _d.close()
+        if _small:
+            fail(f"GATE F [text below 6 pt] {rel(_p)}: {len(_small)} run(s), first: {_small[0]}")
+    # F27e (2026-09-25, final check): the rest of the typography rule - ticks and legend text 8 pt - cannot be
+    #       read off a PDF (a tick label is not marked as one), so it is asserted where it is set: the shared
+    #       theme's defaults, and every size override of axis or legend text in the figure scripts. The one
+    #       documented exception is Figure 1c's 6.4-pt ledger rows.
+    _setup = rd(os.path.join(BASE, "figures", "fig_setup.R"))
+    _pub = _setup[_setup.index("theme_ckm_pub <- function"):_setup.index("theme_ckm <- theme_ckm_pub")]
+    for _el in ("axis.text", "legend.text", "legend.title"):
+        _m = re.search(r"\b" + re.escape(_el) + r"\s*=\s*element_text\(size\s*=\s*([^,)]+)", _pub)
+        if not _m or _m.group(1).strip() != "8":
+            fail(f"GATE F [typography rule] fig_setup.R theme_ckm_pub sets {_el} to "
+                 f"{_m.group(1).strip() if _m else 'nothing'}, not 8 pt")
+    _ALLOWED = {"8", "FS-2", "FS - 2"}
+    _EXCEPT = {("fig1.R", "axis.text.y", "6.4")}
+    _n_over = 0
+    for _rs in sorted(glob.glob(os.path.join(BASE, "figures", "fig*.R")) + glob.glob(os.path.join(BASE, "figures", "suppfig*.R"))):
+        if os.path.basename(_rs) == "fig_setup.R":
+            continue
+        _code = "\n".join(l.split("#")[0] for l in rd(_rs).splitlines())   # comments do not set sizes
+        for _m in re.finditer(r"\b(axis\.text(?:\.[xy](?:\.\w+)?)?|legend\.text|legend\.title)\s*=\s*"
+                              r"element_text\(([^()]*(?:\([^()]*\)[^()]*)*)\)", _code):
+            _sz = re.search(r"\bsize\s*=\s*([^,]+?)\s*(?:,|$)", _m.group(2))
+            if not _sz:
+                continue
+            _n_over += 1
+            _v = _sz.group(1).strip()
+            if _v not in _ALLOWED and (os.path.basename(_rs), _m.group(1), _v) not in _EXCEPT:
+                fail(f"GATE F [typography rule] {os.path.basename(_rs)} sets {_m.group(1)} to {_v} pt "
+                     f"(the rule is 8 pt; the only exception is Figure 1c's 6.4-pt ledger rows)")
+    if _n_over == 0:
+        fail("GATE F [typography rule] found no size override in any figure script - the scan is blind")
+    # F27f (2026-09-25, the author's annotation rule): every in-panel text layer is ANNOT = 7 pt. Asserted twice, from
+    #       the SOURCE (scripts/figsrc.py parses every text layer and its size=; a layer that is not ANNOT must be a
+    #       documented exception) and from the RENDERS (every text size on a figure page is on the house scale 7 / 8 /
+    #       10 / 12 pt, bar exponents and subscripts, which F27d governs; Figure 1c's 6.4-pt ledger rows; S1's asterisks).
+    #       Positive controls: the pre-rule scripts give 64 source violations; the pre-rule Figure 4 prints 6-pt notes.
+    import figsrc as _fs
+    _layers = [_r for _rs in sorted(glob.glob(os.path.join(BASE, "figures", "fig*.R"))
+                                    + glob.glob(os.path.join(BASE, "figures", "suppfig*.R")))
+               if os.path.basename(_rs) != "fig_setup.R" for _r in _fs.text_layers(_rs)]
+    if len(_layers) < 40:
+        fail(f"GATE F [annotation rule] the parser found only {len(_layers)} text layers in the figure scripts - blind")
+    for _r in _fs.violations(_layers):
+        fail(f"GATE F [annotation rule] {_r['script']}:{_r['line']} {_r['call']} has size={_r['size']}, not ANNOT "
+             f"({_r['label'][:50]})")
+    _SCALE = (7.0, 8.0, 10.0, 12.0)
+    for _p in _PDF_PATHS:
+        _nm = os.path.basename(_p)
+        if _nm.startswith("GraphicalAbstract"):
+            continue
+        _d = _fitz.open(_p)
+        _off = []
+        for _b in _d[0].get_text("dict")["blocks"]:
+            for _ln in _b.get("lines", []):
+                for _s in _ln["spans"]:
+                    _t, _z = _s["text"].strip(), _s["size"]
+                    if not _t or _z < 5.95 or any(abs(_z - _k) < 0.06 for _k in _SCALE):
+                        continue
+                    if _nm.startswith("Figure1") and abs(_z - 6.4) < 0.06:
+                        continue
+                    if _nm.startswith("SupplFig1") and set(_t) == {"*"}:
+                        continue
+                    _off.append(f"{_t[:24]!r} {_z:.2f} pt")
+        _d.close()
+        if _off:
+            fail(f"GATE F [annotation rule] {rel(_p)}: {len(_off)} text run(s) off the 7/8/10/12-pt scale, first: {_off[0]}")
 except ImportError:
     fail("GATE F [figure geometry] PyMuPDF is not installed - the geometry and overlap gates "
          "cannot run")

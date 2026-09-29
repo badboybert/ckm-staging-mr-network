@@ -14,7 +14,6 @@ BBJ+TPMI meta             T2D->BMI      183   -0.069   4.5e-08   -0.071         
 ------------------------------------------------------------------------------------------------
 KoGES(pop,KR) within      DM->BMI         9   -0.043   4.0e-01   -0.090   1.9e-08  IVW null(het Q p1e-52) / WM sig NEG
 KoGES(pop,KR) within      DM->WAIST       9   -0.022   6.2e-01   -0.052   3.1e-04  IVW null / WM sig NEG
-KoGES-DM->TWB-Waist 2smpl DM->Waist       6   -0.019   4.4e-01   -0.043   6.5e-03  no overlap; MC4R absent; WM sig NEG
 ------------------------------------------------------------------------------------------------
 POSITIVE CONTROL (forward adiposity->diabetes, must be strongly POSITIVE):
 KoGES(pop,KR) within      BMI->DM        29    0.893   5.2e-07    0.612   9.0e-04  matches TPMI +0.99 / EUR +0.99  [pipeline OK]

@@ -1,5 +1,5 @@
 #!/bin/bash
-# --- portable roots (injected by scripts/build_repo.py) ---
+# --- portable roots (injected by the deposit builder, not included in this deposit) ---
 P4_BASE="${CKM_P4_BASE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 P4_ROOT="${CKM_P4_ROOT:-$(dirname "$P4_BASE")}"
 CKM_ROOT="${CKM_ROOT:-$(dirname "$P4_ROOT")}"

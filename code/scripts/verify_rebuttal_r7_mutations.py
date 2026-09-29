@@ -33,10 +33,10 @@ Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r7_mutations.py [--f
       --only  run only rungs whose label contains <text>
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -143,6 +143,19 @@ for _d in ("scripts", "results", "manifest", "figures"):
 shutil.copy2(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R6.md"), os.path.join(MIR, "independent_build"))
 shutil.copy2(R_REVIEW, MIR)
 shutil.copytree(R_PREV, MIR_PREV)
+# Round 10: r7 now reads the v4.5 package for the two claims round 10 superseded (the R7 Figure 4 title
+# quote and the Methods diff), so the mirror carries it as well, or the mirror control cannot match.
+_P45 = os.path.join(ROOT, "submission package v4.5")
+if os.path.isdir(_P45) and os.path.abspath(_P45) != os.path.abspath(R_PREV):
+    shutil.copytree(_P45, os.path.join(MIR, "submission package v4.5"))
+# 28 September 2026: r7 now reads v4.6, the last package before round 11, for every claim round 11
+# superseded (the quotations, the reference list, the cover letter, Figure 2, the title page, the
+# Declarations, the Additional-file table, the workbook probe), so the mirror carries it too - a missing
+# copy would crash the mirror control rather than let a mirror rung read the real tree.
+_P46 = os.path.join(ROOT, "submission package v4.6")
+MIR_P46 = os.path.join(MIR, "submission package v4.6")
+assert os.path.isdir(_P46), f"missing real source {_P46}"
+shutil.copytree(_P46, MIR_P46)
 # the mirror verifier: the ROOT literal, and nothing else, points at the mirror
 _vsrc = rtext(VERIFIER)
 _root_pat = r'^ROOT = r"' + re.escape(ROOT) + r'"\s*$'
@@ -712,9 +725,11 @@ MUT = [
      "a file type the reader neither reads nor classifies", lambda: P_new(FIG + "Figure1.svg", "<svg/>\n")),
     ("§0 the docx reader recovered real content (manuscript .docx carries the Additional-file table)", "fast",
      "the manuscript .docx reads as an empty document", lambda: docx_blank(pk(MS_DOCX))),
+    # 28 September 2026: round 11 removed the workbook's only "Waist circumference" (the Taiwan Biobank S1
+    # row); the probe and the rungs that used that cell as an injection anchor now use "CKDGen (Wuttke)".
     ("§0 the xlsx reader recovered real content", "fast",
      "the workbook's liveness string is gone",
-     lambda: xlsx_sub(pk(SUP + "Supplementary_Tables.xlsx"), "Waist circumference", "Waist girth")),
+     lambda: xlsx_sub(pk(SUP + "Supplementary_Tables.xlsx"), "CKDGen (Wuttke)", "CKDGen (W.)")),
     ("§0 all 12 figure PDFs read, each in the plausible 200–8,000 char band", "fast",
      "near-blind reader: a figure PDF with a 19-character text layer", lambda: pdf_sparse(SUP + "SupplFig7.pdf")),
     ("§0 all 12 figure PDFs read, each in the plausible 200–8,000 char band", "fast",
@@ -722,6 +737,10 @@ MUT = [
     ("§0 the previous package was read as fully (so its phrases can prove the absence checks live)", "mirror",
      "the previous package's Conclusions no longer carry the retired phrase",
      lambda: T(mp(f"{PREV_M}/01_manuscript/CONCLUSIONS.md"), "East-Asian-underpowered", "East-Asian-limited")),
+    # 28 September 2026: the verifier now reads v4.6 as a frozen baseline; this rung edits the mirror's copy.
+    ("§0 the frozen v4.6 package, read for the claims round 11 superseded, matches its own manifest", "mirror",
+     "a file of the frozen v4.6 package changed after it shipped",
+     lambda: T_append(mp("submission package v4.6/README_SUBMISSION.md"), "\n<!-- edited after shipping -->\n")),
     ("§0 the review was read: 8 mandatory items and a 19-row prose table", "mirror",
      "one prose-table row missing from the review", lambda: review_drop_row("Introduction, final paragraph")),
     ("§0 the letter was parsed (sections 1–9 and at least ten blockquotes)", "fast",
@@ -734,8 +753,8 @@ MUT = [
     ("§1 Abstract words = CANONICAL_FACTS abstract_full_words", "fast", "letter abstract count +1",
      lambda: L_num(r"Abstract \*\*([\d,]+)\*\* words")),
     ("§1 an independent recount of the SHIPPED ABSTRACT.md gives the same full-abstract count", "fast",
-     "one word added to the shipped abstract", lambda: M("01_manuscript/ABSTRACT.md", "East Asians is suggestive",
-                                                         "East Asians is only suggestive")),
+     "one word added to the shipped abstract", lambda: M("01_manuscript/ABSTRACT.md", "graph-level portability is uncertain",
+                                                         "graph-level portability is still uncertain")),
     ("§1 the package convention does drop standalone '=' and '×' (derive_facts.OPERATORS)", "mirror",
      "'×' dropped from derive_facts.OPERATORS",
      lambda: _sub(mp("independent_build/scripts/derive_facts.py"), r'^(OPERATORS\s*=\s*\{"=", )"×", ', r"\1",
@@ -782,12 +801,27 @@ MUT = [
     ("§1 the shipped reference list carries exactly that many entries, numbered 1..N", "fast",
      "a duplicated reference number", lambda: M_re("01_manuscript/REFERENCES_NUMBERED.md", r"^18\. ", "17. ", flags=re.M)),
     # ================= §Q quotations =================
-    ("§Q every one of the letter's {NQ} '> ' quotations occurs verbatim in a shipped 01_manuscript/ or "
-     "02_cover_declarations/ .md", "fast", "a letter quotation drifts from the shipped text",
-     lambda: L("> The clinically decisive question is whether", "> The clinically decisive question is if")),
-    ("§Q every quotation also reaches a shipped .docx (the representation the journal reads)", "fast",
+    # 28 September 2026: the Introduction quotation these two rungs mutated is superseded by round 11 (dated
+    # note in the letter), so they now mutate a quotation that still ships - the Results kidney opener - and
+    # two new rungs cover the superseded-quotation check. The first two labels were reworded the same day so
+    # they no longer read as if all {NQ} quotations were checked (the verifier checks those without a note).
+    ("§Q of the letter's {NQ} '> ' quotations, each one not dated superseded occurs verbatim in a "
+     "shipped 01_manuscript/ or 02_cover_declarations/ .md", "fast", "a letter quotation drifts from the shipped text",
+     lambda: L("> The blood-pressure–kidney contrast seen against Biobank Japan attenuated",
+               "> The blood-pressure–kidney contrast seen against Biobank Japan weakened")),
+    ("§Q each quotation not dated superseded also reaches a shipped .docx (the representation the journal reads)", "fast",
      "the manuscript .docx twin diverges from the .md",
-     lambda: docx_sub(pk(MS_DOCX), "clinically decisive question", "clinically decisive issue")),
+     lambda: docx_sub(pk(MS_DOCX), "attenuated when a better-powered East Asian kidney outcome",
+                      "attenuated once a better-powered East Asian kidney outcome")),
+    ("§Q each quotation dated superseded (28 September 2026) was verbatim in v4.6 (.md and .docx), ships nowhere "
+     "now, and the successor its note quotes ships in a .md and a .docx", "fast",
+     "the retired R7 wording is back in the shipped Introduction",
+     lambda: M("01_manuscript/INTRODUCTION.md", "A clinically important question is whether",
+               "The clinically decisive question is whether")),
+    ("§Q each quotation dated superseded (28 September 2026) was verbatim in v4.6 (.md and .docx), ships nowhere "
+     "now, and the successor its note quotes ships in a .md and a .docx", "fast",
+     "the successor drifts in the manuscript .docx only",
+     lambda: docx_sub(pk(MS_DOCX), "A clinically important question", "A clinically relevant question")),
     # ================= §2 mandatory corrections =================
     ("§2 eight items, 1–8, as the review numbers them; 7 Done and item 5 Declined, as the summary says", "fast",
      "a second item marked Declined", lambda: L("by HERMES. Done.**", "by HERMES. Declined.**")),
@@ -809,8 +843,8 @@ MUT = [
      lambda: M("02_cover_declarations/STROBE_MR_CHECKLIST.md", "with no evidence of ancestry-specific effect modification",
                "with no evidence of ancestry-specific modification")),
     ("§2 item 2: the phrase the letter names is absent from every text-bearing file", "fast",
-     "the named phrase in the workbook", lambda: xlsx_sub(pk(SUP + "Supplementary_Tables.xlsx"), "Waist circumference",
-                                                         "Waist circumference (East-Asian-underpowered)")),
+     "the named phrase in the workbook", lambda: xlsx_sub(pk(SUP + "Supplementary_Tables.xlsx"), "CKDGen (Wuttke)",
+                                                         "CKDGen (Wuttke) (East-Asian-underpowered)")),
     ("§2 item 3: 'outcome size was matched' is in no shipped file", "fast", "the phrase, hard-wrapped across two lines",
      lambda: P_append("01_manuscript/ABBREVIATIONS.md", "\nIn Biobank Japan the outcome size\nwas matched to Europe.\n")),
     ("§2 item 3: 'outcome size is matched' is in no shipped file", "fast", "the present-tense phrase in a manuscript file",
@@ -876,7 +910,7 @@ MUT = [
      "the retired highlight wording in the supplementary text",
      lambda: P_append(SUP + "SUPPLEMENTARY_INFORMATION.md", "\nPrevention is adiposity-directed, not glycaemia-directed.\n")),
     ("§2 item 7: 'first reported' is in no shipped file (and was in {PREV})", "fast", "'first reported' in the workbook",
-     lambda: xlsx_sub(pk(SUP + "Supplementary_Tables.xlsx"), "Waist circumference", "Waist circumference, first reported")),
+     lambda: xlsx_sub(pk(SUP + "Supplementary_Tables.xlsx"), "CKDGen (Wuttke)", "CKDGen (Wuttke), first reported")),
     ("§2 item 7: the Discussion and Table 1 say 'previously reported' of HERMES", "fast", "Table 1 drops 'previously'",
      lambda: M("01_manuscript/TABLES.md", "previously reported by HERMES", "reported by HERMES")),
     ("§2 item 8: the letter's frozen version is PKG_VERSION", "fast", "letter names another frozen version",
@@ -905,10 +939,17 @@ MUT = [
      lambda: M("01_manuscript/ABSTRACT.md", "in MVMR, a 1-SD higher", "in the specified model, a 1-SD higher")),
     ("§3 Abstract: the T2D sentence quoted in the note is in the Abstract", "fast", "the Abstract T2D sentence drifts",
      lambda: M("01_manuscript/ABSTRACT.md", "imprecisely quantified CAD mediation", "imprecisely estimated CAD-mediated")),
-    ("§3 Research Insights: 'bypasses' replaced by the quoted highlight", "fast", "the highlight drifts",
+    # 28 September 2026: labels follow the round-11 re-pointing; the second RI rung reverts the highlight to
+    # the retired "~80%" wording, which the check must refuse.
+    ("§3 Research Insights: 'bypasses' replaced by the quoted highlight (v4.6), now by its round-11 successor", "fast",
+     "the highlight drifts",
      lambda: M("01_manuscript/RESEARCH_INSIGHTS.md", "was not CAD-mediated.",
                "association is not mediated through CAD.")),
-    ("§3 Introduction: split before 'The network comprises', the decisive question in the paragraph before", "fast",
+    ("§3 Research Insights: 'bypasses' replaced by the quoted highlight (v4.6), now by its round-11 successor", "fast",
+     "the retired '~80%' highlight is back",
+     lambda: M("01_manuscript/RESEARCH_INSIGHTS.md", "an estimated 80% of the BMI–HF", "~80% of the BMI–HF")),
+    ("§3 Introduction: split before 'The network comprises', the clinical question in the paragraph before "
+     "(the R7 sentence through v4.6, its round-11 successor now)", "fast",
      "the two Introduction paragraphs merged", lambda: M("01_manuscript/INTRODUCTION.md", "\n\nThe network comprises",
                                                           " The network comprises")),
     ("§3 Results opening: the biology comes first and the battery is referred to Methods in one sentence", "fast",
@@ -943,7 +984,7 @@ MUT = [
                "Mechanism is discussed (CAD→SBP is an index-event-type edge):")),
     ("§3 the review-quoted wording 'cascade intermediate' is in no shipped file (and was in {PREV})", "fast",
      "the retired wording in the workbook",
-     lambda: xlsx_sub(pk(SUP + "Supplementary_Tables.xlsx"), "Waist circumference", "Waist circumference (cascade intermediate)")),
+     lambda: xlsx_sub(pk(SUP + "Supplementary_Tables.xlsx"), "CKDGen (Wuttke)", "CKDGen (Wuttke) (cascade intermediate)")),
     ("§3 the review-quoted wording 'predicts that lowering body mass' is in no shipped file (and was in {PREV})", "fast",
      "the retired wording in the cover-letter .docx only",
      lambda: docx_sub(pk("02_cover_declarations/COVER_LETTER.docx"), "Dear Editors,",
@@ -964,10 +1005,17 @@ MUT = [
                "appeared shared across ancestries")),
     ("§3 Conclusions: the priorities are one sentence carrying all four", "fast", "one priority dropped",
      lambda: M("01_manuscript/CONCLUSIONS.md", "experimental interrogation", "experimental work")),
-    ("§3 Cover letter: both recommended wordings are in the cover letter (HF/CAD spelled out)", "fast",
-     "one recommended wording drifts",
-     lambda: M("02_cover_declarations/COVER_LETTER.md", "without excluding benefit from glycaemic treatment",
-               "without excluding benefit from glucose-lowering treatment")),
+    # 28 September 2026: round 11 removed both clauses, so the old drift target is gone; the rung now puts the
+    # retired glycaemic-treatment clause back into the live cover letter, which the check must refuse.
+    # Re-targeted (2026-09-28): the practical-reading sentence now reads "...beyond coronary disease and
+    # distinguish them from diabetes liability in the same model; therapies were not compared", so the old
+    # anchor "coronary disease and give no support" occurs nowhere and the rung refused. The clause goes back
+    # in at the same place, after the stem the check keeps.
+    ("§3 Cover letter: both recommended wordings were in the v4.6 cover letter (HF/CAD spelled out); round 11 "
+     "removed both clauses and keeps the prioritisation stem with 'therapies were not compared'", "fast",
+     "the retired glycaemic-treatment clause is back in the cover letter",
+     lambda: M("02_cover_declarations/COVER_LETTER.md", "coronary disease and distinguish them",
+               "coronary disease, without excluding benefit from glycaemic treatment, and distinguish them")),
     ("§3 Cover letter: 'direction of travel' is gone (and was in the {PREV} cover letter)", "fast",
      "'direction of travel' in the cover-letter .docx only",
      lambda: docx_sub(pk("02_cover_declarations/COVER_LETTER.docx"), "Dear Editors,", "Dear Editors, on the same direction of travel,")),
@@ -993,20 +1041,27 @@ MUT = [
     ("§4 (2) exactly one Results/Discussion paragraph opens on a flagged term, and it is the named one", "fast",
      "a second paragraph opens on 'null battery'",
      lambda: P_append("01_manuscript/RESULTS.md", "\n\nThe null battery was stable across every estimator.\n")),
-    ("§4 (5) the Figure 4 legend title is as quoted", "fast", "the legend title drifts",
-     lambda: M("01_manuscript/FIGURE_LEGENDS.md", "shared biological directions, uncertain topology",
-               "shared biological directions and uncertain topology")),
+    ("§4 (5) the Figure 4 legend title is as quoted (v4.5), and its round-10 successor ships", "fast",
+     "the shipped legend title drifts",
+     lambda: M("01_manuscript/FIGURE_LEGENDS.md", "shared directional MR signals, uncertain topology",
+               "shared directional MR signals and uncertain topology")),
     ("§4 (6) the kidney paragraph names the open question and the limitations end on the next tests", "fast",
      "the closing sentence no longer names the next tests",
      lambda: M("01_manuscript/DISCUSSION.md", "The decisive next tests", "The next tests")),
-    ("§4 Reference 53 is Packer, the list is unchanged (no haemodynamic source added; 23, 24, 47, 54, 55 as before)",
-     "fast", "Reference 47 edited", lambda: M("01_manuscript/REFERENCES_NUMBERED.md", "103,106 individuals", "103,107 individuals")),
-    ("§4 References 54–55 stay context: 'Those trials came first' beside [54,55]", "fast", "[54,55] cut to [54]",
-     lambda: M("01_manuscript/DISCUSSION.md", "[54,55]", "[54]")),
+    # 28 September 2026: round 11 dropped Reference 47 (Wei, the old target) and renumbered 48-56 to 47-55;
+    # the rungs now edit the live entry for Packer (52), cut the renumbered trial citation [53,54], and move
+    # the renumbered Packer citation [52].
+    ("§4 Reference 53 was Packer and the list unchanged from {PREV} through v4.6; round 11 dropped only Wei [47] "
+     "(Taiwan Biobank) and appended only the deposit [56], so Packer is 52 (no haemodynamic source added)",
+     "fast", "a live reference entry edited (Packer's pages)",
+     lambda: M("01_manuscript/REFERENCES_NUMBERED.md", "2018;71(20):2360-2372", "2018;71(20):2360-2373")),
+    ("§4 the two HFpEF trial references stay context: 'Those trials came first' beside them "
+     "([54,55] through v4.6, renumbered by round 11)", "fast", "[53,54] cut to [53]",
+     lambda: M("01_manuscript/DISCUSSION.md", "[53,54]. Those trials came first", "[53]. Those trials came first")),
     ("§4 the Packer citation follows the epicardial route only, haemodynamic load uncited (it did not in {PREV})",
      "fast", "the citation moved onto the haemodynamic route",
-     lambda: M("01_manuscript/DISCUSSION.md", "remodelling [53], or haemodynamic load",
-               "remodelling, or haemodynamic load [53]")),
+     lambda: M("01_manuscript/DISCUSSION.md", "remodelling [52], or haemodynamic load",
+               "remodelling, or haemodynamic load [52]")),
     # ================= §5 figures =================
     ("§5 graphical abstract: the qualifier and the value print as the letter says; the old qualifier is gone", "fast",
      "the old qualifier printed in the graphical abstract",
@@ -1016,9 +1071,16 @@ MUT = [
      lambda: pdf_add(FIG + "GraphicalAbstract.pdf", "genetically inferred")),
     ("§5 Figure 1: the panel-c axis note and the legend title are as quoted", "fast", "letter misquotes the legend title",
      lambda: L("its bounded concordance with AHA staging", "its limited concordance with AHA staging")),
-    ("§5 Figure 2: 'common driver' kept (no 'common upstream association'), label says '~80% not via CAD'", "fast",
+    # 28 September 2026: label follows the round-11 re-pointing; the added rung restores the retired legend
+    # wording "(common driver)", which the check must refuse.
+    ("§5 Figure 2: 'common driver' kept through v4.6 beside '~80% not via CAD'; round 11 relabels panel a "
+     "'estimated ~80% not via CAD' and the legend says 'in parallel'; 'common upstream association' nowhere", "fast",
      "'common upstream association' in the supplementary text",
      lambda: P_append(SUP + "SUPPLEMENTARY_INFORMATION.md", "\nA common upstream association links the traits.\n")),
+    ("§5 Figure 2: 'common driver' kept through v4.6 beside '~80% not via CAD'; round 11 relabels panel a "
+     "'estimated ~80% not via CAD' and the legend says 'in parallel'; 'common upstream association' nowhere", "fast",
+     "the retired '(common driver)' is back in the Figure 2 legend",
+     lambda: M("01_manuscript/FIGURE_LEGENDS.md", "CAD and HF in parallel, whereas", "CAD and HF (common driver), whereas")),
     ("§5 Figure 2: the Methods use the term (as 'common upstream driver')", "fast", "the Methods lose the term",
      lambda: M("01_manuscript/METHODS.md", "common upstream driver", "common upstream cause")),
     ("§5 Figure 3: the axis reads 'MR estimate' and the CAUSE calibration panel is kept", "fast", "the stale Figure 3 ships",
@@ -1070,21 +1132,36 @@ MUT = [
     ("§6 the cover letter carries the date the letter gives (.md and .docx), not the old one", "fast",
      "the cover-letter .docx carries another date",
      lambda: docx_sub(pk("02_cover_declarations/COVER_LETTER.docx"), cover_date(), "September 1, 2026")),
-    ("§6 title page wording unchanged from {PREV}; the title itself unchanged", "fast", "a title-page heading edited",
+    # 28 September 2026: labels follow the round-11 re-pointing (unchanged through v4.6; live = v4.6 plus
+    # exactly the round-11 edits); each added rung reverts one round-11 edit, which the check must refuse.
+    ("§6 title page wording unchanged from {PREV} through v4.6; round 11 changed only the H1 ('Title page') and two "
+     "degrees; the title itself unchanged", "fast", "a title-page heading edited",
      lambda: M("02_cover_declarations/TITLE_PAGE.md", "## Running head", "## Short title")),
-    ("§6 Declarations unchanged from {PREV} (.md bytes and .docx text)", "fast", "the Declarations .docx edited",
+    ("§6 title page wording unchanged from {PREV} through v4.6; round 11 changed only the H1 ('Title page') and two "
+     "degrees; the title itself unchanged", "fast", "a round-11 degree reverted",
+     lambda: M("02_cover_declarations/TITLE_PAGE.md", "Son Tung Nguyen, BS —", "Son Tung Nguyen —")),
+    ("§6 Declarations unchanged from {PREV} through v4.6 (.md bytes and .docx text); round 11 changed only the ethics, "
+     "data-availability (no Taiwan Biobank; software block; deposit [56]), acknowledgement and Additional-files "
+     "entries", "fast", "the Declarations .docx edited",
      lambda: docx_sub(pk("02_cover_declarations/DECLARATIONS.docx"), "The authors declare no competing interests.",
                       "The authors declare competing interests.")),
-    ("§6 the manuscript's Additional-file table is unchanged from {PREV}", "fast", "an Additional-file cell edited",
+    ("§6 Declarations unchanged from {PREV} through v4.6 (.md bytes and .docx text); round 11 changed only the ethics, "
+     "data-availability (no Taiwan Biobank; software block; deposit [56]), acknowledgement and Additional-files "
+     "entries", "fast", "the round-11 UK Biobank acknowledgement reverted",
+     lambda: M("02_cover_declarations/DECLARATIONS.md", "FinnGen, UK Biobank)", "FinnGen)")),
+    ("§6 the manuscript's Additional-file table is unchanged from {PREV} through v4.6; round 11 changed only the Format "
+     "column (.docx/.docx/.xlsx/.zip) and the Additional file 3 worksheet count", "fast", "an Additional-file cell edited",
      lambda: docx_sub(pk(MS_DOCX), "Machine-readable per-panel source data", "Per-panel source data")),
     ("§6 the Methods changed from {PREV} only in the kidney paragraph and the two sentences the letter names",
-     "fast", "another Methods paragraph edited",
+     "mirror", "another Methods paragraph edited",
      # Round 8b: round 8 (M2) rewrote the Methods opening, retiring the blanket "two-sample" label,
      # so the old target matched nothing and this rung covered nothing.
      # The opening paragraph already differs from v4.3 (round 8 rewrote it), so editing it again
      # adds no NEW difference and the count-based check cannot see it. Edit one of the 34 paragraphs
      # that is still identical to v4.3.
-     lambda: M("01_manuscript/METHODS.md",
+     # Round 10: the check now diffs the frozen v4.5 Methods (round 10 edited the live one), so the
+     # defect goes into the mirror's v4.5 copy; editing the live package no longer reaches the check.
+     lambda: T(mp("submission package v4.5/01_manuscript/METHODS.md"),
                "The staging analysis carries a deliberately restricted estimand.",
                "The staging analysis carries a deliberately narrow restricted estimand.")),
     ("§6 Word: the title page is the letter's page count (previous version: its count), keywords on page 1", "slow",
@@ -1101,7 +1178,8 @@ MUT = [
      lambda: L_num(r"over the four paragraphs \(" + V_OLD + r": (\d+)\)")),
     ("§6 Word: the paragraphs Word counted are the shipped ABSTRACT.md FULL paragraphs", "slow",
      "the .md abstract diverges from its .docx twin (same word count)",
-     lambda: M("01_manuscript/ABSTRACT.md", "East Asians is suggestive", "East Asians is tentative")),
+     lambda: M("01_manuscript/ABSTRACT.md", "graph-level portability is uncertain",
+               "graph-level portability is unclear")),
     # ================= §7 further corrections =================
     ("§7.1 renal_interaction.csv is reproduced by a z-test on renal_contrast.csv (all six comparisons)", "mirror",
      "an interaction P the z-test does not reproduce",
@@ -1175,8 +1253,9 @@ MUT = [
      lambda: pdf_swap(FIG + "Figure2.pdf", os.path.join(R_PREV, "03_main_figures", "Figure2.pdf"))),
     ("§7.6 Figure 4c: 'y = x' overprinted the offset formula in {PREV} and no longer does", "fast",
      "'y = x' drawn over the offset formula", lambda: pdf_overprint_yx(FIG + "Figure4.pdf")),
-    ("§7.6 Figure 1a: overlapping node discs remain, as the letter concedes", "fast", "a Figure 1 without node discs",
-     lambda: pdf_swap(FIG + "Figure1.pdf", os.path.join(R_PKG, "03_main_figures", "Figure3.pdf"))),
+    ("§7.6 Figure 1a: node discs overlapped in {PREV}; the node boxes do not (2026-09-25 redesign)", "fast",
+     "the overlapping-disc Figure 1 ships again",
+     lambda: pdf_swap(FIG + "Figure1.pdf", os.path.join(R_PREV, "03_main_figures", "Figure1.pdf"))),
     ("§7.8 Table 1's cascade row is the quoted one and is true of the results files: every listed edge holds in BBJ "
      "and TPMI; BMI→CAD in TPMI only; with zero overlap all but SBP→CAD and SBP→HF", "mirror",
      "BMI→CAD null in the TPMI results file",
@@ -1253,8 +1332,16 @@ MUT = [
      "legends and no 'strongly causal' in the S4 legend or the S4_CAUSE worksheet", "fast",
      "the S4 legend leftover back", 
      lambda: M(SUP + "SUPPLEMENTARY_INFORMATION.md", "leaves it strongly positive", "leaves it strongly causal")),
-    ("§9 AUTHOR_TODO.md carries the two standing items (TPMI/KoGES data-access wording; LLM disclosure)", "fast",
-     "one standing item dropped", lambda: M("_author_todo/AUTHOR_TODO.md", "large-language-model disclosure", "LLM disclosure")),
+    ("§9 AUTHOR_TODO.md records the TPMI item, and records it as confirmed", "fast",
+     "the TPMI item dropped from the record",
+     lambda: M("_author_todo/AUTHOR_TODO.md", "TPMI and KoGES data-access wording", "TPMI and KoGES access wording")),
+    ("§9 AUTHOR_TODO.md records the arge-language-model item, and records it as confirmed", "fast",
+     "the LLM item dropped from the record",
+     lambda: M("_author_todo/AUTHOR_TODO.md", "Large-language-model disclosure", "LLM disclosure")),
+    ("§9 the confirmation is dated, so the record says WHEN the authors signed off", "fast",
+     "one confirmation loses its date",
+     lambda: M("_author_todo/AUTHOR_TODO.md", "wording CONFIRMED by the authors (2026-09-23)",
+               "wording CONFIRMED by the authors")),
     ("§9 the response letter does not ship (no file, no heading, no opening sentence in any surface or the archive)",
      "fast", "the response letter copied into the package",
      lambda: P_copy_in(R_LETTER, "02_cover_declarations/RESPONSE_TO_INTERNAL_REVIEW_R7.md")),
@@ -1406,7 +1493,7 @@ def main():
     bad_restore = []
     _files = lambda d: {os.path.relpath(p, d) for p in glob.glob(os.path.join(d, "**", "*"), recursive=True)
                         if os.path.isfile(p) and "__pycache__" not in p}
-    trees = [(TMP_PKG, R_PKG), (MIR_PREV, R_PREV)] + [(os.path.join(MIR, "independent_build", d), os.path.join(BASE, d))
+    trees = [(TMP_PKG, R_PKG), (MIR_PREV, R_PREV), (MIR_P46, _P46)] + [(os.path.join(MIR, "independent_build", d), os.path.join(BASE, d))
                                                     for d in ("scripts", "results", "manifest", "figures")]
     for tmp, real in trees:
         ft, fr = _files(tmp), _files(real)
@@ -1444,7 +1531,13 @@ def main():
                                         "checks_with_rung": len(covered & known), "not_mutated": [l_ for l_, _ in NOT_MUTATED],
                                         "orphans": orphan,
                                         "misses": [{k_: r[k_] for k_ in ("status", "label", "defect", "why")} for r in misses],
-                                        "seconds": round(time.time() - T0)}, ensure_ascii=False))
+                                        "seconds": round(time.time() - T0),
+                                        # 28 September 2026: printed by the run itself. The r10 record's script_md5
+                                        # had been typed in by hand; a later letter's check can now require the
+                                        # ladder to describe the current ladder AND the current verifier.
+                                        "partial": bool(ONLY or FAST_ONLY or DRY),
+                                        "script_md5": md5f(os.path.abspath(__file__)), "verifier_md5": md5f(VERIFIER)},
+                                       ensure_ascii=False))
     return 0 if (control_green and not misses and not bad_restore and not DRY) else 1
 
 

@@ -18,10 +18,10 @@ each of the ~30 invocations fast (qa/scan_claims re-run the real package and are
 Run:  PYTHONIOENCODING=utf-8 python scripts/verify_rebuttal_r5_mutations.py
 """
 # --- portable roots -----------------------------------------------------------------------------
-# Injected by scripts/build_repo.py. The working tree hardcoded an absolute local path; the deposit
-# resolves it from CKM_P4_BASE, or from this file's own location (repo/code/ plays the role the
-# working tree called independent_build/). Raw GWAS summary statistics are NOT deposited: set
-# CKM_ROOT to wherever you obtained them if you intend to re-run the upstream extraction steps.
+# Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
+# tree hardcoded an absolute local path; the deposit resolves it from CKM_P4_BASE, or from this file's
+# own location (repo/code/ plays the role the working tree called independent_build/). Raw GWAS summary
+# statistics are NOT deposited: set CKM_ROOT to wherever you obtained them to re-run the extraction steps.
 import os as _os
 P4_BASE = _os.environ.get("CKM_P4_BASE") or _os.path.dirname(
     _os.path.dirname(_os.path.abspath(__file__)))
@@ -44,16 +44,31 @@ PKG_VERSION = re.search(r'^PKG_VERSION\s*=\s*"([^"]+)"', _bsv, flags=re.M).group
 R_PKG = os.path.join(ROOT, f"submission package {PKG_VERSION}")
 R_LETTER = os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R5.md")
 
+# 28 September 2026: the verifier now checks statements Round 11 retired against v4.5, the last package cut
+# before Round 11 (CKM_R5_HIST), so the ladder copies the v4.5 files it reads and can mutate them
+# ("hist:<rel>"). Only those files are copied: if the verifier starts reading another, the baseline crashes
+# and the ladder refuses.
+R_HIST = os.path.join(ROOT, "submission package v4.5")
+HIST_FILES = ["01_manuscript/METHODS.md", "01_manuscript/REFERENCES_NUMBERED.md",
+              "02_cover_declarations/DECLARATIONS.md", "04_supplementary/SUPPLEMENTARY_INFORMATION.md",
+              "04_supplementary/Supplementary_Tables.xlsx"]
+
 WORK = tempfile.mkdtemp(prefix="r5mut_")
 TMP_PKG = os.path.join(WORK, "pkg")
+TMP_HIST = os.path.join(WORK, "hist")
 TMP_LETTER = os.path.join(WORK, "letter.md")
 shutil.copytree(R_PKG, TMP_PKG)
+for _hf in HIST_FILES:
+    os.makedirs(os.path.dirname(os.path.join(TMP_HIST, _hf)), exist_ok=True)
+    shutil.copy(os.path.join(R_HIST, _hf), os.path.join(TMP_HIST, _hf))
 shutil.copy(R_LETTER, TMP_LETTER)
 
 
 def restore(rel):
     if rel == "letter":
         shutil.copy(R_LETTER, TMP_LETTER)
+    elif rel.startswith("hist:"):
+        shutil.copy(os.path.join(R_HIST, rel[5:]), os.path.join(TMP_HIST, rel[5:]))
     else:
         shutil.copy(os.path.join(R_PKG, rel), os.path.join(TMP_PKG, rel))
 
@@ -74,8 +89,35 @@ def M(rel, find, repl, count=0):     # a text surface (.md) in the package
     _sub(os.path.join(TMP_PKG, rel), find, repl, count)
 
 
+def MH(rel, find, repl, count=0):    # a text surface (.md) in the v4.5 copy the historical checks read
+    _sub(os.path.join(TMP_HIST, rel), find, repl, count)
+
+
 def M_append(rel, text):             # add text to a .md — trips an ABSENCE-in-ALLTXT check
     io.open(os.path.join(TMP_PKG, rel), "a", encoding="utf-8").write(text)
+
+
+def Z_append(member, text):          # add text to one member of Source_Data.zip (the rest byte-copied)
+    import zipfile
+    p = os.path.join(TMP_PKG, "04_supplementary", "Source_Data.zip")
+    with zipfile.ZipFile(p) as zin:
+        items = [(i, zin.read(i.filename)) for i in zin.infolist()]
+    assert any(i.filename == member for i, _ in items), f"NO-OP zip mutation (member gone?): {member}"
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as zout:
+        for i, b in items:
+            zout.writestr(i, b + text.encode("utf-8") if i.filename == member else b)
+
+
+def M_revert(rel):                   # put the v4.5 (pre-Round-11) copy of a file back into the package
+    src, dst = os.path.join(R_HIST, rel), os.path.join(TMP_PKG, rel)
+    assert open(src, "rb").read() != open(dst, "rb").read(), f"NO-OP revert (v4.5 == live): {rel}"
+    shutil.copy(src, dst)
+
+
+def H_from_live(rel):                # put the live (Round-11) copy of a file into the v4.5 slot
+    src, dst = os.path.join(R_PKG, rel), os.path.join(TMP_HIST, rel)
+    assert open(src, "rb").read() != open(dst, "rb").read(), f"NO-OP hist swap (live == v4.5): {rel}"
+    shutil.copy(src, dst)
 
 
 def M_del(rel):
@@ -84,12 +126,23 @@ def M_del(rel):
     os.remove(p)
 
 
-def X(fn):                           # mutate the supplementary workbook
+def X(fn, root=None):                # mutate the supplementary workbook (root: TMP_PKG, or TMP_HIST)
     import openpyxl
-    p = os.path.join(TMP_PKG, "04_supplementary", "Supplementary_Tables.xlsx")
+    p = os.path.join(root or TMP_PKG, "04_supplementary", "Supplementary_Tables.xlsx")
     wb = openpyxl.load_workbook(p)
     fn(wb)
     wb.save(p)
+
+
+def _redact(wb, sheet, find, repl):  # substring-replace in every string cell; REFUSES a no-op
+    hit = 0
+    for ws in ([wb[sheet]] if sheet else wb.worksheets):
+        for row in ws.iter_rows():
+            for c in row:
+                if isinstance(c.value, str) and find in c.value:
+                    c.value = c.value.replace(find, repl)
+                    hit += 1
+    assert hit, f"NO-OP workbook mutation (target gone?): {find!r} in {sheet or 'any sheet'}"
 
 
 def D(rel, fn):                      # mutate a .docx
@@ -172,8 +225,37 @@ MUT = [
     # exists reports a permanent MISS that reads as a broken gate. Removed with this record.
     ("§8 the letter does not claim a DOI is already minted", ["letter"],
      lambda: L(r"(## 1\. Summary)", r"Archived at 10.5281/zenodo.99999.\n\n\1", 1)),
-    ("§8 the letter states the repository/DOI are pending", ["letter"],
+    # 28 September 2026: the check was re-pointed (the pending wording is history; M8 must carry the dated
+    # note that it was resolved) and renamed; the historical wording rewritten away still trips it.
+    ("§8 the letter's 'pending' repository/DOI wording stands as history", ["letter"],
      lambda: L(r"inserted on issuance", "inserted eventually")),
+    # 28 September 2026: new letter-side checks. The M4 range "updated" to a later workbook's heights
+    # (which v4.5 never had), and the R1 note reverted to the retired "pointed from" wording.
+    ("§2 M4: the letter's title-row range is what v4.5 measured", ["letter"],
+     lambda: L(r"carry title rows of 44–107 pt", "carry title rows of 53–116 pt", 1)),
+    ("§3 R1: the reworded staging phrase", ["letter"],
+     lambda: L(r"edges ran from lower to higher stages", "edges pointed from lower to higher stages", 1)),
+    ("§3 R1: the reworded MVMR phrase", ["letter"],     # the letter hard-wraps inside this quotation
+     lambda: L(r"higher body mass index \(BMI\)\s+retained associations",
+               "higher body mass index (BMI) was associated", 1)),
+    # each dated note the verifier requires, deleted from the letter (each pattern is unique in the letter,
+    # and none spans a "]" inside the note, so the non-greedy match ends at the note's own bracket)
+    ("§1 the header's audit-provenance sentence carries the dated correction", ["letter"],
+     lambda: L(r"(?s)\s*\[28 September 2026: correction — the 2026-08-15 audit ran on v4\.3.*?\]", "", 1)),
+    ("§8 the letter's 'pending' repository/DOI wording stands as history", ["letter"],
+     lambda: L(r"(?s)\n\*\*\[28 September 2026: superseded — both items were later resolved\..*?\]\*\*\n",
+               "\n", 1)),
+    ("§8 the letter's §7 residual items 1–2 carry the dated note", ["letter"],
+     lambda: L(r"\n   \*\*\[28 September 2026: superseded — items 1 and 2 were later resolved; "
+               r"see the note under M8\.\]\*\*", "", 1)),
+    ("§5 the letter's confirmation-gate section carries the dated note", ["letter"],
+     lambda: L(r"(?s)\n\*\*\[28 September 2026: superseded — round 6 removed the confirmation gate.*?\]\*\*",
+               "", 1)),
+    ("§4 the letter's Taiwan Biobank paragraph carries the dated Round-11 note", ["letter"],
+     lambda: L(r"(?s)\n\*\*\[28 September 2026: superseded — Round 11 removed the Taiwan Biobank.*?\]\*\*",
+               "", 1)),
+    ("§7 the letter's Wei 2021 deferral carries the dated note", ["letter"],
+     lambda: L(r"(?s) \*\*\[28 September 2026: superseded — the citation was later.*?\]\*\*", "", 1)),
     # ---- package .md ----
     ("§2 M1: 'largely holds' absent", ["01_manuscript/RESULTS.md"],
      lambda: M_append("01_manuscript/RESULTS.md", "\nThe architecture largely holds.\n")),
@@ -188,12 +270,55 @@ MUT = [
     ("§3 R1: the reworded staging phrase", ["01_manuscript/ABSTRACT.md"],
      # round 7 tightened this clause ("pointed from" -> "ran from"); the verifier followed, the ladder had not
      lambda: M("01_manuscript/ABSTRACT.md", "25 of 27 cross-stage edges ran from lower to higher stages", "the edges were concordant")),
+    # 28 September 2026: the MVMR pin (verifier §3 R1, second check) had no rung; Round 11 rewrote the
+    # sentence around it ("Adiposity retained conditional associations ...; in MVMR, ...").
+    ("§3 R1: the reworded MVMR phrase", ["01_manuscript/ABSTRACT.md"],
+     lambda: M("01_manuscript/ABSTRACT.md", r"a 1-SD higher body mass index \(BMI\) retained associations",
+               "a 1-SD higher body mass index (BMI) was associated", 1)),
     ("§3 R2: 'directed causal graph' is gone", ["01_manuscript/RESULTS.md"],
      lambda: M_append("01_manuscript/RESULTS.md", "\nWe built a directed causal graph.\n")),
     ("§3 R8: 'correlated-marker negative control' is still present", ["01_manuscript/RESULTS.md"],
      lambda: M("01_manuscript/RESULTS.md", "correlated-marker negative control", "calibration marker")),
-    ("§4 Taiwan Biobank is named in the Methods", ["01_manuscript/METHODS.md"],
-     lambda: M("01_manuscript/METHODS.md", "Taiwan Biobank", "a Taiwan cohort")),
+    # 28 September 2026: Round 11 removed Taiwan Biobank, so "Taiwan Biobank is named in the Methods" was
+    # split into the v4.5 statement and the live successor. Each gets its own defect: the retired clause
+    # comes BACK into the live Methods, and the cohort is struck from the v4.5 copy.
+    ("§4 [Round 11] Taiwan Biobank is gone from the Methods", ["01_manuscript/METHODS.md"],
+     lambda: M("01_manuscript/METHODS.md", r"(TPMI \[\d+\]) and KoGES statistics",
+               r"\1, Taiwan Biobank and KoGES statistics", 1)),
+    ("§4 [v4.5, pre-Round-11] Taiwan Biobank was named in the Methods", ["hist:01_manuscript/METHODS.md"],
+     lambda: MH("01_manuscript/METHODS.md", r"Taiwan Biobank \[47\] and ", "", 1)),
+    # 28 September 2026 (non-vacuity pass): the build's own cohort pattern is case-insensitive, and so is
+    # the verifier's now -- a lowercase regression must not pass.
+    ("§4 [Round 11] Taiwan Biobank is gone from the Methods", ["01_manuscript/METHODS.md"],
+     lambda: M("01_manuscript/METHODS.md", r"(TPMI \[\d+\]) and KoGES statistics",
+               r"\1, Taiwan biobank and KoGES statistics", 1)),
+    # the other two per-file splits, each side: the live file REVERTED to v4.5 (Declarations) or its clause
+    # THINNED (Supplementary Methods loses TPMI), and the v4.5 slot given the live Round-11 file
+    ("§4 [Round 11] Taiwan Biobank is gone from the Declarations Availability",
+     ["02_cover_declarations/DECLARATIONS.md"],
+     lambda: M_revert("02_cover_declarations/DECLARATIONS.md")),
+    ("§4 [Round 11] Taiwan Biobank is gone from the Supplementary Methods",
+     ["04_supplementary/SUPPLEMENTARY_INFORMATION.md"],
+     lambda: M("04_supplementary/SUPPLEMENTARY_INFORMATION.md", r"rather than rsID \(TPMI and the ApoB statistics\)",
+               "rather than rsID (the ApoB statistics)", 1)),
+    ("§4 [v4.5, pre-Round-11] Taiwan Biobank was named in the Declarations Availability",
+     ["hist:02_cover_declarations/DECLARATIONS.md"],
+     lambda: H_from_live("02_cover_declarations/DECLARATIONS.md")),
+    ("§4 [v4.5, pre-Round-11] Taiwan Biobank was named in the Supplementary Methods",
+     ["hist:04_supplementary/SUPPLEMENTARY_INFORMATION.md"],
+     lambda: H_from_live("04_supplementary/SUPPLEMENTARY_INFORMATION.md")),
+    ("§7 [v4.5, pre-Round-11] Wei 2021 was reference 47", ["hist:01_manuscript/REFERENCES_NUMBERED.md"],
+     lambda: H_from_live("01_manuscript/REFERENCES_NUMBERED.md")),
+    # the whole-upload check: the retired S6b label back on the figure PDF, and (separately) in a
+    # Source_Data.zip member only, so the zip half of the stated scope is proven to be read
+    ("§4 [Round 11] Taiwan Biobank / TWB is named in none of the", ["04_supplementary/SupplFig6.pdf"],
+     lambda: PDF_add("04_supplementary/SupplFig6.pdf", "KoGES-DM->TWB-Waist")),
+    ("§4 [Round 11] Taiwan Biobank / TWB is named in none of the", ["04_supplementary/Source_Data.zip"],
+     lambda: Z_append("fig5_source.csv", "b,KoGES-DM->TWB-Waist (WM)\n")),
+    ("§7 [v4.5, pre-Round-11] Wei 2021 was reference 47", ["01_manuscript/REFERENCES_NUMBERED.md"],
+     lambda: M_append("01_manuscript/REFERENCES_NUMBERED.md",
+                      "\n57. Wei CY, et al. Genetic profiles of 103,106 individuals in the Taiwan Biobank. "
+                      "NPJ Genom Med. 2021.\n")),
     ("§4 the East-Asian data-access wording is calibrated", ["02_cover_declarations/DECLARATIONS.md"],
      lambda: M_append("02_cover_declarations/DECLARATIONS.md", "\nAccess required no institutional data-use agreement.\n")),
     ("§5 the Methods LLM statement names Anthropic Claude", ["01_manuscript/METHODS.md"],
@@ -211,11 +336,32 @@ MUT = [
      lambda: X(lambda wb: setattr(wb["S14_overlap"].row_dimensions[1], "height", 20))),
     ("§2 M4: revision-history phrase 'now the PRIMARY' absent", ["04_supplementary/Supplementary_Tables.xlsx"],
      lambda: X(lambda wb: wb["Contents"].append(["now the PRIMARY analysis"]))),
-    ("§4 Supplementary Table S1 carries a Taiwan Biobank waist source row",
+    # 28 September 2026: split like the Methods rung. The old one redacted cells containing "Taiwan
+    # Biobank" with no no-op guard, so on v4.7 (no such cell) it would have saved an unchanged workbook.
+    ("§4 [Round 11] Supplementary Table S1 carries no Taiwan Biobank or waist-circumference row",
      ["04_supplementary/Supplementary_Tables.xlsx"],
-     lambda: X(lambda wb: [setattr(c, "value", "redacted")
-                           for row in wb["S1_data_sources"].iter_rows() for c in row
-                           if isinstance(c.value, str) and "Taiwan Biobank" in c.value])),
+     lambda: X(lambda wb: wb["S1_data_sources"].append(
+         ["Waist circumference", "Outcome (no-overlap population comparator)", "East Asian (Taiwan)",
+          "Taiwan Biobank (population)", "controlled access", "80,465", "hg38",
+          "Taiwan Biobank data-access statement"]))),
+    ("§4 [v4.5, pre-Round-11] Supplementary Table S1 carried a Taiwan Biobank waist source row",
+     ["hist:04_supplementary/Supplementary_Tables.xlsx"],
+     lambda: X(lambda wb: _redact(wb, "S1_data_sources", "Waist circumference", "Waist"), root=TMP_HIST)),
+    ("§4 [v4.5, pre-Round-11] Taiwan Biobank was named in the Supplementary Table S1",
+     ["hist:04_supplementary/Supplementary_Tables.xlsx"],
+     lambda: H_from_live("04_supplementary/Supplementary_Tables.xlsx")),
+    # 28 September 2026 (non-vacuity pass): the retired S8 row as the build emits it with INCLUDE_TWB on,
+    # label only, no note -- "TWB_WAIST", where the underscore defeats a \bTWB\b pattern
+    ("§4 [Round 11] Taiwan Biobank / TWB is named in none of the", ["04_supplementary/Supplementary_Tables.xlsx"],
+     lambda: X(lambda wb: wb["S8_triangulation"].append(["KoGES_DM", "TWB_WAIST", 9, -0.02, 0.04, 0.6]))),
+    # the S1 note loses its controlled-access statement (the cell is unique in S1)
+    ("§4 [Round 11] Taiwan Biobank is gone from the Supplementary Table S1 workbook",
+     ["04_supplementary/Supplementary_Tables.xlsx"],
+     lambda: X(lambda wb: _redact(wb, "S1_data_sources", "TPMI and KoGES are available under controlled access",
+                                  "TPMI and KoGES are available on request"))),
+    # the §0 liveness probe (re-pointed 28 September 2026): strip it from every sheet
+    ("§0 the xlsx reader recovered real content", ["04_supplementary/Supplementary_Tables.xlsx"],
+     lambda: X(lambda wb: _redact(wb, None, "KoGES (population)", "KoGES"))),
     # ---- title page / manuscript (.docx) ----
     ("§2 M7: 'Manuscript metrics' absent from the journal-facing title page",
      ["02_cover_declarations/TITLE_PAGE.docx"],
@@ -242,8 +388,8 @@ MUT = [
 
 
 def run_verifier():
-    env = dict(os.environ, CKM_R5_LETTER=TMP_LETTER, CKM_R5_PKG=TMP_PKG, CKM_R5_SKIP_RERUN="1",
-               PYTHONIOENCODING="utf-8")
+    env = dict(os.environ, CKM_R5_LETTER=TMP_LETTER, CKM_R5_PKG=TMP_PKG, CKM_R5_HIST=TMP_HIST,
+               CKM_R5_SKIP_RERUN="1", PYTHONIOENCODING="utf-8")
     r = subprocess.run([sys.executable, os.path.join(SCR, "verify_rebuttal_r5.py")],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     return (r.stdout or "") + (r.stderr or "")
