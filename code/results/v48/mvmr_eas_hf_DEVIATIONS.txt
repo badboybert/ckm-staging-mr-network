@@ -1,0 +1,160 @@
+DEVIATIONS AND CLARIFICATIONS - East Asian conditional heart-failure model (Paper 4, v4.8; workstream B)
+Companion to mvmr_eas_hf_PRESPEC.txt (sha256 4eba8fa8...c10dc9, mtime 2026-10-20 18:47:26, unchanged).
+Entries are dated. The prespecification file is never edited.
+
+2026-10-20, step 2 (scripts 82n, 82a). None of the entries below used an outcome beta. Each was triggered by an
+exposure-side identity check, an outcome-row presence check against the shipped lookup files, or a linkage (r2) check.
+
+C1  Rules the prespecification leaves open, fixed during step 2 (clarifications, not departures)
+  a. Null-SNP LD pruning: PLINK --indep-pairwise 500kb 1 0.1 on the HapMap3 set (non-palindromic, MHC excluded).
+     A first attempt at r2<0.01 over 1 Mb kept 9,940 of 1.0 M SNPs, because in 481 people chance r2 exceeds 0.01 for
+     about 3% of unlinked pairs (the same argument the prespecification gives for the clump); it was rejected.
+  b. Estimated sampling correlation: the prespecified rule (|z|<1 in every exposure) is reported as written
+     ('all3_null', 'all5_null'). It under-estimates by construction: restricting both z-scores to |z|<1 multiplies a
+     small correlation by about 0.29 (checked by simulation in the script, and by the tabulated truncated bivariate
+     normal). Two additions are reported next to it, 'pair_null' with a range-restriction correction and an
+     inflation-aware version of the correction. Which one feeds 'the estimated correlation' in step 3 is a decision
+     for the main session; the conditional F sweep over common rho in {-0.3, 0, +0.3} is unaffected.
+  c. Matrix definitions: S1 = BBJ-only pool (BMI and CAD instruments only; complete cases on BMI, CAD, outcome;
+     r2<0.01, 10 Mb). S2 = two matrices (primary pool and S1 pool, Enzan outcome, each complete-case-then-clumped
+     on its own). S4 = the primary clumped matrix with the own-BMI instruments that have AGEN T2D P<5e-8 deleted
+     (rows deleted after the clump; no re-clump). S5 = pool of BMI, CAD, T2D, SBP and LDL instruments, model
+     exposures BMI, CAD and T2D (SBP and LDL columns written for reference), ranked by the smallest P over the five.
+  d. Strand-complement alleles are accepted for single-base, non-palindromic SNVs when harmonising to the panel
+     allele (zero cases occurred); palindromic SNVs are never aligned.
+
+C2  Exclusion: rs58770498 (own CAD instrument) removed from every matrix.
+  The BBJ CAD file puts this rsID at 6:32631029 (alleles C/T); the 1000G-EAS panel puts the same rsID at 6:32631086
+  (alleles A/G). Two different variants share the rsID, so the instrument cannot be placed on the LD panel. The
+  shipped CAD -> TPMI file (data/harmonised_crosscohort/BBJ_CAD__TPMI_HF.outcome.tsv) carries a TPMI row for it that
+  was fetched at the panel's position, i.e. for the other variant.
+
+C3  hg19 -> hg38 liftover: two SNPs (rs8064454, rs8176645) have no exact lift at their own base. Script 38 lifted
+  the adjacent base (it passed 1-based positions to a 0-based call). Its TPMI rows for them must be reproduced, so
+  those two use that convention, flagged 'script38_convention_fallback' in data/mvmr_eas/pool_snps.tsv; allele
+  agreement guards the match and the outcome-vs-exposure allele frequencies agree (TPMI 0.27 vs AGEN 0.30 for
+  rs8064454). rs8176645 is palindromic and enters no matrix; rs8064454 is one row of the primary matrix.
+
+C4  Clump enforcement. PLINK 1.9 --clump left index pairs above the r2 threshold in the strict sensitivity (largest
+  0.00125 at r2<0.001). The script removes, in P order, the weaker SNP of each pair above the threshold reported by
+  PLINK --r2 (4 SNPs removed in S6: rs879882, rs1328412, rs123378, rs1544050; none in any other matrix, none in the
+  primary).
+
+2026-10-20, step 3 (scripts 82b, 82c). Entries D3-1 to D3-6 were written BEFORE 82b read any outcome beta (this
+file's mtime precedes results/v48/logs/82b.log, whose first line records the order check). None uses an outcome.
+
+D3-1  'The estimated correlation' (step-2 flag A). The prespecification fixes the SNP filter (|z|<1, LD-pruned,
+  HapMap3) but not the estimator. The Pearson correlation inside a |z|<1 box is shrunk to about 0.29 of its true value
+  by construction (82n and 17n self-tests). Step 3 therefore uses, as 'the estimated correlation' for G2, for
+  pleiotropy_mvmr and for Q-minimisation, the truncation-corrected estimate with free variances on the pairwise
+  |z|<1 box (results/v48/eas_null_corr.tsv, set pair_null, column r_rangecorr_infl). It is the East Asian analogue of
+  the European arm's primary estimator (D25, 17n 'mle_t1'), which keeps the S5 ancestry comparison on one footing.
+  The literal Pearson matrix on the all-three-null set (set all3_null, r_raw) and the unit-variance correction
+  (pair_null, r_rangecorr) are run alongside for conditional F and Q-minimisation point estimates, and G2 is stated
+  under each. All three lie inside the prespecified common-rho range -0.3 to +0.3.
+D3-2  Q-minimisation intervals, as in the European arm (17b): boot::boot over SNPs, B = 2,000, BCa 95% intervals,
+  seed 20261020 (the same resamples for every correlation setting), applied to MVMR 0.4.8's own Qtemp objective
+  re-coded with a vectorised quadratic form; equality with qhet_mvmr() is asserted to 1e-6 before use.
+  qhet_mvmr(CI = TRUE) is not called (single-core on Windows; returns intervals rounded inside a string).
+  Bootstrapped settings: estimated correlation, identity, common rho -0.3 and +0.3, for the primary model; the
+  supportive models get point estimates.
+D3-3  MVMR-Egger is oriented on BMI (the first exposure) as in script 17. Its SE receives the same multiplicative
+  random-effects floor as IVW, phi = max(1, residual variance); script 17's unfloored lm SE is written alongside.
+  For the primary model a bootstrap percentile interval (the D3-2 resamples) is also reported.
+D3-4  For floored estimates, CI = b +/- 1.959964 SE and P is two-sided normal; lm's t-based P is kept for the
+  unfloored fits.
+D3-5  S5 ancestry comparison: the European conditional BMI coefficient is recomputed, read-only, from the shipped
+  matrix data/mvmr/model_HF_via_CAD.tsv (285 SNPs) with the same floor, after asserting its unfloored estimate
+  equals results/mvmr_cascade.csv. Difference EAS(S5) - EUR with SE = sqrt(se_EAS^2 + se_EUR^2), as the two
+  ancestries' samples are disjoint.
+D3-6  The univariable BMI -> TPMI HF total used for the ratio and the mediation denominator is read from
+  results/network_crosscohort_bbj_tpmi.csv (+0.4873, SE 0.1003, 59 SNPs), the value the prespecification fixes.
+  The a-path is read from results/network_eas_edges.csv (BMI -> CAD, BBJ/BBJ). The Monte-Carlo code is
+  65_mediation_covariance_sensitivity.py's mc(), imported unchanged as 80c does.
+
+2026-10-20, step 3, POST-RUN (written after 82b/82c read outcome betas). No prespecified estimand, gate or rule
+was changed. Recorded for transparency only.
+D3-7  Not-prespecified checks added after the run, neither used for any gate: (i) scripts/82v_verify_eas_mvmr.py, a
+  numpy/scipy re-implementation of IVW, MVMR-Egger, conditional F and exact-tau Q-minimisation for all seven models,
+  plus a mutation test; (ii) a leave-one-out scan of the primary model (session scratch, descriptive: BMI
+  coefficient 0.506 to 0.567 over 167 single-SNP deletions). The phi floor did not bind in any fit (phi 1.03 to
+  1.47 across the IVW and Egger fits), so floored and unfloored SEs coincide throughout.
+
+2026-10-20, main session (recorded after the independent verifier, g0_verify_eas.md):
+M1  Process: 82b_mvmr_eas.R was modified at 20:35:49, 31 s after a smoke run first read outcome betas, and
+    82c_mediation_eas.py at 20:38:42, after the full run began. No content hash of D3-1..D3-6 was taken before the
+    first outcome read, and D3-7 was appended later. Mitigation: the independent verifier rebuilt the primary, S1, S2,
+    S4 and S6 estimates from the raw GWAS files with its own code (numpy IVW, own PLINK clumps, own liftover) under the
+    prespecified definitions and matched every coefficient and SE to six decimals, so the reported numbers do not depend
+    on those edits. Disclose as a process limitation.
+M2  D3-1 (pairwise-null, truncation-corrected sampling correlation instead of the literal |z|<1-in-all rule) is a
+    deviation, not a clarification. Under the literal matrix BMI F = 18.6 and CAD F = 12.5; every gate and the verdict
+    are unchanged.
+M3  Akiyama 2017 validity item closed: BMI was residualised on age, age^2, sex, the status of 47 BBJ diseases and 10 PCs,
+    then rank-inverse-normal transformed. Linear algebra (verifier, re-derived independently in the main session): for
+    diseases represented in the model (CAD, T2D) the adjustment is absorbed by their coefficients (pushed slightly
+    upward) and leaves the BMI coefficient unbiased; diseases outside the model (HF itself, if among the 47) attenuate the
+    BMI coefficient in proportion to their BBJ prevalence. The headline BMI estimate is therefore unthreatened and, if
+    anything, conservative. The per-SD unit is per SD of disease-adjusted, rank-normalised log-BMI.
+
+2026-10-21, main session — CORRECTION to M3 (raised by the A0b refuter; re-derived in the main session):
+M3c Heart failure is itself one of the 47 Biobank Japan diseases on which BMI was residualised (Nagai 2017, Table 2).
+    Residualising gives each instrument b' = b - sum_d gamma_d pi_d. For a NON-modelled disease that BMI raises and whose
+    cases are heavier (gamma_d > 0), pi_d contains b*kappa_d, so b' = b(1 - c) with c = gamma_d*kappa_d > 0 and the MR
+    coefficient is inflated by 1/(1 - c); for SNPs that raise such a disease through other paths, a spurious negative BMI
+    association attenuates it; leaner-case diseases push the other way. Modelled diseases (CAD, T2D) are absorbed by their
+    coefficients. Net effect on the BMI coefficient: a few per cent at most (prevalence-scaled; c for HF about 0.005),
+    DIRECTION NOT FIXED by summary data. M3's "unbiased or, if anything, conservative" is withdrawn. A disease-unadjusted
+    East Asian BMI exposure is the sensitivity that addresses it.
+
+2026-10-21, stage A2 task S-K, BEFORE the KoGES fit (addendum 1, mvmr_eas_hf_PRESPEC_ADD1_KoGES.txt, sha256 bc94a6b8...8343).
+Written before 82kn computed the KoGES null-SNP correlation and before 82k2 fitted any KoGES model. Spec note:
+mvmr_koges_hf_SPEC.txt. None of these entries used an outcome beta.
+K-1  'The estimated correlation' for K-G2 is the KoGES-specific analogue of D3-1: pair_null, r_rangecorr_infl, computed by the
+     82n routine (imported) on the HapMap3 SNPs present in KBMI, CAD and T2D, LD-pruned by the 82n rule (PLINK --indep-pairwise
+     500kb 1 0.1). This inherits deviation M2 (pairwise box with a truncation correction instead of the literal all-null Pearson
+     matrix); the literal all3_null r_raw and the unit-variance r_rangecorr are run alongside and K-G2 is stated under each.
+     The CAD-T2D entry is re-estimated on the KoGES null set (not copied from G0), so all three pairs come from one SNP set.
+K-2  K-S1 estimators: TwoSampleMR 0.7.8 mr_ivw, mr_weighted_median (1,000 bootstrap draws), mr_egger_regression after
+     harmonise_data(action = 2), seed 20260718 set immediately before mr(), as script 39 (the shipped univariable path).
+     IVW and Egger SEs carry TwoSampleMR's floor (se / min(1, sigma)), the univariable form of phi = max(1, residual variance).
+K-3  Rows for format parity with 82b's supportive models (MVMR-Egger oriented on KBMI with intercept, Q_pleio, Q-minimisation
+     point estimates) are DESCRIPTIVE: not addendum estimands, not used by K-G1, K-G2 or the interpretation. No bootstrap.
+K-4  The interpretation rule does not cover an estimable K-primary whose CI excludes zero with the sign opposite to the primary.
+     Fixed now: verdict "opposite sign (not covered by the pinned rule)", no sentence licensed, flagged to the main session.
+     "Same sign as the primary" uses the primary BMI coefficient read from mvmr_eas_hf_gates.json (+0.541).
+K-5  K-G1's "own KoGES BMI instruments" = rows of model_K_primary.tsv with own_KBMI == 1 (clumped KoGES instruments retained
+     after the joint clump). "Not estimable" under K-G2 is decided on the estimated covariance only, as written.
+K-6  Units: KoGES BMI is per SD of rank-inverse-normal BMI (Nam 2022). Comparison with the BBJ-scale primary is by sign and by
+     95% CI overlap (intersecting intervals) only; no ratio or difference is computed.
+K-7  KoGES betas and SEs carry two significant figures (PheWeb). Not corrected; bounded in the spec note (instrument bx error
+     about 1% relative; null-SNP correlation attenuation well under 1%).
+K-8  Script names: 82kn_null_corr_koges.py (null correlation), 82k2_mvmr_koges.R (fit, name given by the task),
+     82k3_koges_paragraph.py (independent numpy re-derivation and the paragraph). Outside the 83-89 range by design: they
+     extend the 82 family of G0.
+
+2026-10-21, stage A2 task S-K, AFTER the KoGES fit (82k2 fit mode 08:12:06-08:12:46; first KoGES outcome read logged 08:12:25).
+No estimand, gate or interpretation rule was changed; K-1..K-8 above were hashed before the fit (pins file
+results/v48/logs/82k2_prefit_pins.json, 08:11:53, this file at sha256 5e617058...4d68).
+K-9  Process, before the fit and exposure-side only: 82kn run 1 (08:03) stopped at its own known-answer KA-4 because only 48
+     of the 164 K_primary rows are HapMap3 backbone SNPs (floor 50, set by the script author); no value mismatched. The floor
+     was changed to >= 30 SNP-exposure pairs per trait over the union of the three KoGES matrices and 82kn re-run (08:05;
+     48 pairs per trait, max |z - bx/sx| = 0). Both runs are in results/v48/logs/82kn.log.
+K-10 Process: the fit and gates sections of 82k2 and the whole of 82k3 were exercised before the fit on a scratch copy (paths
+     redirected, nothing else changed) applied to the G0 matrices relabelled BMI -> KBMI; that run read no KoGES outcome
+     column and wrote nothing under results/. No script was edited after the first KoGES outcome read: fit mode asserted the
+     13 pinned hashes at start, and the three script hashes are unchanged after the run.
+K-11 Result-side note: the phi floor bound for the first time in this arm. K-primary IVW residual variance 0.959 and K-S1
+     0.704 (TwoSampleMR's floor), so their SEs are the fixed-effect SEs; K-S2 phi 1.044. Q_pleio for K-primary 151.8
+     (P 0.67), consistent with no excess heterogeneity.
+K-12 Disclosure (also in the spec note): during column inspection before the fit, the first two data rows of each KoGES
+     matrix (outcome beta and SE of five SNPs) were printed. No estimate was formed from them.
+K-13 Process, appended 2026-10-21 (v4.8 A2f), after the fit and after K-11/K-12; no earlier entry is changed. Three KoGES scripts were
+     renamed because their step ids (82k2, 82kn, 82k3) do not match the (\d+[a-z]?)_ pattern that lib_package.py reads, which crashed
+     gate_package.py: 82k2_mvmr_koges.R -> 82l_mvmr_koges.R; 82kn_null_corr_koges.py -> 82m_null_corr_koges.py;
+     82k3_koges_paragraph.py -> 82p_koges_paragraph.py. Every entry above that says 82k2, 82kn or 82k3 means the script now named
+     82l, 82m or 82p. Output and log file names were not changed (logs/82k2*.log, logs/82kn.log, logs/82k2_prefit_pins.json). The
+     three scripts as they stood at the fit (sha256 774ccd5f.. / 1e4bd295.. / 79c1ce73.., equal to the pins file) are kept in
+     v4.8_planning/scratch/a2f/orig/scripts/. After the rename the scripts also gained a spec-provenance call (scripts/lib_spec.py)
+     and the new names; the computation is unchanged. Fit mode of 82l would now refuse on the pins check (renamed and edited files
+     no longer match the pins, and this file and the SPEC note have grown since): that is the pins check working, not a defect.

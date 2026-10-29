@@ -100,6 +100,7 @@ GLOSSES = {
     "ASN":       "American Society of Nephrology",
     "BBJ":       "Biobank Japan",
     "TPMI":      "Taiwan Precision Medicine Initiative",
+    "ToMMo":     "Tohoku Medical Megabank Organization",     # A4f (D3): the J-Kidney-Biobank/ToMMo estimate is named in the Figure 4c legend and Table 1
     "KoGES":     "Korean Genome and Epidemiology Study",
     "UKB":       "UK Biobank",
     "GIANT":     "Genetic Investigation of Anthropometric Traits consortium",
@@ -128,6 +129,8 @@ NOT_ABBREV = {
     "INFO",                                   # imputation quality field name
     "NBDC", "FTP",                            # data-portal names appearing in Methods paths
     "FinnGen",                                # cohort proper name, not an abbreviation
+    "R12",                                    # 2026-10-22 (v4.8 A3.2): the release label of a named data set ("FinnGen R12"), not an abbreviation; the new
+                                              # Figure 2 legend names it a second time, which tripped the used-twice rule
     "REVEAL",                                 # trial acronym; the reference list carries the
                                               # HPS3/TIMI55-REVEAL Collaborative Group's full name.
                                               # Pre-existing: v4.4 shipped it unexpanded because this

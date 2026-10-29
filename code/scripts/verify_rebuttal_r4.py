@@ -264,13 +264,23 @@ check("§4.1/§4 no ASCII arrow survives on a reader-facing surface",
 check("§4 the CAD→CAD row is labelled as positive-control validation",
       "positive-control validation of the cross-cohort design"
       in SURF["04_supplementary/Supplementary_Tables.xlsx"])
+# 1 October 2026 (round 11, after the final independent audit): the journal caps a figure TITLE at 15 words and its LEGEND at 300, separately. gate_package.py's
+# gate F has counted them that way since round 10 (its m-21: title plus legend by whitespace is not what Word counts);
+# this check still counted title and legend together against 300, a stricter rule than the one the letter claims.
+# It now counts exactly as gate F does: the title is the bold run after "Supplementary Figure Sn |", words split on
+# whitespace and en/em dashes.
+_wc_f = lambda x: len([w for w in re.split(r"[\s\u2013\u2014]+", x.replace("**", "").replace("*", "")) if w])
+def _supp_legend_counts(t):
+    hits = [m.start() for m in re.finditer(r"\*\*Supplementary Figure S\d+ \|", t)]
+    out = []
+    for n, a in enumerate(hits):
+        seg = t[a:(hits[n + 1] if n + 1 < len(hits) else len(t))]
+        m = re.match(r"\*\*[^|]*\|\s*(.*?)\*\*(.*)", seg, flags=re.S)
+        out.append((_wc_f(m.group(1)), _wc_f(m.group(2))) if m else (0, _wc_f(seg)))
+    return out
+_slc = _supp_legend_counts(SURF["04_supplementary/SUPPLEMENTARY_INFORMATION.md"])
 check("§4 the S6 legend is under the 300-word limit the letter claims",
-      (lambda t: (lambda h: all(
-          len(t[s:(h[i + 1][0] if i + 1 < len(h) else len(t))].split()) <= 300
-          for i, (s, _n) in enumerate(h)))(
-          [(m.start(), m.group(1)) for m in
-           re.finditer(r"\*\*(Supplementary Figure S\d+) \|", t)]))(
-          SURF["04_supplementary/SUPPLEMENTARY_INFORMATION.md"]))
+      len(_slc) >= 7 and all(0 < tw <= 15 and lw <= 300 for tw, lw in _slc), f"(title, legend) words: {_slc}")
 
 # ---- 8. §4.3 — the letter must NOT claim a correction that was not made -------------------------
 _summ = io.open(os.path.join(RES, "sensitivity_noukb_summary.txt"), encoding="utf-8").read()

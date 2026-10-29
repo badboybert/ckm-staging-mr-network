@@ -32,6 +32,11 @@ USAGE
     python scripts/verify_all.py --record     # full pass, then store the fingerprint
     python scripts/verify_all.py --discover   # re-derive the read-set (after adding a gate)
     python scripts/verify_all.py --self-test  # prove --fast actually notices a change
+    python scripts/verify_all.py --history    # re-hash the sealed v4.7 letters/verifiers/inputs/package (v4.8 A1a)
+
+2026-10-21 (v4.8 A1e): the history guard is no longer a command someone must remember. Every full pass runs
+check_history() FIRST and fails the pass on any H failure, and --fast runs it too (0.4 s of hashing) before it may
+say UNCHANGED, so an edit to the sealed v4.7 package or letters cannot stay green under either.
 """
 # --- portable roots -----------------------------------------------------------------------------
 # Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
@@ -65,9 +70,34 @@ LASTRUN = os.path.join(BASE, "manifest", "VERIFY_LASTRUN.json")
 
 # The suite, with the result line each gate must print when it passes. The EXPECTED string is part
 # of the check: a gate that dies before printing, or prints a different tally, is not green.
+# 2026-10-21 (v4.8 A1d): the singular internal word for a checking script is reworded to 'check script' in five places (the
+# deposit's vocabulary check, verify_repo.py, scans every deposited file that is not a SUITE/HISTORY member, and this
+# one is deposited). No logic changed; the plural 'verifiers' (a seal-manifest key) is not matched and is left.
+# 2026-10-20 (v4.8 A1a): verify_rebuttal_r2..r11 left SUITE for HISTORY below (policy P1, v4.8_planning/reports/
+# build_impact.md 3.4). They answer v4.7 and were never meant to describe v4.8; re-pointing ten of them at a changed
+# package converts history into maintenance. The v4.8 check script (r12) joins SUITE LAST, taking over r11's old role: the
+# run record is saved just before the final member runs (run_suite), so one pass settles every other member's result
+# before the last is judged.
 SUITE = [
     ("gate_package.py",        "GATE PASSED"),
     ("qa_manuscript.py",       "0 FAIL"),
+    ("scan_claims.py",         "CLAIM SCAN CLEAN"),
+    ("verify_repo.py",         "0 FAILED"),
+    # 2026-10-20 (v4.8 A1b): the Word-rendered checks (Abstract word count by Word's own count, Research Insights on page 4
+    # with no row split, one-page title page and cover letter). They lived only in verify_rebuttal_r7.py, which A1a sealed,
+    # so sealing silently dropped them (v4.8_planning/reports/refute_feasibility.md FZ-09). The measures are the shared
+    # docxcheck.py's; verify_word.py judges the live package (PKG_VERSION). It needs Word and fails, never skips, without it.
+    # ~65 s (Word's first PDF export in a session costs ~50 s). The v4.8 check script (r12) must still be appended AFTER this
+    # entry: the run record is saved just before the final member runs, and r12 reads it.
+    ("verify_word.py",         "0 FAILED"),
+]
+
+# 2026-10-20 (v4.8 A1a): the sealed v4.7 verifiers. They are NOT run by a normal pass: they read live v4.7 inputs that
+# v4.8 changes on purpose (CANONICAL_FACTS, the package, DEPOSIT.json) and would go red for the right reasons. They
+# are frozen instead, and `--history` re-hashes the freeze (letters, verifiers, frozen inputs, the v4.7 package).
+# Same (script, token) shape as SUITE on purpose: verify_repo.py derives its jargon-exempt checker set from the
+# union of both lists, by regex over this file, so each entry must stay a ("name.py", "token") tuple at column 4.
+HISTORY = [
     ("verify_rebuttal_r2.py",  "0 FAILED"),
     ("verify_rebuttal_r3.py",  "0 FAILED"),
     ("verify_rebuttal_r4.py",  "0 FAILED"),
@@ -77,12 +107,15 @@ SUITE = [
     ("verify_rebuttal_r8.py",  "0 FAILED"),
     ("verify_rebuttal_r9b.py", "0 FAILED"),
     ("verify_rebuttal_r10.py", "0 FAILED"),
-    ("scan_claims.py",         "CLAIM SCAN CLEAN"),
-    ("verify_repo.py",         "0 FAILED"),
-    # LAST, and on purpose (28 September 2026): its F6 reads the run record, which run_suite() writes just before
-    # the final member runs, so one pass settles every other member's result before this one is judged.
     ("verify_rebuttal_r11.py", "0 FAILED"),
 ]
+SEAL_DIR = os.path.join(BASE, "history", "v4.7_seal")
+# 2026-10-21 (v4.8 A1e): the seal manifest is itself PINNED. check_history() re-hashed everything the manifest lists but
+# nothing pinned the manifest, so deleting a letter's entry from the manifest and then editing that letter stayed green
+# (the independent check's probe A6). md5 of history/v4.7_seal/SEAL_MANIFEST.json as sealed on 2026-10-20. Changing the
+# seal on purpose means changing this constant AND the same constant in reconcile_letters.py (H9 requires they agree).
+SEAL_MD5 = "e12ae7e19771a872685625d749c5792d"
+HISTORY_ROW = "history (H1-H9)"
 
 
 def sha(p):
@@ -128,25 +161,53 @@ def stored_reads():
         return []
 
 
-def save_run(results, reads):
-    """Write LASTRUN: each script run so far (pass/fail, rc, md5) and the read-set's hashes as they stand now."""
+def save_run(results, reads, hist=None):
+    """Write LASTRUN: each script run so far (pass/fail, rc, md5) and the read-set's hashes as they stand now.
+    `results` holds the SUITE members only; the history guard's row (v4.8 A1e) is recorded beside them, not among them,
+    so "complete" still means "every SUITE member ran"."""
     rec = {"recorded": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
            "complete": len(results) == len(SUITE), "suite": [s for s, _ in SUITE],
            "results": {r["script"]: {"ok": r["ok"], "rc": r["rc"], "md5": r["md5"]} for r in results},
            "inputs": fingerprint(reads)}
+    if hist is not None:
+        rec["history"] = {"ok": hist["ok"], "rc": hist["rc"]}
     os.makedirs(os.path.dirname(LASTRUN), exist_ok=True)
     io.open(LASTRUN, "w", encoding="utf-8").write(json.dumps(rec, indent=1))
 
 
+def history_result():
+    """check_history() folded into one row shaped like run_one()'s. 2026-10-21 (v4.8 A1e).
+
+    FAIL CLOSED twice: a check_history that raises is a failed row, not a skipped one, and a run that returns FEWER
+    results than there are history checks is not green either (a guard that silently checked less would read as a pass).
+    """
+    t0 = time.time()
+    try:
+        res = check_history()
+    except Exception as e:                                                       # noqa: BLE001 - reported, never silent
+        res = [("H0", False, f"check_history raised {type(e).__name__}: {str(e)[:160]}")]
+    bad = [c for c, ok, _d in res if not ok]
+    out = "\n".join(("  ok   " if ok else "  FAIL ") + c + ("" if ok else f"  [{d}]") for c, ok, d in res)
+    complete = len(res) == len(HISTORY_IDS)
+    if not bad and not complete:
+        out += f"\n  FAIL H0  [only {len(res)} of the {len(HISTORY_IDS)} history checks ran]"
+    ok = not bad and complete
+    return {"script": HISTORY_ROW, "rc": 0 if ok else 1, "ok": ok, "secs": round(time.time() - t0, 1), "out": out,
+            "md5": md5(os.path.abspath(__file__))}
+
+
 def run_suite(reads=None):
+    """The history guard first (2026-10-21, v4.8 A1e), then the SUITE. The guard's row is results[0]. A red guard does
+    not stop the SUITE: the pass reports everything that is red, and fails."""
     reads = stored_reads() if reads is None else reads
+    hist = history_result()
     results = []
     for i, (s, e) in enumerate(SUITE):
         if i == len(SUITE) - 1:
-            save_run(results, reads)          # the final member reads this: every other member's result, this run
+            save_run(results, reads, hist)    # the final member reads this: every other member's result, this run
         results.append(run_one(s, e))
-    save_run(results, reads)
-    return results
+    save_run(results, reads, hist)
+    return [hist] + results
 
 
 def report(results, header):
@@ -284,8 +345,16 @@ def cmd_fast():
         elif sha(p) != h:
             changed.append(p)
     if not changed and not gone:
+        # 2026-10-21 (v4.8 A1e): "nothing the suite reads has changed" is not enough. The sealed v4.7 package, letters and
+        # check scripts are not in the suite's read-set, so an edit there left this path green. The history guard is
+        # 0.4 s of hashing; it runs before UNCHANGED may be printed, and a red guard fails the pass.
+        hr = history_result()
+        if not hr["ok"]:
+            print(hr["out"])
+            print("fast: the HISTORY guard FAILED (the sealed v4.7 record changed); the tree is NOT reported as current")
+            return 1
         print(f"fast: UNCHANGED — none of the {len(m['hashes'])} files the suite reads has changed "
-              f"since the green run recorded {m['recorded']}. Full pass not re-run.")
+              f"since the green run recorded {m['recorded']}. Full pass not re-run. History guard H1-H9 verified.")
         return 0
     for p in (changed + gone)[:8]:
         print(f"  {'deleted' if p in gone else 'changed'}: {os.path.relpath(p, BASE)}")
@@ -365,8 +434,153 @@ def cmd_self_test():
     return 0
 
 
+# ---------------------------------------------------------------- --history (2026-10-20, v4.8 A1a)
+def check_history(base=BASE, pkg_root=None, seal_dir=None, history=None, suite=None):
+    """Re-hash the v4.7 seal. Returns [(id, ok, detail)].
+
+    The seal (history/v4.7_seal/SEAL_MANIFEST.json, written once by make_seal.py) records the md5 of every
+    R1-R11 letter (.md and .docx), every verify_rebuttal_r*.py and *_mutations.py, six frozen inputs, and the v4.7
+    package manifest. A sealed file that changed, vanished, or was replaced fails here, so a v4.8 edit can no longer
+    quietly rewrite the history it was built on. Files that are NOT in the seal (the active v4.8 letter, its
+    check script) are listed but never failed: they are the live work.
+
+    Parameters exist so the mutation harness can run the real check against a temp mirror; defaults are the tree.
+    """
+    pkg_root = pkg_root or os.path.dirname(base)
+    seal_dir = seal_dir or os.path.join(base, "history", "v4.7_seal")
+    history = [s for s, _ in HISTORY] if history is None else list(history)
+    suite = [s for s, _ in SUITE] if suite is None else list(suite)
+    out = []
+
+    def add(cid, ok, detail=""):
+        out.append((cid, bool(ok), detail))
+
+    def fmd5(p):
+        h = hashlib.md5()
+        with open(p, "rb") as fh:
+            for b in iter(lambda: fh.read(1 << 20), b""):
+                h.update(b)
+        return h.hexdigest()
+
+    # H1 - FAIL CLOSED. A missing or empty seal must not read as "nothing to check".
+    # 2026-10-21 (v4.8 A1e): ...and a seal that is not THE seal must not either. The manifest's own md5 is pinned
+    # (SEAL_MD5), so editing a letter and deleting its entry from the manifest no longer passes.
+    try:
+        _sp = os.path.join(seal_dir, "SEAL_MANIFEST.json")
+        seal = json.load(io.open(_sp, encoding="utf-8"))
+        need = ("letters", "verifiers", "frozen_inputs", "package")
+        miss = [k for k in need if not seal.get(k)]
+        if fmd5(_sp) != SEAL_MD5:
+            miss.append(f"md5 {fmd5(_sp)} is not the pinned SEAL_MD5 {SEAL_MD5}")
+    except Exception as e:
+        seal, miss = None, [f"unreadable: {type(e).__name__}"]
+    add("H1", seal is not None and not miss, f"seal manifest missing/empty/changed: {miss}")
+    if seal is None or miss:
+        return out
+
+    def drift(files, where):
+        bad = []
+        for name, want in sorted(files.items()):
+            p = os.path.join(where, name)
+            if not os.path.isfile(p):
+                bad.append(f"{name}: MISSING")
+            elif fmd5(p) != want:
+                bad.append(f"{name}: md5 changed")
+        return bad
+
+    # H2 - the letters. H3 - the verifiers and ladders. H4 - the frozen copies of the v4.7 manifests.
+    bad = drift(seal["letters"], base)
+    # 2026-10-21 (v4.8 A1e): a letter numbered R1-R11 that the seal does not list is a failure, not "active work": only
+    # R12 and later may be unsealed. (R9b counts as 9.)
+    _late = [n for n in sorted(os.listdir(base))
+             if (_m := re.fullmatch(r"RESPONSE_TO_INTERNAL_REVIEW_R(\d+)[a-z]?\.(md|docx)", n))
+             and int(_m.group(1)) <= 11 and n not in seal["letters"]]
+    add("H2", not bad and not _late, f"{len(bad)} sealed letter file(s): {bad[:4]}; unsealed R1-R11 letter file(s): {_late[:4]}")
+    bad = drift(seal["verifiers"], os.path.join(base, "scripts"))
+    _lates = [n for n in sorted(os.listdir(os.path.join(base, "scripts")))
+              if (_m := re.fullmatch(r"verify_rebuttal_r(\d+)[a-z]?(_mutations)?\.py", n))
+              and int(_m.group(1)) <= 11 and n not in seal["verifiers"]]
+    add("H3", not bad and not _lates,
+        f"{len(bad)} sealed check-script file(s): {bad[:4]}; unsealed R1-R11 check script(s): {_lates[:4]}")
+    bad = drift({n: v["md5"] for n, v in seal["frozen_inputs"].items()}, seal_dir)
+    add("H4", not bad, f"{len(bad)} frozen input(s): {bad[:4]}")
+
+    # H5 - the v4.7 package manifest; H6 - the package itself against that manifest (content AND the file set).
+    pk = seal["package"]
+    pdir = os.path.join(pkg_root, pk["dir"])
+    pm = os.path.join(pdir, "MANIFEST_checksums.txt")
+    add("H5", os.path.isfile(pm) and fmd5(pm) == pk["manifest_md5"],
+        "the v4.7 package's MANIFEST_checksums.txt is missing or changed")
+    bad, listed = [], set()
+    if os.path.isfile(pm):
+        for ln in io.open(pm, encoding="utf-8"):
+            if not ln.strip() or ln.startswith("#"):
+                continue
+            h, sz, rel = ln.rstrip("\n").split(None, 2)
+            listed.add(rel)
+            f = os.path.join(pdir, rel)
+            if not os.path.isfile(f):
+                bad.append(f"{rel}: MISSING")
+            elif fmd5(f) != h or os.path.getsize(f) != int(sz):
+                bad.append(f"{rel}: differs from the manifest")
+        ondisk = {os.path.relpath(os.path.join(d, f), pdir).replace("\\", "/")
+                  for d, _, fs in os.walk(pdir) for f in fs} - {"MANIFEST_checksums.txt"}
+        bad += [f"{r}: NOT in the manifest" for r in sorted(ondisk - listed)]
+    add("H6", not bad and len(listed) == pk["files_listed"],
+        f"v4.7 package: {len(bad)} difference(s) {bad[:4]}; {len(listed)} listed vs {pk['files_listed']} sealed")
+
+    # H7 - the v4.7 zip, when the seal recorded one.
+    if pk.get("zip_md5"):
+        z = os.path.join(pkg_root, pk["zip"])
+        add("H7", os.path.isfile(z) and fmd5(z) == pk["zip_md5"], f"{pk['zip']} is missing or changed")
+    else:
+        add("H7", True, "")
+
+    # H8 - HISTORY and the seal describe the same check scripts, and nothing is in both lists. A check script added to
+    # HISTORY without being sealed, or dropped from HISTORY, or left in SUITE as well, would otherwise be invisible.
+    sealed_main = {v for v in seal["verifiers"] if not v.endswith("_mutations.py")}
+    both = sorted(set(history) & set(suite))
+    add("H8", set(history) == sealed_main and not both,
+        f"HISTORY vs seal: only in HISTORY {sorted(set(history) - sealed_main)}, only in seal "
+        f"{sorted(sealed_main - set(history))}; in both SUITE and HISTORY {both}")
+
+    # H9 - 2026-10-21 (v4.8 A1e). reconcile_letters.py pins the same seal md5. Two hand-typed copies of one fact drift,
+    # so the pair is compared here; a missing or unreadable copy fails (fail closed), it is not skipped.
+    try:
+        _rl = io.open(os.path.join(base, "scripts", "reconcile_letters.py"), encoding="utf-8").read()
+        _pin = re.findall(r'^SEAL_MD5\s*=\s*"([0-9a-f]{32})"', _rl, re.M)
+    except Exception as e:
+        _pin = [f"unreadable: {type(e).__name__}"]
+    add("H9", _pin == [SEAL_MD5], f"reconcile_letters.py pins {_pin}, verify_all.py pins {SEAL_MD5}")
+    return out
+
+
+HISTORY_IDS = [f"H{i}" for i in range(1, 10)]
+
+
+def cmd_history():
+    res = check_history()
+    for cid, ok, detail in res:
+        print(("  ok   " if ok else "  FAIL ") + cid + ("" if ok else f"  [{detail}]"))
+    n_bad = sum(1 for _, ok, _d in res if not ok)
+    # Unsealed files are the live v4.8 work: say so, so an unexpected one is visible, never fail on them.
+    try:
+        seal = json.load(io.open(os.path.join(SEAL_DIR, "SEAL_MANIFEST.json"), encoding="utf-8"))
+        loose = sorted(n for n in os.listdir(BASE)
+                       if re.fullmatch(r"RESPONSE_TO_INTERNAL_REVIEW_R\w+\.(md|docx)", n) and n not in seal["letters"])
+        loose += sorted(n for n in os.listdir(SCR)
+                        if re.fullmatch(r"verify_rebuttal_r\w+\.py", n) and n not in seal["verifiers"])
+        print(f"unsealed (active, not checked here): {loose or 'none'}")
+    except Exception:
+        pass
+    print(f"HISTORY RESULT: {len(res) - n_bad} verified, {n_bad} FAILED")
+    return 1 if n_bad else 0
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if "--history" in a:
+        sys.exit(cmd_history())
     if "--self-test" in a:
         sys.exit(cmd_self_test())
     if "--discover" in a:

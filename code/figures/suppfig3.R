@@ -73,7 +73,8 @@ slpD$edge  <- factor(slpD$edge,  levels=lev, labels=disp_edge(lev))
 funD$edge  <- factor(funD$edge,  levels=lev, labels=disp_edge(lev))
 funR$edge  <- factor(funR$edge,  levels=lev, labels=disp_edge(lev))
 
-MCOL <- c("IVW"="#B2182B", "MR-Egger"="#4393C3", "Weighted median"="#E69F00")
+# A4f (C-16): the estimator palette of Figure 3a/3f (IVW dark grey, MR-Egger blue, weighted median green); S3a used red / light blue / orange for the same three estimators.
+MCOL <- c("IVW"="#333333", "MR-Egger"="#0072B2", "Weighted median"="#009E73")
 # Redundant encoding (2026-09-28): each estimator line also has its own linetype, so the lines separate in
 # grayscale. The same map is used for Figure 3f (fig3.R). The keys are widened so a dash pattern shows in them.
 MLTY <- c("IVW"="solid", "MR-Egger"="22", "Weighted median"="42")
@@ -101,7 +102,7 @@ p_fun <- ggplot(funD, aes(biv, inv_se)) +
   geom_vline(data=funR, aes(xintercept=x, colour=method, linetype=method), linewidth=0.6, key_glyph="path") +
   geom_point(size=0.8, colour="grey30", alpha=0.7) +
   facet_wrap(~edge, scales="free", nrow=1) +
-  scale_colour_manual(values=c("IVW"="#B2182B","MR-Egger"="#4393C3"), name=NULL) +
+  scale_colour_manual(values=MCOL[c("IVW","MR-Egger")], name=NULL) +
   scale_linetype_manual(values=MLTY[c("IVW","MR-Egger")], name=NULL) +
   guides(colour=.lkey, linetype=.lkey) +
   # plotmath, not the R variable name "beta_iv", which shipped on this axis through round 4.

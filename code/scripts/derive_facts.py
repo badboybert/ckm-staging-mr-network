@@ -156,10 +156,24 @@ if facts.get("network_edges_total"):
     facts["edges_passing_bonferroni"] = sum(
         1 for r in rows if r.get("ivw_p") and float(r["ivw_p"]) < facts["bonferroni_threshold"])
 
+# ---------- the v4.8 headline quantities, read at full precision from the files that hold them ----------
+# 2026-10-21 (v4.8 A3.0): ten quantities (Q1-Q10), each with its file, row selector, md5, the full-precision values and the numbers
+# derived from them. Gate F44 re-reads the sources and compares them with manifest/V48_FACT_PINS.json, so a source that changes after the
+# prose and figures were written against it fails the gate. See scripts/lib_v48_facts.py for the rules (fullest copy, unique selector,
+# two candidates are both recorded).
+import lib_v48_facts as _v48
+facts["v48"] = _v48.derive(BASE)
+
 if __name__ == "__main__":
     out = os.path.join(BASE, "manifest", "CANONICAL_FACTS.json")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     json.dump(facts, open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     for k, v in facts.items():
-        print(f"{k:26s} = {v}")
+        print(f"{k:26s} = {v if k != 'v48' else str(len(v)) + ' quantities ' + ','.join(v)}")
     print("\nwrote", os.path.relpath(out, BASE))
+    if "--pin-v48" in sys.argv:
+        # a deliberate act: record the md5 of each source file and a digest of the values as the reference the gate compares with
+        pin_path = os.path.join(BASE, _v48.PINS_REL)
+        json.dump({"note": "Written by derive_facts.py --pin-v48. Changing it is a deliberate act: re-read the quantity, then re-pin.",
+                   "pins": _v48.make_pins(facts["v48"])}, open(pin_path, "w", encoding="utf-8"), indent=2, sort_keys=True)
+        print("pinned", os.path.relpath(pin_path, BASE))

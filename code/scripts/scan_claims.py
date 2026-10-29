@@ -149,6 +149,7 @@ def scan(paths):
         if t is None:
             continue
         t = re.sub(r"<!--.*?-->", "", t, flags=re.S)          # build comments never ship
+        t = t.replace(" ", " ")                           # 2026-10-22 (A3.3): the patterns use ordinary spaces; U+00A0 in "P = ..." / "x 10^-n" made them blind
         for fam, label, pat in PATTERNS:
             for m in re.finditer(pat, t):
                 frag = " ".join(t[max(0, m.start() - 70):m.end() + 70].split())

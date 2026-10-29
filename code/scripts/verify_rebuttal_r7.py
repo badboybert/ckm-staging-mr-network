@@ -231,7 +231,8 @@ def docx_units(p):
 
 
 def md(rel, surf=None):
-    return (surf or SURF).get(rel, "")
+    # 2026-10-09: the prose sources carry U+00A0 inside "P = ..." and "x 10^-n"; the literals below use spaces.
+    return (surf or SURF).get(rel, "").replace(" ", " ")
 
 
 ABS, CONC, RESU, DISC = (md(f"01_manuscript/{n}.md") for n in ("ABSTRACT", "CONCLUSIONS", "RESULTS", "DISCUSSION"))
@@ -939,7 +940,13 @@ _wei46 = ref_no(r"^Wei CY", _refs46)
 # 304-314 and one more); v4.6's entries are compared with their ranges expanded, so that and nothing else may differ.
 _full_pp = lambda e: re.sub(r":(\d+)-(\d+)\.", lambda m: f":{m.group(1)}-{m.group(1)[:len(m.group(1)) - len(m.group(2))]}"
                            f"{m.group(2)}." if len(m.group(2)) < len(m.group(1)) else m.group(0), e)
-_expect = [_full_pp(ref_entry(i, _refs46)) for i in range(1, _n46 + 1) if i != _wei46]
+# 1 October 2026: three author names were restored to their PubMed spelling; only these three may differ.
+_DIA46 = {"Jurgenson T": "J\u00fcrgenson T", "Sveinbjornsson G": "Sveinbj\u00f6rnsson G", "Sipila TP": "Sipil\u00e4 TP"}
+def _dia46(e):
+    for a, b in _DIA46.items():
+        e = e.replace(a, b)
+    return e
+_expect = [_dia46(_full_pp(ref_entry(i, _refs46))) for i in range(1, _n46 + 1) if i != _wei46]
 check(f"§4 Reference 53 was Packer and the list unchanged from {PREV_VERSION} through v4.6; round 11 dropped only "
       "Wei [47] (Taiwan Biobank) and appended only the deposit [56], so Packer is 52 (no haemodynamic source added)",
       "Packer" in ref_entry(53, _refs46) and _n46 == 56

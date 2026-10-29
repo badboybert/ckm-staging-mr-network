@@ -28,7 +28,7 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import io, os, re, sys
+import csv, hashlib, io, json, os, re, sys
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
@@ -38,25 +38,59 @@ FIG = os.path.join(BASE, "figures")
 CHAR_LIMIT = 100
 WORD_LIMIT = 200
 
+# 2026-10-23 (v4.8 A3.6): the v4.8 hierarchy -- BMI and heart failure beyond CAD in two populations first, the calibrated stage order
+# second (plan v2 section 1; A0b front-matter texts). Numbers come from the CANONICAL_FACTS "v48" block (Q1/Q3 derived OR, Q2 point and
+# interval); its source md5s are re-checked, and the OR strings must equal Figure 4a's, the share Figure 2c's.
+_V48 = json.load(open(os.path.join(BASE, "manifest", "CANONICAL_FACTS.json"), encoding="utf-8"))["v48"]
+for _q in ("Q1", "Q2", "Q3", "Q6"):
+    for _rel, _pin in _V48[_q]["files"].items():
+        if _rel.startswith("figures/"):
+            continue                                                         # a rounded copy: recorded by the pin, deliberately not read here
+        with open(os.path.join(BASE, *_rel.split("/")), "rb") as _fh:
+            if hashlib.md5(_fh.read()).hexdigest() != _pin:
+                sys.exit(f"RESEARCH INSIGHTS: {_q} source {_rel} differs from its CANONICAL_FACTS pin; re-pin deliberately first")
+OR_EUR = f"{_V48['Q1']['derived']['or']['v']:.2f}"
+OR_EAS = f"{_V48['Q3']['derived']['or']['v']:.2f}"
+OR_EAS_LO = f"{_V48['Q3']['derived']['or_lo']['v']:.2f}"      # A4f (C-03): the East Asian bullet prints its interval
+OR_EAS_HI = f"{_V48['Q3']['derived']['or_hi']['v']:.2f}"
+# 2026-10-25 (v4.8 A5.1, author default 5): the third 'What is new' bullet is the exploratory subtype contrast, the CAD share of BMI's heart-failure association in HFrEF against HFpEF, read from Q6
+# at rho = 0 (the author's decision of 2026-10-22); it must agree with Figure 2e's data file.
+SH_HFREF = f"{_V48['Q6']['values']['rho_0.HFrEF.point']['v']:.0f}"
+SH_HFPEF = f"{_V48['Q6']['values']['rho_0.HFpEF.point']['v']:.0f}"
+SHARE = f"{_V48['Q2']['values']['point']['v']:.0f}"
+SHARE_LO = f"{_V48['Q2']['values']['lo95']['v']:.0f}"
+SHARE_HI = f"{_V48['Q2']['values']['hi95']['v']:.0f}"
+with open(os.path.join(FIG, "data", "fig4_a_conditional.csv"), encoding="utf-8") as _fh:
+    _f4a = {r["key"]: r["or_txt"] for r in csv.DictReader(_fh)}
+if not (_f4a["EUR"].startswith(OR_EUR + " (") and _f4a["EAS_primary"] == f"{OR_EAS} ({OR_EAS_LO}–{OR_EAS_HI})"):
+    sys.exit("RESEARCH INSIGHTS: the OR strings differ from Figure 4a's")
+with open(os.path.join(FIG, "data", "fig2_c_share.csv"), encoding="utf-8") as _fh:
+    _f2c = list(csv.DictReader(_fh))
+if not (len(_f2c) == 1 and (SHARE, SHARE_LO, SHARE_HI) == tuple(f"{float(_f2c[0][k]):.0f}" for k in ("point", "lo", "hi"))):
+    sys.exit("RESEARCH INSIGHTS: the CAD share and its interval differ from Figure 2c's")
+
 SECTIONS = [
     ("What is currently known about this topic?", 3, [
-        "AHA CKM staging places adiposity and dysglycaemia in stages that precede CVD.",   # 2026-09-28; 29 September: "clinical" dropped, because the extra line pushed the table's last row onto manuscript page 5 (verify_rebuttal_r7, Word)
-        "That ordering rests on observational data, where confounding is hard to exclude.",
-        "CAD-independent adiposity effects on heart failure have been reported (HERMES, 2020).",   # 2026-09-28
+        "European genetic studies link higher BMI to heart failure (HF), largely beyond CAD.",
+        "East Asians: weaker genetic CAD–HF link; univariable BMI–HF MR reported.",
+        "AHA CKM staging places adiposity before CVD, largely on observational evidence.",
     ]),
     ("What is the key research question?", 1, [
-        "Does CKM stage ordering hold genetically, and does adiposity act beyond CAD in heart failure?",
+        # A5.2r (author review 2026-10-28, section 6B): the clinical question replaces the staging clause.
+        "Does BMI retain an HF association beyond CAD and T2D, and does CAD's share vary by HF phenotype?",
     ]),
-    # Round 10 (internal review section 4): the complete-network and degree-null messages merge into one
-    # bullet (keeping "European" - both the network and the staging test are European only), freeing the
-    # third slot for the same-model T2D contrast. The middle bullet is unchanged.
     ("What is new?", 3, [
-        "Full 132-edge European network: stage order beat label permutation, not a degree-preserving null.",
-        "In the specified model, an estimated 80% of the BMI–HF association was not CAD-mediated.",   # round 7c: "that split" had no antecedent in its cell; 2026-09-28: "an estimated" added
-        "In the same model, no CAD-independent type 2 diabetes–HF association was detected.",
+        # A4f (C-03, D6): the European OR is a confirmation, the new quantity is the interval on the CAD share; the East Asian bullet prints its interval; the staging bullet is the calibration finding
+        # A5.2r (author review, section 6B): the East Asian extension first, then the European CAD share (no "new interval" headline;
+        # the interval stays as evidence), then the exploratory subtype contrast.
+        f"East Asia: BMI remained associated with HF after accounting for CAD and T2D, OR {OR_EAS} ({OR_EAS_LO}–{OR_EAS_HI}).",
+        f"Europe: CAD accounted for {SHARE}% ({SHARE_LO}–{SHARE_HI}%) of the total BMI–HF association in the primary model.",
+        # A5.1 (author default 5): the staging calibration leaves this slot; it is told in Table 1 and the Results. Exploratory, as the first word says.
+        f"Exploratory: CAD's share of BMI-associated HF was larger for HFrEF ({SH_HFREF}%) than HFpEF ({SH_HFPEF}%).",
     ]),
     ("How might this study influence clinical practice?", 1, [
-        "Supports research on adiposity-related HF pathways beyond CAD; therapies were not compared.",
+        # A4f (D7): the author's sentence is "Prioritizes BMI-related HF pathways beyond coronary disease for prevention research."; the one change is the spelling of the verb (gate F19 fails one American variant in this British-spelled package)
+        "Prioritises BMI-related HF pathways beyond coronary disease for prevention research.",
     ]),
 ]
 
@@ -95,7 +129,10 @@ out = [
     table,
     "",
 ]
-open(os.path.join(FIG, "RESEARCH_INSIGHTS.md"), "w", encoding="utf-8").write("\n".join(out) + "\n")
+# A3.6 (2026-10-23): non-breaking spaces in every P / rho / '<number> x 10<exponent>' token (lib_package.nbsp_stat_tokens); one character per space, so no limit above moves
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lib_package as _LP
+open(os.path.join(FIG, "RESEARCH_INSIGHTS.md"), "w", encoding="utf-8").write(_LP.nbsp_stat_tokens("\n".join(out) + "\n"))
 
 print(f"total words: {words} (limit under {WORD_LIMIT})")
 for question, _m, hs in SECTIONS:

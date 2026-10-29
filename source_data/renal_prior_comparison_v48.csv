@@ -1,0 +1,214 @@
+kind,key,source,cohort,outcome_definition,cases,controls,nsnp,b,se,or_95ci,units,instruments,overlap,provenance,comparison,z,p,Q,df,Q_p,I2,sweep_sd_mmHg,note
+estimate,ours_EAS_ZERO,this study,BBJ SBP instruments -> TPMI (zero overlap),PheCode 585.3 (hospital-coded),"25,906","294,706",21,0.234035,0.0780214,1.264 (1.084-1.472),"log-odds per SD SBP (BBJ, Kanai 2018, rank-inverse-normal)",Biobank Japan SBP (Kanai 2018),"none (Japanese instruments, Taiwanese outcome)",re-derived per SNP == network_crosscohort_bbj_tpmi.csv,,,,,,,,,
+estimate,ours_EAS_TPMI,this study,"TPMI, within-cohort",PheCode 585.3,"25,906",,29,0.273119,0.144029,1.314 (0.991-1.743),log-odds per SD SBP,TPMI SBP,complete (one-sample),renal_contrast.csv (context only),,,,,,,,,
+estimate,ours_EAS_BBJ,this study,Biobank Japan (Sakaue 2021),registry chronic renal failure,"2,117",,21,0.097859,0.297186,1.103 (0.616-1.975),log-odds per SD SBP,Biobank Japan SBP (Kanai 2018),within Biobank Japan,renal_contrast.csv (context only),,,,,,,,,
+estimate,ours_EUR,this study,CKDGen (Wuttke 2019),eGFR < 60,"41,395","439,303",437,0.0145476,0.00296117,1.015 (1.009-1.021),log-odds per mmHg SBP (x SD for per-SD rows),ICBP + UK Biobank SBP (Evangelou 2018),small (CKDGen without UK Biobank),re-derived per SNP == network_ckd.csv,,,,,,,,,
+estimate,zheng_S10A,Zheng 2022 Table S10A,Biobank Japan,eGFR < 60,"8,586","133,808",52,0.244167,0.112132,1.277 (1.025-1.590),per SD SBP (Takeuchi 2018 Japanese GWAS; Zheng S1 unit 'SD'); outcome model: not stated in Note S2,Takeuchi 2018 (Japanese),within Biobank Japan (Takeuchi instruments include BBJ),"Zheng 2022 supplement File008 (on disk); equal, cell by cell, to the E-data extraction results/v48/renal_priors_extracted.csv",,,,,,,,,
+estimate,zheng_S11,Zheng 2022 Table S11,J-Kidney-Biobank/ToMMo,eGFR < 60 and/or urine abnormality,"4,046","9,423",50,-0.0479187,0.0333634,0.953 (0.893-1.018),per SD SBP (Takeuchi 2018 Japanese GWAS; Zheng S1 unit 'SD'); outcome model: BOLT-LMM linear mixed model on the binary outcome (Note S2): appears to be on the risk-difference scale,Takeuchi 2018 (Japanese),none stated,"Zheng 2022 supplement File008 (on disk); equal, cell by cell, to the E-data extraction results/v48/renal_priors_extracted.csv",,,,,,,,,
+estimate,zheng_S12,Zheng 2022 Table S12,China Kadoorie Biobank,ICD-10 N18,461,"94,887",44,0.0478154,0.264991,1.049 (0.624-1.763),per SD SBP (Takeuchi 2018 Japanese GWAS; Zheng S1 unit 'SD'); outcome model: SAIGE (log-odds),Takeuchi 2018 (Japanese),"none (Japanese-derived instruments, Chinese outcome)","Zheng 2022 supplement File008 (on disk); equal, cell by cell, to the E-data extraction results/v48/renal_priors_extracted.csv",,,,,,,,,
+estimate,zheng_S7,Zheng 2022 Table S7,UK Biobank,ICD-10 N18,"6,985","454,323",233,0.212475,0.0510257,1.237 (1.119-1.367),per SD SBP (UK Biobank; Zheng S1 unit 'SD'); outcome model: BOLT-LMM linear mixed model (Note S2); size implies conversion to log-odds,UK Biobank (MRC-IEU),complete (UK Biobank instruments and outcome),"Zheng 2022 supplement File008 (on disk); equal, cell by cell, to the E-data extraction results/v48/renal_priors_extracted.csv",,,,,,,,,
+estimate,zheng_S8,Zheng 2022 Table S8,CKDGen (Wuttke 2019),eGFR < 60,"41,395","439,303",233,0.0712514,0.0369906,1.074 (0.999-1.155),per SD SBP (UK Biobank; Zheng S1 unit 'SD'); outcome model: CKDGen logistic meta-analysis (log-odds),UK Biobank (MRC-IEU),small (UK Biobank instruments; CKDGen outcome),"Zheng 2022 supplement File008 (on disk); equal, cell by cell, to the E-data extraction results/v48/renal_priors_extracted.csv",,,,,,,,,
+estimate,zheng_S9,Zheng 2022 Table S9,HUNT,ICD-10 N18,"3,292","64,476",237,0.029,0.01,1.029 (1.009-1.050),"per SD SBP (UK Biobank; Zheng S1 unit 'SD'); outcome model: logistic, then 'standardized to SD units' (Note S2): not log-odds",UK Biobank (MRC-IEU),none,"Zheng 2022 supplement File008 (on disk); equal, cell by cell, to the E-data extraction results/v48/renal_priors_extracted.csv",,,,,,,,,
+estimate,clarke_2023_per10,"Clarke 2023 (Hypertension 80:566), Figure 5",China Kadoorie Biobank,"broad ICD-10 composite incl. diabetic and hypertensive renal disease (I12-I13), N18-N19 (Clarke Table S2); first event","1,598","case-cohort (86,060 genotyped)",460,0.10436,0.0733896,1.110 (0.961-1.282),log HR per 10 mmHg genetically predicted SBP,"GRS-SBP (460 Evangelou 2018 variants, European weights)",none,E-data extraction (HR and 95% CI read from Clarke Figure 5),,,,,,,,,"hazard ratio, not odds ratio (rare outcome)"
+estimate,clarke_2023,"Clarke 2023, per SD",China Kadoorie Biobank,"broad ICD-10 composite incl. diabetic and hypertensive renal disease (I12-I13), N18-N19 (Clarke Table S2); first event","1,598","case-cohort (86,060 genotyped)",460,0.222287,0.15632,1.249 (0.919-1.697),"log HR per SD SBP (SD 21.3 mmHg, Clarke Table S5; conversion post hoc)","GRS-SBP (460 Evangelou 2018 variants, European weights)",none,E-data extraction; per-SD row checked (RPC-C1),,,,,,,,,"not pooled with Zheng S12 (same cohort, overlapping participants)"
+estimate,clarke_2023_noCVD,"Clarke 2023, per SD, no prior CVD",China Kadoorie Biobank,"broad ICD-10 composite incl. diabetic and hypertensive renal disease (I12-I13), N18-N19 (Clarke Table S2); first event",806,case-cohort,460,0.103923,0.205548,1.110 (0.742-1.660),log HR per SD SBP (SD 21.3 mmHg),GRS-SBP (460 variants),none,E-data extraction,,,,,,,,,reported as an estimate only (spec R3)
+comparison,diag_S10A,,,,,,,1.29197,,,,,,,precision plausibility of Zheng S10A (reported/expected SE; ref S12),,,,,,,,PLAUSIBLE; not stated in Note S2
+comparison,diag_S11,,,,,,,0.209117,,,,,,,precision plausibility of Zheng S11 (reported/expected SE; ref S12),,,,,,,,IMPLAUSIBLE for log-odds; BOLT-LMM linear mixed model on the binary outcome (Note S2): appears to be on the risk-difference scale
+comparison,diag_S12,,,,,,,1,,,,,,,precision plausibility of Zheng S12 (reported/expected SE; ref S12),,,,,,,,PLAUSIBLE; SAIGE (log-odds)
+comparison,diag_S7,,,,,,,0.775864,,,,,,,precision plausibility of Zheng S7 (reported/expected SE; ref S8),,,,,,,,PLAUSIBLE; BOLT-LMM linear mixed model (Note S2); size implies conversion to log-odds
+comparison,diag_S8,,,,,,,1,,,,,,,precision plausibility of Zheng S8 (reported/expected SE; ref S8),,,,,,,,PLAUSIBLE; CKDGen logistic meta-analysis (log-odds)
+comparison,diag_S9,,,,,,,0.10612,,,,,,,precision plausibility of Zheng S9 (reported/expected SE; ref S8),,,,,,,,"IMPLAUSIBLE for log-odds; logistic, then 'standardized to SD units' (Note S2): not log-odds"
+comparison,diag_ours,,,,,,,1.15789,,,,,,,"precision plausibility of our zero-overlap row (absolute, from instrument R2)",,,,,,,,R2 = 0.0092 from 21 BBJ SBP instruments; validates the diagnostic on a SAIGE log-odds row
+estimate,zheng_S11_logodds,"Zheng 2022 Table S11, converted",J-Kidney-Biobank/ToMMo,eGFR < 60 and/or urine abnormality,"4,046","9,423",50,-0.298534,0.207855,0.742 (0.494-1.115),log-odds per SD SBP (linear-model beta / 0.1605),Takeuchi 2018 (Japanese),none stated,"Zheng 2022 supplement File008 (on disk); equal, cell by cell, to the E-data extraction results/v48/renal_priors_extracted.csv; conversion by this script (assumption: S11 appears to be on the linear scale)",,,,,,,,,precision ratio after conversion 1.30; divisor range 0.089-0.236
+comparison,r2_s11_precision,,,,,,,0.170774,0.212569,,,,,,"S11 precision ratio, Body mass index (ref S10A | ref S12)",,,,,,,,S11 b 0.07069 se 0.02127; S10A b 0.35 se 0.08762; b ratio 0.202
+comparison,r2_s11_precision,,,,,,,0.18022,0.254005,,,,,,"S11 precision ratio, C-reactive protein (ref S10A | ref S12)",,,,,,,,S11 b 0.0006291 se 0.03193; S10A b 0.269 se 0.2541
+comparison,r2_s11_precision,,,,,,,0.159823,0.237202,,,,,,"S11 precision ratio, Cigrates per day (ref S10A | ref S12)",,,,,,,,S11 b 0.03151 se 0.09057; S10A b -0.1054 se 0.1255
+comparison,r2_s11_precision,,,,,,,0.143184,0.14039,,,,,,"S11 precision ratio, Coronary artery disease (ref S10A | ref S12)",,,,,,,,S11 b -7.625e-05 se 0.001788; S10A b -0.004384 se 0.006221
+comparison,r2_s11_precision,,,,,,,0.1624,0.215391,,,,,,"S11 precision ratio, Diastolic blood pressure (ref S10A | ref S12)",,,,,,,,S11 b -0.06681 se 0.0375; S10A b 0.05311 se 0.1397
+comparison,r2_s11_precision,,,,,,,0.237674,0.306459,,,,,,"S11 precision ratio, Hemoglobin A1c (ref S10A | ref S12)",,,,,,,,S11 b -0.06234 se 0.03489; S10A b -0.1377 se 0.08353
+comparison,r2_s11_precision,,,,,,,0.15833,0.202217,,,,,,"S11 precision ratio, High density lipoprotein cholesterol (ref S10A | ref S12)",,,,,,,,S11 b -0.03735 se 0.01884; S10A b -0.0594 se 0.04002
+comparison,r2_s11_precision,,,,,,,0.165997,0.147553,,,,,,"S11 precision ratio, Hypertension (ref S10A | ref S12)",,,,,,,,S11 b -0.01295 se 0.01164; S10A b 0.03549 se 0.03444
+comparison,r2_s11_precision,,,,,,,0.161706,0.232761,,,,,,"S11 precision ratio, Low density lipoprotein cholesterol (ref S10A | ref S12)",,,,,,,,S11 b -0.001139 se 0.01279; S10A b 0.00928 se 0.04476
+comparison,r2_s11_precision,,,,,,,0.162752,0.133518,,,,,,"S11 precision ratio, Nephrolithiasis (ref S10A | ref S12)",,,,,,,,S11 b 0.02463 se 0.009573; S10A b 0.1088 se 0.03347; b ratio 0.226
+comparison,r2_s11_precision,,,,,,,0.159082,0.218657,,,,,,"S11 precision ratio, Phosphorus (ref S10A | ref S12)",,,,,,,,S11 b -0.0659 se 0.03723; S10A b -0.06324 se 0.1124
+comparison,r2_s11_precision,,,,,,,0.161042,0.219141,,,,,,"S11 precision ratio, Pulse pressure (ref S10A | ref S12)",,,,,,,,S11 b -0.02614 se 0.03149; S10A b 0.2238 se 0.1056; b ratio -0.117
+comparison,r2_s11_precision,,,,,,,0.147436,0.22549,,,,,,"S11 precision ratio, Serum uric acid (ref S10A | ref S12)",,,,,,,,S11 b -0.635 se 0.9336; S10A b -0.448 se 0.8086
+comparison,r2_s11_precision,,,,,,,0.161859,0.209117,,,,,,"S11 precision ratio, Systolic blood pressure (ref S10A | ref S12)",,,,,,,,S11 b -0.04792 se 0.03336; S10A b 0.2442 se 0.1121; b ratio -0.196
+comparison,r2_s11_precision,,,,,,,0.170039,0.220932,,,,,,"S11 precision ratio, Triglyceride (ref S10A | ref S12)",,,,,,,,S11 b 0.01754 se 0.01726; S10A b 0.09226 se 0.03804; b ratio 0.19
+comparison,r2_s11_precision,,,,,,,0.155204,0.155825,,,,,,"S11 precision ratio, Type 2 diabetes (ref S10A | ref S12)",,,,,,,,S11 b 0.01297 se 0.005228; S10A b 0.0644 se 0.0171; b ratio 0.201
+comparison,r2_s11_median,,,,,,,0.161706,0.218657,,,,,,"S11 precision ratio, median over 16 exposures (ref S10A | ref S12), SBP excluded",,,,,,,,with SBP: 0.162 | 0.217; reading: the S11 table as a whole appears to be on a non-log-odds (linear) scale; b_S11/b_S10A median 0.196 over 6
+comparison,eas_vs_S10A,,,,,,,-0.0101321,0.136605,,,,,,ours zero-overlap minus Zheng S10A [S11 as published],-0.0742,0.941,,,,,,
+comparison,eas_vs_S11,,,,,,,0.281954,0.0848555,,,,,,ours zero-overlap minus Zheng S11 [S11 as published],3.3227,0.000891,,,,,,
+comparison,eas_vs_S12,,,,,,,0.186219,0.276238,,,,,,ours zero-overlap minus Zheng S12 [S11 as published],0.6741,0.5,,,,,,
+comparison,zheng_eas_Q,,,,,,,-0.0231306,0.0317476,,,,,,heterogeneity among Zheng's three East Asian estimates [S11 as published],,,6.3061,2,0.0427,0.683,,"FE pool -0.0231 (0.0317); DL pool +0.0685 (0.1152), tau2 0.0250"
+comparison,eas_vs_pool_FE,,,,,,,0.257165,0.0842333,,,,,,ours zero-overlap minus Zheng's FE pool [S11 as published],3.0530,0.00227,,,,,,
+comparison,eas_vs_pool_DL,,,,,,,0.165524,0.139126,,,,,,ours zero-overlap minus Zheng's DL pool [S11 as published],1.1897,0.234,,,,,,
+comparison,eas_all4_Q,,,,,,,0.0134009,0.0294063,,,,,,heterogeneity across ours + Zheng's three [S11 as published],,,15.6270,3,0.00135,0.808,,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,0.0196871,0.129427,,,,,,ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [S11 as published],0.1521,0.879,,,,,,
+comparison,eas_vs_S10A,,,,,,,-0.0101321,0.136605,,,,,,ours zero-overlap minus Zheng S10A [S11 converted to log-odds (pooled divisor)],-0.0742,0.941,,,,,,
+comparison,eas_vs_S11,,,,,,,0.532569,0.222016,,,,,,ours zero-overlap minus Zheng S11 [S11 converted to log-odds (pooled divisor)],2.3988,0.0164,,,,,,
+comparison,eas_vs_S12,,,,,,,0.186219,0.276238,,,,,,ours zero-overlap minus Zheng S12 [S11 converted to log-odds (pooled divisor)],0.6741,0.5,,,,,,
+comparison,zheng_eas_Q,,,,,,,0.112814,0.092482,,,,,,heterogeneity among Zheng's three East Asian estimates [S11 converted to log-odds (pooled divisor)],,,5.3489,2,0.0689,0.626,,"FE pool +0.1128 (0.0925); DL pool +0.0272 (0.1785), tau2 0.0593"
+comparison,eas_vs_pool_FE,,,,,,,0.121221,0.120997,,,,,,ours zero-overlap minus Zheng's FE pool [S11 converted to log-odds (pooled divisor)],1.0019,0.316,,,,,,
+comparison,eas_vs_pool_DL,,,,,,,0.20682,0.194767,,,,,,ours zero-overlap minus Zheng's DL pool [S11 converted to log-odds (pooled divisor)],1.0619,0.288,,,,,,
+comparison,eas_all4_Q,,,,,,,0.183632,0.0596343,,,,,,heterogeneity across ours + Zheng's three [S11 converted to log-odds (pooled divisor)],,,6.3526,3,0.0957,0.528,,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,0.0196871,0.129427,,,,,,ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [S11 converted to log-odds (pooled divisor)],0.1521,0.879,,,,,,
+comparison,eas_vs_S11_divisor,,,,,,,0.532569,0.222016,,,,,,"ours minus Zheng S11 converted (pooled (METAL weights, common log-OR))",2.3988,0.0164,,,,,,
+comparison,eas_vs_S11_divisor,,,,,,,0.770554,0.381613,,,,,,ours minus Zheng S11 converted (J-Kidney-Biobank case fraction only),2.0192,0.0435,,,,,,
+comparison,eas_vs_S11_divisor,,,,,,,0.437212,0.161552,,,,,,ours minus Zheng S11 converted (ToMMo case fraction only),2.7063,0.0068,,,,,,
+comparison,eas_vs_S10A,,,,,,,-0.0801266,0.164021,,,,,,ours zero-overlap minus Zheng S10A [unit sweep s=15.0],-0.4885,0.625,,,,,15.0,
+comparison,eas_vs_S11,,,,,,,0.618149,0.278588,,,,,,ours zero-overlap minus Zheng S11 [unit sweep s=15.0],2.2189,0.0265,,,,,15.0,
+comparison,eas_vs_S12,,,,,,,0.172512,0.349768,,,,,,ours zero-overlap minus Zheng S12 [unit sweep s=15.0],0.4932,0.622,,,,,15.0,
+comparison,zheng_eas_Q,,,,,,,0.145154,0.118993,,,,,,heterogeneity among Zheng's three East Asian estimates [unit sweep s=15.0],,,5.3489,2,0.0689,0.626,15.0,"FE pool +0.1452 (0.1190); DL pool +0.0350 (0.2296), tau2 0.0981"
+comparison,eas_vs_pool_FE,,,,,,,0.0888812,0.142291,,,,,,ours zero-overlap minus Zheng's FE pool [unit sweep s=15.0],0.6246,0.532,,,,,15.0,
+comparison,eas_vs_pool_DL,,,,,,,0.199018,0.242508,,,,,,ours zero-overlap minus Zheng's DL pool [unit sweep s=15.0],0.8207,0.412,,,,,15.0,
+comparison,eas_all4_Q,,,,,,,0.207312,0.0652467,,,,,,heterogeneity across ours + Zheng's three [unit sweep s=15.0],,,5.7391,3,0.125,0.477,15.0,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,-0.0417593,0.154084,,,,,,ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=15.0],-0.2710,0.786,,,,,15.0,
+comparison,eas_vs_S10A,,,,,,,-0.0801266,0.164021,,,,,,"ours zero-overlap minus Zheng S10A [unit sweep s=15.0, S11 as published]",-0.4885,0.625,,,,,15.0,
+comparison,eas_vs_S11,,,,,,,0.29569,0.0890512,,,,,,"ours zero-overlap minus Zheng S11 [unit sweep s=15.0, S11 as published]",3.3205,0.000899,,,,,15.0,
+comparison,eas_vs_S12,,,,,,,0.172512,0.349768,,,,,,"ours zero-overlap minus Zheng S12 [unit sweep s=15.0, S11 as published]",0.4932,0.622,,,,,15.0,
+comparison,zheng_eas_Q,,,,,,,-0.0297614,0.0408486,,,,,,"heterogeneity among Zheng's three East Asian estimates [unit sweep s=15.0, S11 as published]",,,6.3061,2,0.0427,0.683,15.0,"FE pool -0.0298 (0.0408); DL pool +0.0882 (0.1482), tau2 0.0414"
+comparison,eas_vs_pool_FE,,,,,,,0.263796,0.0880678,,,,,,"ours zero-overlap minus Zheng's FE pool [unit sweep s=15.0, S11 as published]",2.9954,0.00274,,,,,15.0,
+comparison,eas_vs_pool_DL,,,,,,,0.145885,0.167493,,,,,,"ours zero-overlap minus Zheng's DL pool [unit sweep s=15.0, S11 as published]",0.8710,0.384,,,,,15.0,
+comparison,eas_all4_Q,,,,,,,0.0269916,0.0361887,,,,,,"heterogeneity across ours + Zheng's three [unit sweep s=15.0, S11 as published]",,,15.2784,3,0.00159,0.804,15.0,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,-0.0417593,0.154084,,,,,,"ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=15.0, S11 as published]",-0.2710,0.786,,,,,15.0,
+comparison,eas_vs_S10A,,,,,,,-0.0431664,0.149309,,,,,,ours zero-overlap minus Zheng S10A [unit sweep s=17.0],-0.2891,0.772,,,,,17.0,
+comparison,eas_vs_S11,,,,,,,0.572959,0.24854,,,,,,ours zero-overlap minus Zheng S11 [unit sweep s=17.0],2.3053,0.0211,,,,,17.0,
+comparison,eas_vs_S12,,,,,,,0.17975,0.310795,,,,,,ours zero-overlap minus Zheng S12 [unit sweep s=17.0],0.5784,0.563,,,,,17.0,
+comparison,zheng_eas_Q,,,,,,,0.128077,0.104994,,,,,,heterogeneity among Zheng's three East Asian estimates [unit sweep s=17.0],,,5.3489,2,0.0689,0.626,17.0,"FE pool +0.1281 (0.1050); DL pool +0.0309 (0.2026), tau2 0.0764"
+comparison,eas_vs_pool_FE,,,,,,,0.105958,0.13081,,,,,,ours zero-overlap minus Zheng's FE pool [unit sweep s=17.0],0.8100,0.418,,,,,17.0,
+comparison,eas_vs_pool_DL,,,,,,,0.203137,0.217105,,,,,,ours zero-overlap minus Zheng's DL pool [unit sweep s=17.0],0.9357,0.349,,,,,17.0,
+comparison,eas_all4_Q,,,,,,,0.19634,0.0626239,,,,,,heterogeneity across ours + Zheng's three [unit sweep s=17.0],,,6.0050,3,0.111,0.500,17.0,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,-0.00931289,0.140827,,,,,,ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=17.0],-0.0661,0.947,,,,,17.0,
+comparison,eas_vs_S10A,,,,,,,-0.0431664,0.149309,,,,,,"ours zero-overlap minus Zheng S10A [unit sweep s=17.0, S11 as published]",-0.2891,0.772,,,,,17.0,
+comparison,eas_vs_S11,,,,,,,0.288437,0.0867296,,,,,,"ours zero-overlap minus Zheng S11 [unit sweep s=17.0, S11 as published]",3.3257,0.000882,,,,,17.0,
+comparison,eas_vs_S12,,,,,,,0.17975,0.310795,,,,,,"ours zero-overlap minus Zheng S12 [unit sweep s=17.0, S11 as published]",0.5784,0.563,,,,,17.0,
+comparison,zheng_eas_Q,,,,,,,-0.0262601,0.0360429,,,,,,"heterogeneity among Zheng's three East Asian estimates [unit sweep s=17.0, S11 as published]",,,6.3061,2,0.0427,0.683,17.0,"FE pool -0.0263 (0.0360); DL pool +0.0778 (0.1308), tau2 0.0322"
+comparison,eas_vs_pool_FE,,,,,,,0.260295,0.0859443,,,,,,"ours zero-overlap minus Zheng's FE pool [unit sweep s=17.0, S11 as published]",3.0286,0.00246,,,,,17.0,
+comparison,eas_vs_pool_DL,,,,,,,0.156255,0.152281,,,,,,"ours zero-overlap minus Zheng's DL pool [unit sweep s=17.0, S11 as published]",1.0261,0.305,,,,,17.0,
+comparison,eas_all4_Q,,,,,,,0.0195194,0.0327202,,,,,,"heterogeneity across ours + Zheng's three [unit sweep s=17.0, S11 as published]",,,15.4788,3,0.00145,0.806,17.0,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,-0.00931289,0.140827,,,,,,"ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=17.0, S11 as published]",-0.0661,0.947,,,,,17.0,
+comparison,eas_vs_S10A,,,,,,,-0.0101321,0.136605,,,,,,ours zero-overlap minus Zheng S10A [unit sweep s=19.3],-0.0742,0.941,,,,,19.3,
+comparison,eas_vs_S11,,,,,,,0.532569,0.222016,,,,,,ours zero-overlap minus Zheng S11 [unit sweep s=19.3],2.3988,0.0164,,,,,19.3,
+comparison,eas_vs_S12,,,,,,,0.186219,0.276238,,,,,,ours zero-overlap minus Zheng S12 [unit sweep s=19.3],0.6741,0.5,,,,,19.3,
+comparison,zheng_eas_Q,,,,,,,0.112814,0.092482,,,,,,heterogeneity among Zheng's three East Asian estimates [unit sweep s=19.3],,,5.3489,2,0.0689,0.626,19.3,"FE pool +0.1128 (0.0925); DL pool +0.0272 (0.1785), tau2 0.0593"
+comparison,eas_vs_pool_FE,,,,,,,0.121221,0.120997,,,,,,ours zero-overlap minus Zheng's FE pool [unit sweep s=19.3],1.0019,0.316,,,,,19.3,
+comparison,eas_vs_pool_DL,,,,,,,0.20682,0.194767,,,,,,ours zero-overlap minus Zheng's DL pool [unit sweep s=19.3],1.0619,0.288,,,,,19.3,
+comparison,eas_all4_Q,,,,,,,0.183632,0.0596343,,,,,,heterogeneity across ours + Zheng's three [unit sweep s=19.3],,,6.3526,3,0.0957,0.528,19.3,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,0.0196871,0.129427,,,,,,ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=19.3],0.1521,0.879,,,,,19.3,
+comparison,eas_vs_S10A,,,,,,,-0.0101321,0.136605,,,,,,"ours zero-overlap minus Zheng S10A [unit sweep s=19.3, S11 as published]",-0.0742,0.941,,,,,19.3,
+comparison,eas_vs_S11,,,,,,,0.281954,0.0848555,,,,,,"ours zero-overlap minus Zheng S11 [unit sweep s=19.3, S11 as published]",3.3227,0.000891,,,,,19.3,
+comparison,eas_vs_S12,,,,,,,0.186219,0.276238,,,,,,"ours zero-overlap minus Zheng S12 [unit sweep s=19.3, S11 as published]",0.6741,0.5,,,,,19.3,
+comparison,zheng_eas_Q,,,,,,,-0.0231306,0.0317476,,,,,,"heterogeneity among Zheng's three East Asian estimates [unit sweep s=19.3, S11 as published]",,,6.3061,2,0.0427,0.683,19.3,"FE pool -0.0231 (0.0317); DL pool +0.0685 (0.1152), tau2 0.0250"
+comparison,eas_vs_pool_FE,,,,,,,0.257165,0.0842333,,,,,,"ours zero-overlap minus Zheng's FE pool [unit sweep s=19.3, S11 as published]",3.0530,0.00227,,,,,19.3,
+comparison,eas_vs_pool_DL,,,,,,,0.165524,0.139126,,,,,,"ours zero-overlap minus Zheng's DL pool [unit sweep s=19.3, S11 as published]",1.1897,0.234,,,,,19.3,
+comparison,eas_all4_Q,,,,,,,0.0134009,0.0294063,,,,,,"heterogeneity across ours + Zheng's three [unit sweep s=19.3, S11 as published]",,,15.6270,3,0.00135,0.808,19.3,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,0.0196871,0.129427,,,,,,"ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=19.3, S11 as published]",0.1521,0.879,,,,,19.3,
+comparison,eas_vs_S10A,,,,,,,0.00963384,0.129258,,,,,,ours zero-overlap minus Zheng S10A [unit sweep s=21.0],0.0745,0.941,,,,,21.0,
+comparison,eas_vs_S11,,,,,,,0.508402,0.206347,,,,,,ours zero-overlap minus Zheng S11 [unit sweep s=21.0],2.4638,0.0137,,,,,21.0,
+comparison,eas_vs_S12,,,,,,,0.19009,0.255732,,,,,,ours zero-overlap minus Zheng S12 [unit sweep s=21.0],0.7433,0.457,,,,,21.0,
+comparison,zheng_eas_Q,,,,,,,0.103681,0.0849954,,,,,,heterogeneity among Zheng's three East Asian estimates [unit sweep s=21.0],,,5.3489,2,0.0689,0.626,21.0,"FE pool +0.1037 (0.0850); DL pool +0.0250 (0.1640), tau2 0.0501"
+comparison,eas_vs_pool_FE,,,,,,,0.130354,0.115376,,,,,,ours zero-overlap minus Zheng's FE pool [unit sweep s=21.0],1.1298,0.259,,,,,21.0,
+comparison,eas_vs_pool_DL,,,,,,,0.209023,0.181622,,,,,,ours zero-overlap minus Zheng's DL pool [unit sweep s=21.0],1.1509,0.25,,,,,21.0,
+comparison,eas_all4_Q,,,,,,,0.174424,0.0574771,,,,,,heterogeneity across ours + Zheng's three [unit sweep s=21.0],,,6.6254,3,0.0848,0.547,21.0,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,0.0370391,0.122861,,,,,,ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=21.0],0.3015,0.763,,,,,21.0,
+comparison,eas_vs_S10A,,,,,,,0.00963384,0.129258,,,,,,"ours zero-overlap minus Zheng S10A [unit sweep s=21.0, S11 as published]",0.0745,0.941,,,,,21.0,
+comparison,eas_vs_S11,,,,,,,0.278074,0.0838303,,,,,,"ours zero-overlap minus Zheng S11 [unit sweep s=21.0, S11 as published]",3.3171,0.00091,,,,,21.0,
+comparison,eas_vs_S12,,,,,,,0.19009,0.255732,,,,,,"ours zero-overlap minus Zheng S12 [unit sweep s=21.0, S11 as published]",0.7433,0.457,,,,,21.0,
+comparison,zheng_eas_Q,,,,,,,-0.0212581,0.0291776,,,,,,"heterogeneity among Zheng's three East Asian estimates [unit sweep s=21.0, S11 as published]",,,6.3061,2,0.0427,0.683,21.0,"FE pool -0.0213 (0.0292); DL pool +0.0630 (0.1059), tau2 0.0211"
+comparison,eas_vs_pool_FE,,,,,,,0.255293,0.0832986,,,,,,"ours zero-overlap minus Zheng's FE pool [unit sweep s=21.0, S11 as published]",3.0648,0.00218,,,,,21.0,
+comparison,eas_vs_pool_DL,,,,,,,0.17107,0.13151,,,,,,"ours zero-overlap minus Zheng's DL pool [unit sweep s=21.0, S11 as published]",1.3008,0.193,,,,,21.0,
+comparison,eas_all4_Q,,,,,,,0.0100647,0.0273291,,,,,,"heterogeneity across ours + Zheng's three [unit sweep s=21.0, S11 as published]",,,15.6990,3,0.00131,0.809,21.0,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,0.0370391,0.122861,,,,,,"ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=21.0, S11 as published]",0.3015,0.763,,,,,21.0,
+comparison,eas_vs_S10A,,,,,,,0.029147,0.122233,,,,,,ours zero-overlap minus Zheng S10A [unit sweep s=23.0],0.2385,0.812,,,,,23.0,
+comparison,eas_vs_S11,,,,,,,0.484544,0.191073,,,,,,ours zero-overlap minus Zheng S11 [unit sweep s=23.0],2.5359,0.0112,,,,,23.0,
+comparison,eas_vs_S12,,,,,,,0.193911,0.235652,,,,,,ours zero-overlap minus Zheng S12 [unit sweep s=23.0],0.8229,0.411,,,,,23.0,
+comparison,zheng_eas_Q,,,,,,,0.0946654,0.0776045,,,,,,heterogeneity among Zheng's three East Asian estimates [unit sweep s=23.0],,,5.3489,2,0.0689,0.626,23.0,"FE pool +0.0947 (0.0776); DL pool +0.0228 (0.1497), tau2 0.0417"
+comparison,eas_vs_pool_FE,,,,,,,0.139369,0.110044,,,,,,ours zero-overlap minus Zheng's FE pool [unit sweep s=23.0],1.2665,0.205,,,,,23.0,
+comparison,eas_vs_pool_DL,,,,,,,0.211198,0.168855,,,,,,ours zero-overlap minus Zheng's DL pool [unit sweep s=23.0],1.2508,0.211,,,,,23.0,
+comparison,eas_all4_Q,,,,,,,0.163977,0.0550214,,,,,,heterogeneity across ours + Zheng's three [unit sweep s=23.0],,,6.9529,3,0.0734,0.569,23.0,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,0.0541691,0.116603,,,,,,ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=23.0],0.4646,0.642,,,,,23.0,
+comparison,eas_vs_S10A,,,,,,,0.029147,0.122233,,,,,,"ours zero-overlap minus Zheng S10A [unit sweep s=23.0, S11 as published]",0.2385,0.812,,,,,23.0,
+comparison,eas_vs_S11,,,,,,,0.274245,0.0828922,,,,,,"ours zero-overlap minus Zheng S11 [unit sweep s=23.0, S11 as published]",3.3085,0.000938,,,,,23.0,
+comparison,eas_vs_S12,,,,,,,0.193911,0.235652,,,,,,"ours zero-overlap minus Zheng S12 [unit sweep s=23.0, S11 as published]",0.8229,0.411,,,,,23.0,
+comparison,zheng_eas_Q,,,,,,,-0.0194096,0.0266404,,,,,,"heterogeneity among Zheng's three East Asian estimates [unit sweep s=23.0, S11 as published]",,,6.3061,2,0.0427,0.683,23.0,"FE pool -0.0194 (0.0266); DL pool +0.0575 (0.0967), tau2 0.0176"
+comparison,eas_vs_pool_FE,,,,,,,0.253444,0.0824442,,,,,,"ours zero-overlap minus Zheng's FE pool [unit sweep s=23.0, S11 as published]",3.0741,0.00211,,,,,23.0,
+comparison,eas_vs_pool_DL,,,,,,,0.176546,0.124219,,,,,,"ours zero-overlap minus Zheng's DL pool [unit sweep s=23.0, S11 as published]",1.4212,0.155,,,,,23.0,
+comparison,eas_all4_Q,,,,,,,0.00705369,0.0252112,,,,,,"heterogeneity across ours + Zheng's three [unit sweep s=23.0, S11 as published]",,,15.7564,3,0.00127,0.810,23.0,
+comparison,eas_vs_pool_BBJ_CKB,,,,,,,0.0541691,0.116603,,,,,,"ours zero-overlap minus FE pool of Zheng BBJ + CKB (S11 excluded) [unit sweep s=23.0, S11 as published]",0.4646,0.642,,,,,23.0,
+comparison,eas_vs_clarke,,,,,,,0.0774948,0.134929,,,,,,ours zero-overlap minus Clarke 2023 per SD of 15.0 mmHg,0.5743,0.566,,,,,15.0,sweep; log HR vs log OR
+comparison,eas_vs_clarke,,,,,,,0.0566228,0.14715,,,,,,ours zero-overlap minus Clarke 2023 per SD of 17.0 mmHg,0.3848,0.7,,,,,17.0,sweep; log HR vs log OR
+comparison,eas_vs_clarke,,,,,,,0.03262,0.161709,,,,,,ours zero-overlap minus Clarke 2023 per SD of 19.3 mmHg,0.2017,0.84,,,,,19.3,sweep; log HR vs log OR
+comparison,eas_vs_clarke,,,,,,,0.011748,0.174709,,,,,,ours zero-overlap minus Clarke 2023 per SD of 21.3 mmHg,0.0672,0.946,,,,,21.3,primary (Clarke Table S5 SD); log HR vs log OR
+comparison,eas_vs_clarke,,,,,,,-0.0059932,0.185956,,,,,,ours zero-overlap minus Clarke 2023 per SD of 23.0 mmHg,-0.0322,0.974,,,,,23.0,sweep; log HR vs log OR
+comparison,eur_vs_S8,,,,,,,0.146962,0.0578033,,,,,,ours European (x 15.0 mmHg) minus Zheng S8,2.5425,0.011,,,,,15.0,"same outcome GWAS (CKDGen, Wuttke 2019)"
+comparison,eur_vs_S7,,,,,,,0.00573853,0.0676501,,,,,,ours European (x 15.0 mmHg) minus Zheng S7,0.0848,0.932,,,,,15.0,Zheng row is one-sample (UK Biobank)
+comparison,eur_vs_S9,,,,,,,0.189214,0.0455293,,,,,,ours European (x 15.0 mmHg) minus Zheng S9,4.1559,3.24e-05,,,,,15.0,Zheng row not on log-odds (standardized); not interpretable
+comparison,eur_vs_S8,,,,,,,0.176057,0.0624692,,,,,,ours European (x 17.0 mmHg) minus Zheng S8,2.8183,0.00483,,,,,17.0,"same outcome GWAS (CKDGen, Wuttke 2019)"
+comparison,eur_vs_S7,,,,,,,0.0348337,0.0716779,,,,,,ours European (x 17.0 mmHg) minus Zheng S7,0.4860,0.627,,,,,17.0,Zheng row is one-sample (UK Biobank)
+comparison,eur_vs_S9,,,,,,,0.218309,0.0513235,,,,,,ours European (x 17.0 mmHg) minus Zheng S9,4.2536,2.1e-05,,,,,17.0,Zheng row not on log-odds (standardized); not interpretable
+comparison,eur_vs_S8,,,,,,,0.209517,0.0680771,,,,,,ours European (x 19.3 mmHg) minus Zheng S8,3.0776,0.00209,,,,,19.3,"same outcome GWAS (CKDGen, Wuttke 2019)"
+comparison,eur_vs_S7,,,,,,,0.0682931,0.0766146,,,,,,ours European (x 19.3 mmHg) minus Zheng S7,0.8914,0.373,,,,,19.3,Zheng row is one-sample (UK Biobank)
+comparison,eur_vs_S9,,,,,,,0.251768,0.0580188,,,,,,ours European (x 19.3 mmHg) minus Zheng S9,4.3394,1.43e-05,,,,,19.3,Zheng row not on log-odds (standardized); not interpretable
+comparison,eur_vs_S8,,,,,,,0.234248,0.0723548,,,,,,ours European (x 21.0 mmHg) minus Zheng S8,3.2375,0.00121,,,,,21.0,"same outcome GWAS (CKDGen, Wuttke 2019)"
+comparison,eur_vs_S7,,,,,,,0.093024,0.0804396,,,,,,ours European (x 21.0 mmHg) minus Zheng S7,1.1564,0.247,,,,,21.0,Zheng row is one-sample (UK Biobank)
+comparison,eur_vs_S9,,,,,,,0.276499,0.0629834,,,,,,ours European (x 21.0 mmHg) minus Zheng S9,4.3900,1.13e-05,,,,,21.0,Zheng row not on log-odds (standardized); not interpretable
+comparison,eur_vs_S8,,,,,,,0.263343,0.0775038,,,,,,ours European (x 23.0 mmHg) minus Zheng S8,3.3978,0.000679,,,,,23.0,"same outcome GWAS (CKDGen, Wuttke 2019)"
+comparison,eur_vs_S7,,,,,,,0.122119,0.0851009,,,,,,ours European (x 23.0 mmHg) minus Zheng S7,1.4350,0.151,,,,,23.0,Zheng row is one-sample (UK Biobank)
+comparison,eur_vs_S9,,,,,,,0.305594,0.068837,,,,,,ours European (x 23.0 mmHg) minus Zheng S9,4.4394,9.02e-06,,,,,23.0,Zheng row not on log-odds (standardized); not interpretable
+estimate,zheng_main_pooled_EUR,Zheng 2022 main text (Results),"European pooled (UK Biobank, CKDGen, HUNT)",mixed,,,,0.215111,0.0513994,1.240 (1.121-1.371),"log-odds per SD SBP (OR 1.24, 1.12-1.37)",UK Biobank (MRC-IEU),mixed,"Zheng 2022 PMC8743120, Results paragraph 1",,,,,,,,,
+comparison,eur_vs_zheng_pooled,,,,,,,0.0656569,0.076864,,,,,,ours European (x 19.3 mmHg) minus Zheng's main-text pooled European estimate,0.8542,0.393,,,,,19.3,context only
+comparison,r1_eur_recon,,,,,,,1.37563,0.714167,,,,,,"A: Zheng SNPs, Zheng (UK Biobank) betas",,,492.4552,232,,,,"n 233; log-odds CKD per SD-equivalent SBP; Egger 5.584 (se 2.76, intercept -0.00638); weighted median 2.689 (se 0.806); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,1.37563,0.714167,,,,,,A_int: A on SNPs kept in both A and B,,,492.4552,232,,,,"n 233; log-odds CKD per SD-equivalent SBP; Egger 5.584 (se 2.76, intercept -0.00638); weighted median 2.689 (se 0.806); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.183709,0.085918,,,,,,"B: Zheng SNPs, Evangelou betas per 19.3 mmHg",,,490.6616,232,,,,"n 233; log-odds CKD per SD-equivalent SBP; Egger 0.3963 (se 0.347, intercept -0.00267); weighted median 0.3361 (se 0.0949); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.183709,0.085918,,,,,,B_int: B on the same SNPs,,,490.6616,232,,,,"n 233; log-odds CKD per SD-equivalent SBP; Egger 0.3963 (se 0.347, intercept -0.00267); weighted median 0.3361 (se 0.0949); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.280768,0.0571505,,,,,,"C: our SNPs, Evangelou betas per 19.3 mmHg (= ours)",,,1302.0595,436,,,,"n 437; log-odds CKD per SD-equivalent SBP; Egger 0.3261 (se 0.146, intercept -0.000777); weighted median 0.29 (se 0.0576); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.161257,0.0837175,,,,,,D: A rescaled to per 19.3 mmHg with the R1a slope,,,492.4552,232,,,,"n 233; log-odds CKD per SD-equivalent SBP; Egger 0.6546 (se 0.324, intercept -0.00638); weighted median 0.3152 (se 0.0945); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,1.34059,1.03073,,,,,,A on rsIDs in both sets,,,135.9675,78,,,,"n 79; log-odds CKD per SD-equivalent SBP; Egger -0.5296 (se 4.17, intercept 0.00298); weighted median 2.391 (se 1.18); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.16419,0.123522,,,,,,C on rsIDs in both sets,,,135.8393,78,,,,"n 79; log-odds CKD per SD-equivalent SBP; Egger -0.4712 (se 0.537, intercept 0.00839); weighted median 0.2732 (se 0.144); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.838876,0.977407,,,,,,A on Zheng SNPs within 500 kb of ours,,,300.4622,124,,,,"n 125; log-odds CKD per SD-equivalent SBP; Egger 5.045 (se 4.08, intercept -0.00665); weighted median 2.292 (se 0.935); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.128715,0.11634,,,,,,B on Zheng SNPs within 500 kb of ours,,,299.2927,124,,,,"n 125; log-odds CKD per SD-equivalent SBP; Egger 0.192 (se 0.523, intercept -0.000836); weighted median 0.2786 (se 0.111); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,2.21323,1.04555,,,,,,A on Zheng SNPs > 500 kb from all ours,,,190.1219,107,,,,"n 108; log-odds CKD per SD-equivalent SBP; Egger 7.927 (se 3.87, intercept -0.00814); weighted median 3.227 (se 1.23); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.274367,0.128101,,,,,,B on Zheng SNPs > 500 kb from all ours,,,189.9405,107,,,,"n 108; log-odds CKD per SD-equivalent SBP; Egger 0.8375 (se 0.495, intercept -0.00652); weighted median 0.4377 (se 0.149); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.161102,0.113621,,,,,,C on our SNPs within 500 kb of Zheng's,,,335.9651,135,,,,"n 136; log-odds CKD per SD-equivalent SBP; Egger -0.133 (se 0.493, intercept 0.00385); weighted median 0.281 (se 0.113); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.312738,0.0666844,,,,,,C on our SNPs > 500 kb from all Zheng's,,,962.5964,300,,,,"n 301; log-odds CKD per SD-equivalent SBP; Egger 0.3327 (se 0.162, intercept -0.000372); weighted median 0.289 (se 0.0652); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,1.5771,0.705863,,,,,,"A: Zheng SNPs, Zheng (UK Biobank) betas, BMI-associated SNPs (Yengo P < 5e-8) removed",,,454.6373,225,,,,"n 226; log-odds CKD per SD-equivalent SBP; Egger 5.762 (se 2.71, intercept -0.00637); weighted median 2.764 (se 0.78); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.210485,0.0848689,,,,,,"B: Zheng SNPs, Evangelou betas per 19.3 mmHg, BMI-associated SNPs (Yengo P < 5e-8) removed",,,452.3579,225,,,,"n 226; log-odds CKD per SD-equivalent SBP; Egger 0.4448 (se 0.341, intercept -0.00295); weighted median 0.3417 (se 0.0934); outcome CKDGen GCST008065"
+comparison,r1_eur_recon,,,,,,,0.299318,0.0588678,,,,,,"C: our SNPs, Evangelou betas per 19.3 mmHg (= ours), BMI-associated SNPs (Yengo P < 5e-8) removed",,,1272.5567,420,,,,"n 421; log-odds CKD per SD-equivalent SBP; Egger 0.3769 (se 0.153, intercept -0.00132); weighted median 0.3014 (se 0.0584); outcome CKDGen GCST008065"
+comparison,r1_eur_attribution,,,,,,,1.08865,-0.0886495,,,,,,share of the gap C - A_int closed by A_int -> B_int (exposure GWAS) | by B_int -> C (SNP set),,,,,,,,"gap -1.095; unresolved: the reconstruction does not reproduce Zheng's S8 row; Zheng S8 not reproduced (A 1.376, 233 SNPs)"
+comparison,r1_eur_units,,,,,,,164.642,0.121138,,,,,,R1a: mmHg per Zheng exposure unit (1/slope of Zheng beta on Evangelou beta) | median SE-implied SD,,,,,,,,237 matched SNPs; sign agreement 0.987; per-SD claim 19.3 mmHg
+comparison,r1_eur_A_vs_C,,,,,,,-1.09486,0.71645,,,,,,"C minus A (ours minus Zheng reconstruction), independent-error z (instrument sets overlap: illustrative)",-1.5282,0.126,,,,,,
+comparison,p1_s8_scale,,,,,,,19.3067,19.3067,,,,,,POST HOC P1: Zheng S8 reproduced up to an exposure scale k = A / S8 (IVW b | IVW se ratio),,,492.4552,,,,,Egger ratio 19.3067; WM ratio 19.3067; Q equal True; Egger intercept equal True; n 233; reproduced True
+comparison,p3_unit_slope,,,,,,,161.551,161.656,,,,,,"POST HOC P3: mmHg per Zheng S2 unit, median per-SNP ratio | ratio of sums (Evangelou P < 5e-8)",,,,,,,,199 SNPs; weighted slope gives 164.6
+comparison,p2_s8,,,,,,,0.161257,0.0837175,,,,,,"POST HOC P2: Zheng S8 (CKDGen), implied per 19.3 mmHg; ours minus it",1.1790,0.238,,,,,19.3,printed 0.07125 (0.03699) x 2.2632
+comparison,p2_s7,,,,,,,0.480876,0.115482,,,,,,"POST HOC P2: Zheng S7 (UK Biobank; ASSUMES the same exposure scale), implied per 19.3 mmHg; ours minus it",-1.5530,0.12,,,,,19.3,printed 0.2125 (0.05103) x 2.2632
+comparison,p2_pooled,,,,,,,0.486842,0.116328,,,,,,"POST HOC P2: Zheng main-text pooled European (ASSUMES the same exposure scale), implied per 19.3 mmHg; ours minus it",-1.5900,0.112,,,,,19.3,printed 0.2151 (0.0514) x 2.2632
+comparison,p4_abs_precision,,,,,,,1.29803,0.550192,,,,,,"POST HOC P4: A (control: reconstruction, S2 units), reported / expected SE from its own instrument R2",,,,,,,,"reported 0.7142; R2 from S2 (A's 233 SNPs) for European rows, S3 (all 56 SBP rows) for East Asian rows"
+comparison,p4_abs_precision,,,,,,,1.15789,0.0673824,,,,,,"POST HOC P4: ours zero-overlap (control), reported / expected SE from its own instrument R2",,,,,,,,"reported 0.07802; R2 from S2 (A's 233 SNPs) for European rows, S3 (all 56 SBP rows) for East Asian rows"
+comparison,p4_abs_precision,,,,,,,0.0672322,0.550192,,,,,,"POST HOC P4: Zheng S8, reported / expected SE from its own instrument R2",,,,,,,,"reported 0.03699; R2 from S2 (A's 233 SNPs) for European rows, S3 (all 56 SBP rows) for East Asian rows"
+comparison,p4_abs_precision,,,,,,,0.052163,0.978196,,,,,,"POST HOC P4: Zheng S7, reported / expected SE from its own instrument R2",,,,,,,,"reported 0.05103; R2 from S2 (A's 233 SNPs) for European rows, S3 (all 56 SBP rows) for East Asian rows"
+comparison,p4_abs_precision,,,,,,,0.999466,0.112192,,,,,,"POST HOC P4: Zheng S10A, reported / expected SE from its own instrument R2",,,,,,,,"reported 0.1121; R2 from S2 (A's 233 SNPs) for European rows, S3 (all 56 SBP rows) for East Asian rows"
+comparison,p4_abs_precision,,,,,,,0.161773,0.206236,,,,,,"POST HOC P4: Zheng S11, reported / expected SE from its own instrument R2",,,,,,,,"reported 0.03336; R2 from S2 (A's 233 SNPs) for European rows, S3 (all 56 SBP rows) for East Asian rows"
+comparison,p4_abs_precision,,,,,,,0.773599,0.342543,,,,,,"POST HOC P4: Zheng S12, reported / expected SE from its own instrument R2",,,,,,,,"reported 0.265; R2 from S2 (A's 233 SNPs) for European rows, S3 (all 56 SBP rows) for East Asian rows"
+comparison,p5_s3_sd,,,,,,,1.07795,0.121138,,,,,,POST HOC P5: SE-implied trait SD of Zheng's East Asian SBP betas (S3) | European (S2),,,,,,,,
+comparison,r1_eur_reading,,,,,,,,,,,,,,R1 reading: preset | post hoc,,,,,,,,"preset: unresolved: the reconstruction does not reproduce Zheng's S8 row || post hoc: Zheng S8 is reproduced up to a constant exposure scale k = 19.31 (same 233 SNPs, Q and Egger intercept); calibrated against Evangelou, Zheng's printed European SBP unit is about 8.5 mmHg, so S8 per 19.3 mmHg is +0.161 (0.084); with Evangelou betas on Zheng's SNPs (no Zheng betas) +0.184 (0.086)"
+comparison,r1_eur_leverage,,,,,,,0.27637,-58.1221,,,,,,leverage in A: rs10008637 (4:77414144),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0046
+comparison,r1_eur_leverage,,,,,,,0.169071,-39.4705,,,,,,leverage in A: rs1047891 (2:211540507),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0041
+comparison,r1_eur_leverage,,,,,,,-0.14765,23.4565,,,,,,leverage in A: rs1882961 (21:16556367),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0066
+comparison,r1_eur_leverage,,,,,,,-0.128987,31.4319,,,,,,leverage in A: rs11634028 (15:76276150),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0043
+comparison,r1_eur_leverage,,,,,,,-0.119999,11.1549,,,,,,leverage in A: rs4754196 (11:107096777),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0121
+comparison,r1_eur_leverage,,,,,,,0.117203,-26.1922,,,,,,leverage in A: rs848445 (7:77572461),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0042
+comparison,r1_eur_leverage,,,,,,,0.116699,-23.4563,,,,,,leverage in A: rs2300481 (2:66782467),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0047
+comparison,r1_eur_leverage,,,,,,,-0.107965,34.9144,,,,,,leverage in A: rs6723509 (2:122000745),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0032
+comparison,r1_eur_leverage,,,,,,,0.100572,-13.4525,,,,,,leverage in A: rs1694068 (5:53283630),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0067
+comparison,r1_eur_leverage,,,,,,,0.0911537,-15.9523,,,,,,leverage in A: rs871004 (11:28512458),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0052
+comparison,r1_eur_leverage,,,,,,,-0.0308296,10.5793,,,,,,leverage in C: rs77924615 (16:20392332),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0030
+comparison,r1_eur_leverage,,,,,,,0.0305072,-1.35633,,,,,,leverage in C: rs12509595 (4:81182554),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0183
+comparison,r1_eur_leverage,,,,,,,-0.0191535,5.44591,,,,,,leverage in C: rs10224210 (7:151413194),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0037
+comparison,r1_eur_leverage,,,,,,,0.0103922,-6.72267,,,,,,leverage in C: rs5020545 (4:77414988),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0015
+comparison,r1_eur_leverage,,,,,,,-0.00913379,1.4901,,,,,,leverage in C: rs7107356 (11:47676170),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0075
+comparison,r1_eur_leverage,,,,,,,-0.00855273,2.09277,,,,,,leverage in C: rs3918226 (7:150690176),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0047
+comparison,r1_eur_leverage,,,,,,,-0.00844351,0.958958,,,,,,leverage in C: rs2392929 (7:106414069),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0123
+comparison,r1_eur_leverage,,,,,,,-0.00799396,1.31407,,,,,,leverage in C: rs17608766 (17:45013271),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0077
+comparison,r1_eur_leverage,,,,,,,0.00783562,-0.86863,,,,,,leverage in C: rs2753960 (6:31762844),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0068
+comparison,r1_eur_leverage,,,,,,,0.00733622,-1.79054,,,,,,leverage in C: rs7763558 (6:43349215),,,,,,,,b = change in IVW on removal; se column = Wald ratio; weight share 0.0035

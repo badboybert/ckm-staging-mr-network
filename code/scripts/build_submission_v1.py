@@ -43,13 +43,18 @@ ROOT = P4_ROOT
 FIG = os.path.join(BASE, "figures")
 MAN = os.path.join(BASE, "manuscript")
 RES = os.path.join(BASE, "results")
-SD_FIG = os.path.join(FIG, "suppfig_data")
-SD_F1 = os.path.join(FIG, "data")
 # Package version. The script name is historical (it cut v1); the version it CUTS is set here.
 # v1 = the 111-edge pre-peer-review package, now SUPERSEDED and deliberately left untouched on disk
 # as a historical record. v2 = the 132-edge rewrite. Because PKG is derived from this constant, the
 # clear-and-rebuild block below can only ever empty the directory of the version being cut.
-PKG_VERSION = "v4.7"   # final revision (2026-09-28); v4.6 is kept on disk as the previous record
+# 2026-10-21 (v4.8 A1d): PKG_VERSION v4.7 -> v4.8. The v4.7 folder stays on disk, frozen (sealed by history/v4.7_seal, H5-H7),
+# as the previous record; PREV_PKG names it so no AUTHOR_TODO line has to hard-code a package name.
+PKG_VERSION = "v4.8"   # revision of v4.7 (collaborator comments); v4.7 is kept on disk as the previous record
+PREV_PKG = "v4.7"
+# 2026-10-21 (v4.8 A1d): the CKM Collection's submission deadline, read from the live collection page
+# (https://link.springer.com/collections/gjhehbfaah, <date datetime="2027-02-23">) on 2026-10-21. v4.7 typed 23 November
+# 2026, a date the page no longer shows. One typed value, used in AUTHOR_TODO only.
+COLLECTION_DEADLINE = "23 February 2027"
 PKG = os.path.join(ROOT, f"submission package {PKG_VERSION}")
 # Deposit identifiers and the release the statements name: ONE source, manifest/DEPOSIT.json.
 DEP = json.load(open(os.path.join(BASE, "manifest", "DEPOSIT.json"), encoding="utf-8"))
@@ -99,6 +104,13 @@ if os.path.exists(docx_path):
     require(os.path.getmtime(docx_path) >= newest_src,
             f"STALE: CKM_Paper4_manuscript.docx predates {newest_name} — "
             f"re-run build_manuscript_docx.py before packaging")
+
+# 2026-10-29 (v4.8 A5.3, B16): the Abstract count the README and AUTHOR_TODO state is the one the journal applies, Microsoft Word's: whitespace AND en / em dashes split words (326 for the A5.3 Abstract against 317 by the
+# package's own count: whitespace-separated, standalone operators excluded). It is computed from the BUILT .docx by the reader verify_word uses as its second reader (docxcheck.abstract_independent_words, which raises on a missing label rather than returning a short
+# count); verify_word W4d then requires Word's own count (W4a) to equal the number printed here.
+import docxcheck as _DC
+ABS_WORD_RULE = _DC.abstract_independent_words(docx_path)[1] if os.path.exists(docx_path) else 0
+require(ABS_WORD_RULE > 0, "the Abstract count by Word's rule could not be read from the manuscript .docx")
 
 xlsx_path = os.path.join(MAN, "Supplementary_Tables.xlsx")
 require(os.path.exists(xlsx_path), "Supplementary_Tables.xlsx missing")
@@ -278,59 +290,36 @@ def render_table(doc, rows):
     # worked; the manuscript builder had no table branch at all and shipped raw pipe syntax.
     lib_docx.render_md_table(doc, rows, add_inline)
 
-_ADDRESS_CUES = ("on behalf of all authors", "Email:", "Correspondence:", "To the Editors",
-                 "ORCID ", "Additional affiliations:")
-
-def _is_address_block(buf):
-    """An address/signature block: short lines, at least one carrying an address cue, and no line
-    long enough to be prose. Kept deliberately narrow so ordinary wrapped paragraphs still join."""
-    if any(len(x) > 120 for x in buf):
-        return False
-    return sum(any(c in x for c in _ADDRESS_CUES) for x in buf) >= 1
-
-
 def render_md(doc, md):
     """Render markdown, joining hard-wrapped continuation lines into one paragraph.
 
     Rendering line-by-line breaks inline spans that wrap: the title is written as
     `**Adiposity ...\\nMendelian-randomization ...**`, and each half alone has an unmatched `**`,
     so the asterisks shipped as literal text on the title page.
+
+    2026-10-21 (v4.8 A3.0f): the grouping of lines into blocks (tables, headings, rules, bullets, wrapped paragraphs, address blocks) is
+    lib_package.md_blocks, moved there unchanged so gate_package compares the two supplement twins paragraph by paragraph through the same rule
+    (F45, F8). This function only turns each block into Word content.
     """
-    lines = clean_md(md).split("\n"); i = 0
-    BREAKS = ("# ", "## ", "- ", "* ", "|", "---")
-    def is_break(s):
-        return (not s) or s.startswith(("#", "|", "- ", "* ")) or set(s.strip()) <= set("-*_ ")
-    while i < len(lines):
-        s = lines[i].rstrip()
-        if not s:
-            i += 1; continue
-        if s.lstrip().startswith("|"):
-            tbl = []
-            while i < len(lines) and lines[i].lstrip().startswith("|"):
-                tbl.append(lines[i]); i += 1
-            render_table(doc, tbl); continue
-        if s.startswith("## "):
-            doc.add_heading(s[3:].strip(), 2); i += 1; continue
-        if s.startswith("# "):
-            doc.add_heading(s[2:].strip(), 1); i += 1; continue
-        if set(s.strip()) <= set("-") and len(s.strip()) >= 3:      # horizontal rule
-            i += 1; continue
-        buf = [s]; i += 1
-        if not s.startswith(("- ", "* ")):                          # bullets stay one per line
-            while i < len(lines) and not is_break(lines[i].rstrip()):
-                buf.append(lines[i].strip()); i += 1
-        # Round-7 C108: joining is right for prose and wrong for ADDRESS blocks. A block whose lines
-        # are an addressee, a signature or a correspondence address is emitted with real line breaks,
-        # so the cover letter stops reading "Bertrand Chin-Ming Tan, PhD on behalf of all authors
-        # Department of ... Taoyuan City 33302, Taiwan Email: ..." as one run-on line.
-        if len(buf) > 1 and _is_address_block(buf):
+    for kind, payload in LP.md_blocks(clean_md(md)):
+        if kind == "table":
+            render_table(doc, payload)
+        elif kind == "h2":
+            doc.add_heading(payload, 2)
+        elif kind == "h1":
+            doc.add_heading(payload, 1)
+        elif kind == "address":
+            # Round-7 C108: joining is right for prose and wrong for ADDRESS blocks. A block whose lines
+            # are an addressee, a signature or a correspondence address is emitted with real line breaks,
+            # so the cover letter stops reading "Bertrand Chin-Ming Tan, PhD on behalf of all authors
+            # Department of ... Taoyuan City 33302, Taiwan Email: ..." as one run-on line.
             p = doc.add_paragraph()
-            for _k, _ln in enumerate(buf):
+            for _k, _ln in enumerate(payload):
                 if _k:
                     p.add_run().add_break()
                 add_inline(p, _ln)
         else:
-            p = doc.add_paragraph(); add_inline(p, " ".join(buf))
+            p = doc.add_paragraph(); add_inline(p, payload)
 
 def new_doc(compact=False):
     d = Document(); n = d.styles["Normal"]
@@ -512,7 +501,7 @@ for _nm, _t in (("DECLARATIONS.md", rd(os.path.join(cd, "DECLARATIONS.md"))), ("
 # gates and the graphical-abstract twin check (both read mtimes) are unaffected. Idempotent.
 import fitz as _fitz8
 _AUTH = "Bertrand Chin-Ming Tan"
-for _pdf in sorted(glob.glob(os.path.join(FIG, "Figure[0-9].pdf")) + glob.glob(os.path.join(FIG, "SupplFig[0-9].pdf"))
+for _pdf in sorted(glob.glob(os.path.join(FIG, "Figure[0-9].pdf")) + glob.glob(os.path.join(FIG, "SupplFig[0-9]*.pdf"))
                    + [os.path.join(FIG, "GraphicalAbstract.pdf")]):
     _d = _fitz8.open(_pdf)
     _m = _d.metadata or {}
@@ -564,6 +553,18 @@ require(_n_meth >= 15, f"only {_n_meth} Supplementary Methods sections found; ex
 si.add_heading("Supplementary Methods", 2)
 render_md(si, re.sub(r"^#\s+Supplementary Methods\s*$", "", methtext, flags=re.M))
 
+# ---- Supplementary Results (added 2026-10-21, v4.8 A3.0; decision D21) ----------------------------------------------
+# Rendered here from ONE string into both twins, after Supplementary Methods and before the figure legends, like the Methods above.
+# A file with no section emits nothing: no empty heading in either twin. gate_package F45 asserts the section count across source,
+# .md and .docx, the last sentence of every section read back from the .docx, and that every abbreviation is defined in the supplement.
+_res_src = os.path.join(FIG, "SUPPL_RESULTS.md")
+require(os.path.exists(_res_src), "figures/SUPPL_RESULTS.md is missing")
+restext = clean_md(rd(_res_src))
+_n_res = len(re.findall(r"^## Supplementary Results ", restext, flags=re.M))
+if _n_res:
+    si.add_heading("Supplementary Results", 2)
+    render_md(si, re.sub(r"^#\s+Supplementary Results\s*$", "", restext, flags=re.M))
+
 si.add_heading("Supplementary Figures", 2)
 # The source file's own H1 is "# Paper 4 — Supplementary Figure Legends", which the .docx replaces
 # with the heading above while the .md kept it — so the twins differed by the "4" in "Paper 4".
@@ -597,7 +598,9 @@ for i in range(1, n_supp + 1):
                   legtext, flags=re.S)
     require(bool(m), f"no legend found for Supplementary Figure S{i}")
     if m:
-        p = si.add_paragraph(); add_inline(p, " ".join(m.group(0).split()))
+        # 2026-10-22 (v4.8 A3.3): collapse ASCII whitespace only. " ".join(x.split()) also folded U+00A0 into a space, which let Word break "P = 6.2 x 10^-42"
+        # across two lines in the S4 legend although the source carried non-breaking spaces (verify_word W8b).
+        p = si.add_paragraph(); add_inline(p, re.sub(r"[ \t\r\n]+", " ", m.group(0)).strip())
         p.paragraph_format.keep_together = True      # a legend does not split across pages by itself
         for r_ in p.runs:
             r_.font.size = Pt(9)
@@ -612,12 +615,24 @@ _tables_note = (f"Supplementary Tables S1–S{F['supp_tables']} are provided as 
                 f"workbook whose contents sheet lists every table.")
 si.add_heading("Supplementary Tables", 2)
 si.add_paragraph(_tables_note)
+# 2026-10-21 (v4.8 A3.0, D21): the supplement's own reference list, last. Entry N is printed as [SN] (plain text, not Word list
+# numbering, which once printed 7.-53. against in-text [1]-[47]). An empty list emits no heading. gate_package F46 checks it.
+_refs_src = os.path.join(FIG, "SUPPL_REFERENCES.md")
+require(os.path.exists(_refs_src), "figures/SUPPL_REFERENCES.md is missing")
+_supp_refs, _supp_ref_problems = LP.parse_supp_references(clean_md(rd(_refs_src)))
+require(not _supp_ref_problems, f"SUPPL_REFERENCES.md: {_supp_ref_problems}")
+if _supp_refs:
+    si.add_heading("Supplementary References", 2)
+    for _n, _body in _supp_refs:
+        add_inline(si.add_paragraph(), f"[S{_n}] {_body}")
 lib_docx.add_page_number_footer(si.sections[0])          # page numbers, as the manuscript (2026-09-28)
 finalize(si, os.path.join(sup, "SUPPLEMENTARY_INFORMATION.docx"),
          af_title("04_supplementary/SUPPLEMENTARY_INFORMATION.docx"))
 open(os.path.join(sup, "SUPPLEMENTARY_INFORMATION.md"), "w", encoding="utf-8").write(
-    methtext.rstrip() + "\n\n" + legtext.rstrip()
-    + "\n\n## Supplementary Tables\n\n" + _tables_note + "\n")
+    methtext.rstrip() + (("\n\n" + restext.rstrip()) if _n_res else "") + "\n\n" + legtext.rstrip()
+    + "\n\n## Supplementary Tables\n\n" + _tables_note
+    + (("\n\n## Supplementary References\n\n" + "\n\n".join(f"[S{_n}] {_b}" for _n, _b in _supp_refs)) if _supp_refs else "")
+    + "\n")
 
 for i in range(1, n_supp + 1):
     for ext in ("png", "pdf"):
@@ -630,56 +645,21 @@ shutil.copy2(xlsx_path, os.path.join(sup, "Supplementary_Tables.xlsx"))
 # ============================ 8. 05_source_data =============================
 # The set is DERIVED from what the figure scripts actually read, so a new panel cannot silently
 # ship without its data. Extra files backing supplementary TABLES are listed explicitly.
-def scripts_reading():
-    """Panel data also comes from the Python preparation scripts, not only the .R renderers:
-    Figure 4b's permutation nulls are generated by suppfig6_staging_null.py from the EAS and TPMI
-    network files. Scanning only *.R silently dropped those two source files."""
-    m = {}
-    cand = (sorted(glob.glob(os.path.join(FIG, "fig[1-9].R"))) +
-            sorted(glob.glob(os.path.join(FIG, "suppfig[1-9].R"))) +
-            sorted(glob.glob(os.path.join(FIG, "*.py"))))
-    for p in cand:
-        b = os.path.basename(p)
-        # A renderer is RETIRED if the file it writes is not on disk. suppfig6.R is one: its panel a
-        # duplicated main Figure 1b and its 3-cohort panel became Figure 4b, so including it minted a
-        # manifest row for a figure the package does not ship.
-        #
-        # This used to be the arithmetic test `suppfig<N>.R where N > supp_figures`. That rule
-        # SILENTLY CHANGED MEANING on 2026-07-25 when the supplementary count rose from 5 to 7 and
-        # 6 > 7 became false — the retired renderer would have re-entered the manifest. Deriving the
-        # output name from the script's own save_fig() call cannot drift with a count.
-        t = open(p, encoding="utf-8", errors="replace").read()
-        out = re.search(r'save_fig\([^,]+,\s*"([A-Za-z0-9]+)"', t)
-        if out and not os.path.exists(os.path.join(FIG, out.group(1) + ".pdf")):
-            continue
-        RENDER_OUT[b] = out.group(1) if out else None
-        m[b] = sorted(set(re.findall(r"[\"']([A-Za-z0-9_\-]+\.csv)[\"']", t)))
-    return m
+# 2026-10-21 (v4.8 A3.0f): the renderer reader (LP.scripts_reading), the table-only list, the search folders (LP.SOURCE_DATA_FOLDERS, which includes
+# results/v48) and the resolver are all lib_package's, so Gate B1b and gate F44 read exactly what this build reads. A name found in two folders
+# is REFUSED (LP.resolve_source_files), where the first folder used to win silently; a superseded v48 output never resolves.
+READS, RENDER_OUT = LP.scripts_reading(FIG)
+TABLE_ONLY = LP.TABLE_ONLY_SOURCE_FILES
+SEARCH_DIRS = LP.source_search_dirs(BASE)
 
-RENDER_OUT = {}
-
-READS = scripts_reading()
-SEARCH_DIRS = [RES, SD_FIG, SD_F1]
-TABLE_ONLY = ["edges_standardised.csv", "koges_triangulation.csv", "steiger_lor.csv",
-              "network_eas_meta_fixed.csv", "network_eas_meta_random.csv",
-              # Round 8 (queue A3): the six kidney ancestry-interaction tests the Abstract, Results,
-              # Discussion, Table 1 and the Figure 4 legend quote. Without it the only shipped
-              # interaction numbers were the Biobank Japan arm, which the text does not lean on.
-              "renal_interaction.csv"]
-
-wanted = sorted({f for fs in READS.values() for f in fs} | set(TABLE_ONLY))
+wanted = LP.wanted_source_files(READS)
 sd = os.path.join(PKG, "05_source_data")
-resolved, unresolved = {}, []
-for f in wanted:
-    for d_ in SEARCH_DIRS:
-        cand = os.path.join(d_, f)
-        if os.path.exists(cand):
-            shutil.copy2(cand, os.path.join(sd, f))
-            resolved[f] = os.path.relpath(cand, BASE).replace("\\", "/")
-            break
-    else:
-        unresolved.append(f)
+resolved, unresolved, refused = LP.resolve_source_files(wanted, SEARCH_DIRS, BASE)
+for f, rel in resolved.items():
+    shutil.copy2(os.path.join(BASE, rel), os.path.join(sd, f))
 require(not unresolved, f"source-data files cited by figure scripts but not found on disk: {unresolved}")
+for _m in refused:
+    require(False, _m)
 
 # ---- source-data manifest: figure -> file map, derived ----
 # 2026-09-28: this file ships inside Additional file 4, so it is written for the journal's reader: no
@@ -692,8 +672,11 @@ lines = ["# Source data manifest", "",
          "item it backs. The map is derived from the files each figure is drawn from, so it cannot fall",
          "out of step with the figures.", "",
          "| Display item | Source-data file(s) |", "|---|---|"]
+# 2026-10-21 (v4.8 A3.1): the calibration preparation script also names fig1_staging_stat.csv (an input it asserts against), which four other renderers read, so the
+# derived label would have read "Figures 1 and 4; Supplementary Figures S7, S8 and S9". It prepares the data of Figure 1c and 1d only.
 NAMED = {"prep_fig1.py": "Figure 1 (panel data preparation)",
-         "suppfig6_staging_null.py": "Figure 4b (staging permutation nulls)"}
+         "prep_fig1_calibration.py": "Figure 1c and 1d (panel data preparation)",
+         "suppfig6_staging_null.py": "Supplementary Figure S10b (staging permutation nulls)"}
 def label(script):
     """Label a renderer by the file it WRITES, not by its own name. fig5.R and fig6.R render
     SupplFig6 and SupplFig7 since the 2026-07-25 main/supplementary split, so keying off the script
@@ -706,7 +689,7 @@ def label(script):
         if m:
             return (f"Supplementary Figure S{m.group(2)}" if m.group(1) == "SupplFig"
                     else f"Figure {m.group(2)}")
-    m = re.match(r"(supp)?fig(\d)\.R", script)
+    m = re.match(r"(supp)?fig(\d+)\.R", script)
     if m:
         return f"Supplementary Figure S{m.group(2)}" if m.group(1) else f"Figure {m.group(2)}"
     # A preparation script renders nothing; it is labelled by the display items whose renderer reads a
@@ -789,10 +772,14 @@ over_cap = F["abstract_cap_words"] > 250
 # deposit file tracked; index equal to the folder) and fail on a rebuilt but unstaged deposit. The --release
 # check compares the tag with the local commit only, so without these steps a stale commit would pass it.
 _released = LP.semver(DEP["version"]) is not None and LP.semver(DEP["version"]) >= LP.semver(CITED_RELEASE)
+_unreleased_clause = ("" if DEP["version_archives_package"] == PREV_PKG
+                      else f"; package {PREV_PKG} was not released")
 if not _released:
     _deposit_item = (
         f"- [ ] **Deposit release.** Release {DEP['version']} archives the code of package "
-        f"{DEP['version_archives_package']}; package v4.6 was not released. The Methods, the Declarations,\n"
+        # 2026-10-21 (v4.8 A1d): was the typed "package v4.6 was not released". The clause is derived from PREV_PKG and is
+        # omitted when the archived package IS the previous one (no unreleased package then lies between the two).
+        f"{DEP['version_archives_package']}{_unreleased_clause}. The Methods, the Declarations,\n"
         f"      STROBE-MR item 19 and the cover letter name release {CITED_RELEASE} under concept DOI "
         f"{DEP['concept_doi']}.\n"
         f"      After the final revision, and before committing: from `paper 4/independent_build/` run\n"
@@ -811,7 +798,11 @@ if not _released:
 else:
     _deposit_item = (
         f"- [ ] **Deposit release.** Release {CITED_RELEASE} is recorded in manifest/DEPOSIT.json as the latest\n"
-        f"      version under concept DOI {DEP['concept_doi']}. Run `python scripts/verify_repo.py --release`\n"
+        f"      version under concept DOI {DEP['concept_doi']}"
+        # 2026-10-21 (v4.8 A1d): say which package the published release archives when it is not this one.
+        + (f" (it archives the code of\n      package {DEP['version_archives_package']}, not of {PKG_VERSION})"
+           if DEP["version_archives_package"] != PKG_VERSION else "")
+        + f". Run `python scripts/verify_repo.py --release`\n"
         f"      once more before submitting, and tick this item when it passes.")
 # (2026-09-28) A per-variant file from a controlled-access cohort is deposited only on the authors' confirmation
 # (lib_package.PER_VARIANT_CONFIRMED). The confirmation is recorded in the Done list below, where the authors see
@@ -871,14 +862,14 @@ Everything below needs an action, information or a decision that only the author
       files, in that order.
 - [ ] **Journal collection.** Submit to the collection "Cardiovascular-Kidney-Metabolic (CKM)
       Syndrome: Risk Stratification, Prognostic Implications and Therapeutic Innovation" (submission
-      deadline 23 November 2026). The cover letter names it; select it in Snapp if the submission form
+      deadline {COLLECTION_DEADLINE}). The cover letter names it; select it in Snapp if the submission form
       asks.
 - [ ] **Graphical abstract.** Upload `03_main_figures/GraphicalAbstract.png` in the figures slot; the
       journal accepts JPEG, PNG or SVG for the graphical abstract, not PDF.
 - [ ] **Portal PDF check.** Inspect the portal-generated PDF at 100% zoom: the Abstract, Table 1,
       Figures 2 and 4, Supplementary Figure S6, the Declarations and every link.
-- [ ] **Author approval.** All authors approve the exact portal-generated PDF, and no stale v4.5 or
-      v4.6 file is selected in the portal.
+- [ ] **Author approval.** All authors approve the exact portal-generated PDF, and no file from {PREV_PKG}
+      or an earlier package is selected in the portal.
 - [ ] **Reviewer suggestions.** Enter any suggested or excluded reviewers in the Snapp reviewer fields,
       not in the cover letter: the letter fills exactly one page, so an added line pushes its signature
       onto a second. If the letter itself must change, edit `figures/COVER_LETTER.md` and rebuild, so
@@ -910,10 +901,11 @@ Everything below needs an action, information or a decision that only the author
 - [x] Target journal chosen: **Cardiovascular Diabetology**. Citations are converted to numbered
       Vancouver at build time by `scripts/lib_vancouver.py` ({F['references_cited']} references, ordered by
       first appearance); the shipped .docx and .md carry the numbers, and the gate re-derives them.
-- [x] Abstract is {F['abstract_full_words']} words by this package's whitespace convention. The count the
-      journal applies is Microsoft Word's, which splits en-dash compounds and so runs higher.
-      The package's own Word-count check opens the shipped .docx in Word and measures it
-      against the 350-word limit{'' if not over_full else ' — STILL OVER, FIX BEFORE SUBMITTING'},
+- [x] Abstract is {ABS_WORD_RULE} words by Microsoft Word's counting rule (whitespace and en or em dashes split
+      words), which is the count the journal applies; the package's own count (whitespace-separated, standalone operators excluded) is {F['abstract_full_words']}.
+      The package's own Word-count check opens the shipped .docx in Word, measures it
+      against the 350-word limit{'' if not over_full else ' — STILL OVER, FIX BEFORE SUBMITTING'}
+      (verify_word W4a) and requires Word's count to equal the number stated here (W4d),
       structured Background / Methods / Results / Conclusions as the journal requires. A shorter
       {F['abstract_cap_words']}-word variant is kept in the build source for a journal with a
       stricter cap; it is deliberately NOT shipped, so the package contains one abstract only.
@@ -924,7 +916,7 @@ Everything below needs an action, information or a decision that only the author
 - [x] Graphical abstract (920 x 300 px, caption baked in) and the Research Insights table are built
       and included; both are journal-specific items, not author decisions.
 
-- [x] Conceptual-panel redraw (Figure 1a staged DAG, Figure 2a cartoon) NOT pursued: the art style
+- [x] Conceptual-panel redraw (Figure 1b staged DAG, Figure 2a cartoon) NOT pursued: the art style
       is left as it is unless the editor asks (figures/BIORENDER_SPEC.md is kept if one does).
 """
 open(os.path.join(PKG, "_author_todo", "AUTHOR_TODO.md"), "w", encoding="utf-8").write(todo)
@@ -975,10 +967,26 @@ require(len(_fig_rows) == F["main_figures"] + F["supp_figures"] + 1,
         f"a renderer is missing, retired or double-claimed")
 fig_map = "| Script | Renders |\n|---|---|\n" + "\n".join(_fig_rows)
 abs_w = F["abstract_full_words"]
-# References with a PubMed record vs those resolved elsewhere (the software deposit, via DataCite).
+# References with a PubMed record vs those resolved elsewhere. A3.6 (2026-10-23): the label of each entry without a PMID is DERIVED from its own DOI's registrant prefix, not typed for all
+# of them (A3.4f's Lumbers 2020 is a medRxiv preprint, resolved through Crossref, and was printed as 'software/data deposit through DataCite'). A prefix not in the table stops the build.
+# 2026-10-27 (v4.8 A5.2, B14a): '10.64898' added for Sharma and Levin 2026 (a medRxiv preprint posted 2026-07-10). Checked against the registry that day: api.crossref.org/prefixes/10.64898 names the member
+# openRxiv (the organisation that now registers the bioRxiv/medRxiv DOIs), and the work's Crossref record is type posted-content, institution medRxiv, subtype preprint.
+_NOPM_KIND = {"10.1101": ("preprint", "Crossref"),                    # Cold Spring Harbor Laboratory: bioRxiv / medRxiv
+              "10.64898": ("preprint", "Crossref"),                   # openRxiv: bioRxiv / medRxiv from 2026
+              "10.5281": ("software/data deposit", "DataCite")}       # Zenodo
 _n_pm = sum(1 for k in VAN_ORDER if VAN.has_pmid(VAN_MASTER[k]))
+_nopm = {}
+for _k in VAN_ORDER:
+    if VAN.has_pmid(VAN_MASTER[_k]):
+        continue
+    _pref = (VAN_MASTER[_k].get("doi") or "").split("/")[0]
+    require(_pref in _NOPM_KIND, f"the reference {_k} has no PMID and its DOI prefix {_pref!r} is not in the README's registry table {sorted(_NOPM_KIND)}")
+    if _pref in _NOPM_KIND:
+        _nopm[_NOPM_KIND[_pref]] = _nopm.get(_NOPM_KIND[_pref], 0) + 1
+require(_n_pm + sum(_nopm.values()) == len(VAN_ORDER) == F["references_cited"],
+        f"the README's reference parts ({_n_pm} PubMed + {sum(_nopm.values())} others) do not sum to the {F['references_cited']} references cited")
 _refs_line = (f"{F['references_cited']} references resolved against their registries ({_n_pm} in PubMed"
-              + (f", {len(VAN_ORDER) - _n_pm} software/data deposit through DataCite" if len(VAN_ORDER) > _n_pm else "")
+              + "".join(f", {n} {kind}{'s' if n > 1 else ''} through {agency}" for (kind, agency), n in sorted(_nopm.items()))
               + ")")
 require(len(VAN_ORDER) == F["references_cited"],
         f"the reference builder numbers {len(VAN_ORDER)} references, the canonical facts {F['references_cited']}")
@@ -1008,6 +1016,19 @@ _twb_note = ("" if LP.INCLUDE_TWB else
 # absolute paths is what it rewrites. The README says so rather than implying every build script is deposited.
 require(os.path.isfile(os.path.join(BASE, "scripts", "build_repo.py")), "scripts/build_repo.py is missing")
 _excl_note = ", except the deposit builder (`scripts/build_repo.py`)" + _twb_note
+# 2026-10-21 (v4.8 A1e): what the CITED release actually holds is read from its git tree, not typed. v4.8's README said
+# the release "holds all of those as published" while v1.2.4 stops at step 81 (the G0 steps 82a-82w and 17b/17n are newer).
+# Until cited_version moves to a release that holds them, the sentence names what it lacks. Only when the cited release
+# IS the published one: an unreleased cited version is described as "once it is published".
+try:
+    _not_in_release, _held_n = LP.release_missing_scripts(
+        os.path.join(ROOT, "repo"), DEP["version"], os.path.join(BASE, "scripts"),
+        () if LP.INCLUDE_TWB else LP.TWB_ONLY_SCRIPTS)
+except Exception as _e:                                                       # noqa: BLE001 - becomes a build problem
+    require(False, f"README: cannot derive what release {DEP['version']} holds: {_e}")
+    _not_in_release = []
+if _released:
+    _excl_note += LP.scripts_not_in_release(_not_in_release)
 _deposit_line = (f"The Declarations, the Methods, STROBE-MR item 19 and the cover letter name release {CITED_RELEASE} "
                  f"under concept DOI {DEP['concept_doi']}; "
                  + ("publishing that release is the open deposit item above." if not _released
@@ -1037,7 +1058,7 @@ submission package {PKG_VERSION}/
 │   └── STROBE_MR_CHECKLIST.docx / .md  {n_strobe_rows}-row map (Skrivankova 2021, PMID 34698778)
 ├── 03_main_figures/                    Figure1–Figure{n_main} + GraphicalAbstract, PNG + vector PDF
 ├── 04_supplementary/
-│   ├── SUPPLEMENTARY_INFORMATION.docx  {n_supp} supplementary figures embedded with legends
+│   ├── SUPPLEMENTARY_INFORMATION.docx  Supplementary Methods 1–{_n_meth}, Supplementary Results 1–{_n_res}, Supplementary References and the legends for Supplementary Figures S1–S{n_supp}, with the figures embedded
 │   ├── SupplFig1–SupplFig{n_supp}             PNG + vector PDF
 │   └── Supplementary_Tables.xlsx       S1–S{F['supp_tables']} across {F['supp_table_sheets'] - 1} table worksheets
 ├── 05_source_data/                     per-figure source values + SOURCE_DATA_MANIFEST.md
@@ -1053,7 +1074,7 @@ asserted by `scripts/gate_package.py`; none is hand-maintained.
 
 | | |
 |---|---|
-| Abstract | {F['abstract_full_words']} words full / {F['abstract_cap_words']} words cap variant |
+| Abstract | {F['abstract_full_words']} words full / {F['abstract_cap_words']} words cap variant (whitespace count, standalone operators excluded) |
 | Introduction | {w['INTRODUCTION']:,} words |
 | Methods | {w['METHODS']:,} words |
 | Results | {w['RESULTS']:,} words |
@@ -1074,9 +1095,10 @@ per-figure source data. The gates below check provenance, cross-file identity, c
 and claims against the current analysis; they are not a substitute for scientific review.
 
 The journal is chosen (Cardiovascular Diabetology), references are built in numbered Vancouver
-order by first appearance, and the abstract is {abs_w} words by this package's whitespace
-convention. The binding count is Microsoft Word's, which splits en-dash compounds and therefore
-runs a little higher; it was measured under the journal's 350-word limit before this build.
+order by first appearance, and the abstract is {ABS_WORD_RULE} words by Microsoft Word's counting rule
+(whitespace and en or em dashes split words), which is the count the journal applies; the package's own
+count (whitespace-separated, standalone operators excluded) is {abs_w}. verify_word measures Word's own count of the shipped .docx against the journal's
+350-word limit (check W4a) and requires it to equal the number stated here (check W4d).
 `_author_todo/AUTHOR_TODO.md` is the authoritative list of outstanding work; its open items are:
 {'; '.join(t.lower() for t in TODO_OPEN)}. {_deposit_line}
 

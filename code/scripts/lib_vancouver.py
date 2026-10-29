@@ -28,7 +28,16 @@ SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shar
 
 import json, os, re, unicodedata
 
-FIG = os.path.join(P4_BASE, "figures")
+_DEFAULT_FIG = os.path.join(P4_BASE, "figures")
+# 2026-10-21 (v4.8 A2f): the figures folder follows CKM_QA_FIG, the same variable qa_manuscript.py reads, so that a mutation
+# run on a COPY of figures/ reads that copy's REFERENCES_MASTER.md and section files and (through build_numbered_refs.py)
+# rewrites that copy's REFERENCES_NUMBERED.md, not the real one. FIG was hard-coded, so qa_manuscript.py with CKM_QA_FIG set
+# still scanned and rewrote the real reference list (mtime only; content identical) and never checked the copy's.
+# CKM_PKG_OVERRIDE (a package folder, read by gate_package.py) has no figures to redirect: that gate reads the real sources
+# and the package copy and writes neither the package nor a source prose file. It DOES rewrite three tree files (derive_facts.py, which it runs first, rewrites manifest/CANONICAL_FACTS.json and
+# figures/REFERENCES_NUMBERED.md; the describing-document check records manifest/DESCRIBED_CONTENT.json), with the same content and a new mtime (checked from the file times after a gate run); 2026-10-25 (v4.8 A5.1r): this comment said 'writes neither'
+# and was false (found on the A5.1 review). Default, with the variable unset or empty, is the real folder.
+FIG = os.environ.get("CKM_QA_FIG") or _DEFAULT_FIG
 
 # Assembly order for first-appearance numbering. CONCLUSIONS follows DISCUSSION in the manuscript,
 # so it must be here too or a reference cited only in the Conclusions would get no number.
@@ -39,6 +48,23 @@ SECTIONS = ["INTRODUCTION.md", "METHODS.md", "RESULTS.md", "DISCUSSION.md", "CON
 # (2026-09-28). They are authored in FRONT_MATTER.md, after its "# Declarations" heading.
 DECLARATIONS_SOURCE = "FRONT_MATTER.md"
 DECLARATIONS_HEADING = "# Declarations"
+
+# 2026-10-23 (v4.8 A3.4f, B7). The main figure legends and the supplementary figure legends are SCANNED too. scan() read only SECTIONS and the
+# Declarations, so a citation that lives only in a legend got no number and no check: the Figure 4 legend shipped six author-year citations
+# that matched no reference ('Zheng 2021' among them: the epub year of a work listed, by its issue year adjudicated in REFERENCES_MASTER.md, as Zheng 2022) and gate C2 could not see any of them.
+# NUMBERING POSITION of a legend-only citation: the figure legends follow the Declarations in the assembled manuscript (build_manuscript_docx.py
+# adds "Figure Legends" after the reference list), so a reference cited only there is numbered AFTER every body and Declarations citation, in the
+# order its legend first names it (Figure legends, then the supplementary legends). This is Vancouver's rule (order of first appearance in the
+# assembled text) applied to the document as built, no existing number moves, and a reference the prose cites later (A5) is renumbered by scan()
+# on its own, because the order is derived. The bare "Name YYYY" form is common in legends ("Shah 2020; Mordi 2021"), so for a legend an
+# unresolved bare token with a lower-case letter in the name counts as UNMATCHED (an all-capital word such as HERMES 2025 or AHA 2023 is a
+# cohort or a body, not a surname); LEGEND_NONCITE lists the one mixed-case word that is not a surname ("Draft 2026-07-15" in the supplement header).
+# SUPPL_FIGURES.md is not in REWRITE: the supplement carries its own list ([S1], SUPPL_REFERENCES.md), so a main-list author-date token in a
+# supplementary legend would ship unconverted; scan() reports it as UNMATCHED too.
+FIGURE_LEGEND_SOURCE = "FIGURE_LEGENDS.md"
+SUPPL_LEGEND_SOURCE = "SUPPL_FIGURES.md"
+LEGEND_SOURCES = [FIGURE_LEGEND_SOURCE, SUPPL_LEGEND_SOURCE]
+LEGEND_NONCITE = {"Draft"}
 
 # Sections whose citations are rewritten. The abstract carries none (CVD forbids them there) and the
 # figure legends do cite, so they are included. The Declarations are rewritten through
@@ -72,7 +98,9 @@ def _check_deposit_entry(master):
     .zenodo.json. Asserted whenever the bibliography is read, so every builder and the gate refuse a
     drifted title. (A shortened or replaced title is the defect class that survived longest in these
     reference lists; refcheck.py compares the same entry against DataCite online.)"""
-    dep_p = os.path.join(os.path.dirname(FIG), "manifest", "DEPOSIT.json")
+    # 2026-10-21 (v4.8 A2f): the manifest is read from the build tree, not from beside FIG, so an overridden FIG (a temp copy
+    # with no manifest next to it) cannot make this check silently skip.
+    dep_p = os.path.join(os.path.dirname(_DEFAULT_FIG), "manifest", "DEPOSIT.json")
     if not os.path.exists(dep_p):
         return
     dep = json.load(open(dep_p, encoding="utf-8"))
@@ -98,7 +126,7 @@ def declarations_text(front_text):
 
 
 def _ordered_texts():
-    """(label, text) in manuscript order: the body sections, then the Declarations."""
+    """(label, text) in manuscript order: the body sections, the Declarations, then the figure legends and the supplementary figure legends."""
     for sec in SECTIONS:
         p = os.path.join(FIG, sec)
         if os.path.exists(p):
@@ -106,11 +134,18 @@ def _ordered_texts():
     p = os.path.join(FIG, DECLARATIONS_SOURCE)
     if os.path.exists(p):
         yield "Declarations", declarations_text(_strip(p))
+    for leg in LEGEND_SOURCES:
+        p = os.path.join(FIG, leg)
+        if os.path.exists(p):
+            yield leg, _strip(p)
 
 
 # DETECTION regex. The optional parentheses let it recognise "Zheng et al. (2021)" as one token.
+# 2026-10-23 (v4.8 A3.6): the comma form "Zheng et al., 2022" (Harvard / APA style, which a legend or a pasted sentence may carry) is a citation too. The pattern read only
+# "et al. 2022" and "et al. (2022)", so a comma-form citation was invisible to scan() (no number, no unmatched report), to unconverted() and unresolved() (they read this pattern)
+# and to the rewrite (SUB_RE below), and would have shipped as typed. The same ",?" is in SUB_RE and in the same-author multi-year rule of to_vancouver().
 CITE_RE = re.compile(
-    r"([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+et\s+al\.?\s*\(?(\d{4})\)?"
+    r"([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+et\s+al\.?,?\s*\(?(\d{4})\)?"
     r"|([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+and\s+[A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+\s+(\d{4})"
     r"|([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+\(?(\d{4})\)?")
 
@@ -121,7 +156,7 @@ CITE_RE = re.compile(
 # clean throughout, because nothing author-date-shaped was left behind; only a bracket-balance check
 # catches it, and that check is now part of unconverted().
 SUB_RE = re.compile(
-    r"([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+et\s+al\.?\s*(\d{4})"
+    r"([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+et\s+al\.?,?\s*(\d{4})"
     r"|([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+and\s+([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+(\d{4})"
     r"|([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+(\d{4})")
 
@@ -133,22 +168,29 @@ def _strip(p):
 def scan():
     """-> (master, ordered_keys, {master_key: number}, uncited_keys, unmatched_tokens).
 
-    Order = first appearance across SECTIONS and then the Declarations. An explicit "X et al. YYYY"
-    or "X and Y YYYY" token with no master entry is UNMATCHED; a bare "X YYYY" only counts when it
-    resolves, so noise such as "AHA 2023" is ignored."""
+    Order = first appearance across SECTIONS, then the Declarations, then the figure legends and the
+    supplementary figure legends (see LEGEND_SOURCES). An explicit "X et al. YYYY" or "X and Y YYYY"
+    token with no master entry is UNMATCHED; a bare "X YYYY" in the body only counts when it resolves,
+    so noise such as "AHA 2023" is ignored. In a LEGEND an unresolved bare token also counts when the
+    name has a lower-case letter and is not in LEGEND_NONCITE, and a token that resolves inside the
+    supplementary legends is UNMATCHED (the supplement is cited as [Sn], not from the main list)."""
     master = _master()
     mnorm = {norm(k): k for k in master}
     order, seen, unmatched = [], set(), set()
-    for _label, text in _ordered_texts():
+    for label, text in _ordered_texts():
         for m in CITE_RE.finditer(text):
             last = m.group(1) or m.group(3) or m.group(5)
             year = m.group(2) or m.group(4) or m.group(6)
             key = mnorm.get(norm(f"{last} {year}"))
-            if key:
+            if key and label == SUPPL_LEGEND_SOURCE:
+                unmatched.add(f"{last} {year} (main-list reference in a supplementary legend)")
+            elif key:
                 if key not in seen:
                     seen.add(key)
                     order.append(key)
             elif m.group(1) or m.group(3):
+                unmatched.add(f"{last} {year}")
+            elif label in LEGEND_SOURCES and re.search(r"[a-zà-ɏ]", last) and last not in LEGEND_NONCITE:
                 unmatched.add(f"{last} {year}")
     uncited = sorted(k for k in master if k not in seen)
     return master, order, {k: i for i, k in enumerate(order, 1)}, uncited, sorted(unmatched)
@@ -187,7 +229,7 @@ def to_vancouver(text, amap=None, master=None):
         if any(n is None for n in nums):
             return m.group(0)
         return f"{m.group(1)} et al. [" + ",".join(str(n) for n in sorted(set(nums))) + "]"
-    text = re.sub(r"([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+et\s+al\.\s*(\d{4}(?:\s*,\s*\d{4})+)", multiyear, text)
+    text = re.sub(r"([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+et\s+al\.,?\s*(\d{4}(?:\s*,\s*\d{4})+)", multiyear, text)
 
     # ---- 1. narrative form: "Name et al. (2021)" keeps the name, the year becomes the number.
     def narrative(m):

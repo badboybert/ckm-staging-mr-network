@@ -922,7 +922,13 @@ check("B3b", f"\u00a72 the reference list has {len(_e47)} entries numbered 1..N 
 # the register anchors; v4.6's text is compared with its ranges expanded, so that and nothing else may differ.
 _full_pp = lambda e: re.sub(r":(\d+)-(\d+)\.", lambda m: f":{m.group(1)}-{m.group(1)[:len(m.group(1)) - len(m.group(2))]}"
                            f"{m.group(2)}." if len(m.group(2)) < len(m.group(1)) else m.group(0), e)
-_d46 = {n: _full_pp(t) for n, t in _e46}
+# 1 October 2026: three author names were restored to their PubMed spelling; only these three may differ.
+_DIA46 = {"Jurgenson T": "J\u00fcrgenson T", "Sveinbjornsson G": "Sveinbj\u00f6rnsson G", "Sipila TP": "Sipil\u00e4 TP"}
+def _dia46(e):
+    for a, b in _DIA46.items():
+        e = e.replace(a, b)
+    return e
+_d46 = {n: _dia46(_full_pp(t)) for n, t in _e46}
 _shift = [n for n, t in _e47 if t != _d46.get(n if (DROP is None or n < DROP) else n + 1)
           and n != len(_e47)]
 _mapbad = [k for k in set(_m47) & set(_m46) if _m47[k] != _m46[k] - (1 if DROP and _m46[k] > DROP else 0)]
@@ -1525,6 +1531,11 @@ def spans(a, b):
             ns.append((sb[j1], sb[j2 - 1] + len(B[j2 - 1])))
         if op in ("replace", "delete") and i2 > i1:
             os_.append((sa[i1], sa[i2 - 1] + len(A[i2 - 1])))
+    # 2026-10-09: an edit that changes only emphasis markers (an upright P made italic) has identical norm() words,
+    # so no word span exists and no anchor could ever name it. The whole unit is then the changed span: the
+    # register still has to carry an anchor that occurs inside the unit.
+    if not ns and A == B and a != b:
+        ns.append((0, len(norm(b))))
     return ns, os_
 
 

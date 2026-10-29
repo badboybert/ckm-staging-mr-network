@@ -59,7 +59,8 @@ pa <- ggplot(La, aes(b, edge, colour=cohort, shape=cohort, fill=fk)) +
   # Annotation rule (2026-09-25): every in-panel text layer in this figure is ANNOT (7 pt); both notes were 6.5.
   # 2026-09-28: x 0.50 -> 0.53; the TPMI triangle (redundant shape) is wider than the old disc and sat 1.3 pt
   # from this note.
-  annotate("text", x=0.53, y=2.25, hjust=0, label="TPMI recovers the\nEuropean direction",
+  # A5.2 (2026-10-27, B14b): the note says what the S6 legend and Results 46 say (BMI->CAD positive in both cohorts, imprecise in BBJ); the old text claimed TPMI "recovers the European direction".
+  annotate("text", x=0.53, y=2.25, hjust=0, label="positive in BBJ\nand TPMI; BBJ\nimprecise",
            size=ANNOT, colour="grey30", lineheight=0.95) +
   # Round 8, corrected on review: at 6.5 pt this note reached back over the orange
   # TPMI marker for BMI->T2D (15% of the disc under glyph ink). The discrete axis gains headroom and
@@ -161,7 +162,8 @@ pd <- ggplot(ke, aes(b, model, colour=surv)) +
   # Layout pass (2026-09-24): centred on the point, each P label straddled the zero line. Right-aligned
   # to the point it ends left of zero; 7.5 pt lifts the exponents from 5.6 to 6.0 pt.
   # Annotation rule (2026-09-25): 7.5 -> ANNOT (7 pt); the exponents print at ~5.6 pt again, which the rule allows.
-  rt_text(aes(label=rt_p(p, dec=NA, sig=1)),
+  # A5.2 (2026-10-27, B14b): sig = 2 (4.5 x 10^-8, 6.5 x 10^-3), as Supplementary Results 7 prints them; one significant figure printed 5 and 6.
+  rt_text(aes(label=rt_p(p, dec=NA, sig=2)),
           vjust=-0.9, hjust=1, size=ANNOT, colour="black") +
   # 2026-07-26 (round-4 Tier 1) shortened the axis title and the legend labels because "the
   # composite width is fixed by the journal column, so length is the only lever". It was not enough:
@@ -185,7 +187,9 @@ pd <- ggplot(ke, aes(b, model, colour=surv)) +
 # the differences were edge-specific interactions the points would scatter off the offset line, not
 # lie along it. The two edges significant in BOTH ancestries (T2D->HDL, TG->LDL) are the only ones
 # carried as hypotheses. All values READ from results/interaction_global_scale.csv (no literals).
-gs <- read.csv(file.path(FIG, "..", "results", "interaction_global_scale.csv"), stringsAsFactors=FALSE)
+# 2026-10-23 (v4.8 A3.4): the slope is the v4.8 refit (results/v48/interaction_global_scale_v48.csv: Biobank Japan within-cohort family, 0.435), the number Supplementary Figure S10c prints and gate F13 checks.
+gs <- read.csv(file.path(FIG, "..", "results", "v48", "interaction_global_scale_v48.csv"), stringsAsFactors=FALSE)
+stopifnot(nrow(gs) == 67, unique(gs$family) == "Biobank Japan within-cohort family")
 .slope <- gs$global_slope[1]
 gs$edge <- paste0(gs$exposure, "→", gs$outcome)
 gs$class <- ifelse(gs$sig_raw=="True" & gs$p_raw < gs$bonferroni & (gs$b_eur_used>0)==(gs$b_eas>0),
@@ -219,7 +223,8 @@ pe <- ggplot(gs, aes(b_eur_used, b_eas)) +
            linewidth=0.35, colour="grey55") +
   annotate("text", x=-.lim*0.80, y=.lim*0.92, hjust=0, label="identity", size=ANNOT, colour="grey55") +
   annotate("segment", x=-.lim*1.04, xend=-.lim*0.84, y=.lim*0.68, yend=.lim*0.68, linewidth=0.5, colour=POS_COL) +
-  annotate("text", x=-.lim*0.80, y=.lim*0.68, hjust=0, label=sprintf("EAS = %.3f × EUR", .slope),
+# 2026-10-21 (v4.8 A3.0): negatives print with a true minus (fmt_minus, fig_setup.R); the digits are unchanged.
+  annotate("text", x=-.lim*0.80, y=.lim*0.68, hjust=0, label=fmt_minus(sprintf("EAS = %.3f × EUR", .slope)),
            size=ANNOT, colour=POS_COL) +
   scale_colour_manual(values=c("same-sign difference"="#6699CC",
                                "opposite-sign difference"=NEG_COL, "not significant"="grey75"), name=NULL) +

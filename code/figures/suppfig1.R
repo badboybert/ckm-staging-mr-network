@@ -36,6 +36,8 @@ grid$sig      <- !is.na(grid$ivw_p) & grid$ivw_p < BONF
 grid$lab      <- ifelse(is.na(grid$ivw_b), "", sprintf("%.2f", grid$ivw_b))
 # Final check (2026-09-25): 13 cells printed "-0.00"; a rounded zero carries no sign.
 grid$lab[grid$lab == "-0.00"] <- "0.00"
+# 2026-10-21 (v4.8 A3.0): after the rounded-zero cleanup above (it compares the hyphen form), negatives take the true minus.
+grid$lab <- fmt_minus(grid$lab)
 # Final check (2026-09-25): grey15 on the saturated ends of the scale was hard to read at print size; cells
 # whose fill is dark (|beta| >= 0.4 of the 0.6 clamp) print white.
 grid$ink      <- ifelse(!is.na(grid$ivw_b) & abs(grid$ivw_b) >= 0.4, "white", "grey15")
@@ -58,7 +60,7 @@ sf1 <- ggplot(grid, aes(outcome, exposure)) +
                        limits = c(-LIM, LIM), oob = scales::squish, na.value = "grey96",
                        # Final check (2026-09-25): ASCII "<=", ">=" and "beta" are internal notation (gate F11's class)
                        name = "IVW \u03b2\n(signed)", breaks = c(-0.6,-0.3,0,0.3,0.6),
-                       labels = c("\u2264-0.6","-0.3","0","0.3","\u22650.6")) +
+                       labels = fmt_minus(c("\u2264-0.6","-0.3","0","0.3","\u22650.6"))) +
   scale_x_discrete(position = "top") +
   labs(x = "Outcome", y = "Exposure",
        # DERIVED: this title read "Full 111-edge ..." and survived the completion to 132.

@@ -327,13 +327,34 @@ _va = io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_a
               encoding="utf-8").read()
 _suite_blk = re.search(r"^SUITE = \[(.*?)^\]", _va, re.S | re.M)
 assert _suite_blk, "verify_all.py no longer defines SUITE - the exempt set cannot be derived"
-_CHECKERS = set(re.findall(r'\("([A-Za-z0-9_]+\.py)"', _suite_blk.group(1)))
-assert len(_CHECKERS) >= 9, f"only {len(_CHECKERS)} suite scripts parsed"
+# 2026-10-20 (v4.8 A1a): verify_rebuttal_r2..r11 moved from SUITE to HISTORY (sealed v4.7 verifiers). The deposit
+# still carries them, and each still has to SPELL OUT the vocabulary it searches for, so the exempt set is now
+# SUITE + HISTORY. The floor counts both: SUITE alone is four scripts after the seal, and the old SUITE-only floor of
+# 9 would have aborted this check. Not weakened - the same 9 is asserted over the union (15 today: 5 SUITE + 10 HISTORY,
+# counted 2026-10-21; it was written as 14 before the Word-measure member joined SUITE).
+# 2026-10-21 (v4.8 A1e): the HISTORY half is DERIVED FROM THE SEAL, not from the list alone. HISTORY is a hand-edited
+# tuple; listing any deposited script in it exempted that script from the vocabulary scan (the independent check's probe
+# B2 planted jargon in lib_callouts.py and listed it). A HISTORY name now exempts a script only if the seal's
+# `verifiers` section (history/v4.7_seal/SEAL_MANIFEST.json, pinned by verify_all.py H1) also lists it, so listing a
+# non-checker in HISTORY exempts nothing (and verify_all.py --history H8 fails on the mismatch as well).
+_hist_blk = re.search(r"^HISTORY = \[(.*?)^\]", _va, re.S | re.M)
+assert _hist_blk, "verify_all.py no longer defines HISTORY - the sealed verifiers' exemption cannot be derived"
+_seal_verifiers = set(json.load(io.open(os.path.join(BASE, "history", "v4.7_seal", "SEAL_MANIFEST.json"),
+                                        encoding="utf-8"))["verifiers"])
+_hist_listed = set(re.findall(r'\("([A-Za-z0-9_]+\.py)"', _hist_blk.group(1)))
+_CHECKERS = set(re.findall(r'\("([A-Za-z0-9_]+\.py)"', _suite_blk.group(1))) | (_hist_listed & _seal_verifiers)
+assert len(_CHECKERS) >= 9, f"only {len(_CHECKERS)} suite + history scripts parsed"
 _CHECKERS |= {c.replace(".py", "_mutations.py") for c in _CHECKERS}
 # Exempt for suite scripts: the vocabulary a checker must SPELL OUT to search for it. Never
 # exempt: identifiers (workflow id, agent id, milestone), which no checker needs to contain and
 # which carry no scientific content. The self-test proves an identifier in a checker still fails.
 _SELF_NAMEABLE = {"verification jargon", "verifier verdict"}
+# 2026-10-24 (v4.8 A4f, author decision D4): the East Asian prespecification, its KoGES addendum, the deviations log and the two gate records are deposited AS PINNED RECORDS, exactly as written
+# (they are append-only and date-stamped; editing them to remove working vocabulary would falsify the chronology the author asked to be shown). They name the verification step of their own
+# analysis ('verifier'), which the scan below refuses everywhere else. The exemption is by NAME, for the 'verification jargon' class only, and only under code/results/v48/: a verifier verdict, an
+# identifier, or jargon in any other file (or in a file of that folder with another name) still fails. Rung U.5 (tools/mutate_a30.py) plants each case.
+_PINNED_RECORDS = {"code/results/v48/mvmr_eas_hf_PRESPEC.txt", "code/results/v48/mvmr_eas_hf_PRESPEC_ADD1_KoGES.txt", "code/results/v48/mvmr_eas_hf_DEVIATIONS.txt",
+                   "code/results/v48/mvmr_eas_hf_gates.json", "code/results/v48/mvmr_koges_hf_gates.json"}
 _leaks = []
 for _p in ALL:
     if os.path.splitext(_p)[1].lower() not in (".py", ".r", ".sh", ".txt", ".csv", ".md", ".json", ".yml"):
@@ -343,8 +364,11 @@ for _p in ALL:
     except OSError:
         continue
     _is_checker = os.path.basename(_p) in _CHECKERS
+    _is_record = rel(_p) in _PINNED_RECORDS
     for _pat, _why in _JARGON:
         if _is_checker and _why in _SELF_NAMEABLE:
+            continue
+        if _is_record and _why == "verification jargon":
             continue
         _m = re.search(_pat, _txt, re.I | re.M)
         if _m:
@@ -561,9 +585,27 @@ for _n in os.listdir(os.path.join(REPO, "code", "scripts", "provenance")):
         _pairs.append((_s, os.path.join(REPO, "code", "scripts", "provenance", _n)))
 _stale = [os.path.relpath(_d, REPO).replace("\\", "/") for _s, _d in _pairs
           if os.path.getmtime(_s) > os.path.getmtime(_d) + 1]
+# 1 October 2026: once the release the manuscript cites is published (its tag points at the deposit's HEAD), the
+# deposit is frozen and cannot be rebuilt. A verification script (verify_*.py) checks the package but builds none of
+# it, so one edited after the release is listed here rather than failed; any other newer source still fails, because
+# the released code must be the code that built the package.
+_cited = json.load(open(os.path.join(BASE, "manifest", "DEPOSIT.json"), encoding="utf-8"))["cited_version"]
+_released = bool(shutil.which("git")) and _cited in subprocess.run(
+    ["git", "--no-optional-locks", "-C", REPO, "tag", "--points-at", "HEAD"],
+    capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()
+# 2026-10-09 (author decision): two packaging scripts were edited after v1.2.4 for a text-only typography fix and no
+# new release: build_manuscript_docx.py (space before the Table 1 legend) and qa_manuscript.py (reads U+00A0 as a
+# space). Named here, not matched by pattern, so any other post-release script edit still fails.
+_POST_RELEASE_TYPO = {"build_manuscript_docx.py", "qa_manuscript.py"}
+_drift = [r for r in _stale if _released and (re.fullmatch(r"verify_\w*\.py", r.rsplit("/", 1)[-1])
+                                              or r.rsplit("/", 1)[-1] in _POST_RELEASE_TYPO)]
+_stale = [r for r in _stale if r not in _drift]
 chk(f"no build-tree source is newer than its deposited copy ({len(_pairs)} pairs)",
     len(_pairs) > 200 and not _stale,        # 285 pairs on 2026-09-24; the floor only catches a blind scan
     f"{len(_pairs)} pairs; stale: {_stale[:5]} - re-run build_repo.py")
+if _drift:
+    print(f"  info: release {_cited} is published; {len(_drift)} script(s) edited after it, not "
+          f"redeposited: {[r.rsplit('/', 1)[-1] for r in _drift]}")
 if shutil.which("git"):
     _unstaged = subprocess.run(["git", "--no-optional-locks", "-C", REPO, "diff", "--name-only"],
                                capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()

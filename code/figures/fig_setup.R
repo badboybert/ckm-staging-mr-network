@@ -170,7 +170,25 @@ disp_edge <- function(x) gsub("->", "→", as.character(x), fixed = TRUE)   # X-
 # significance -> shape (filled = sig, open = ns), consistent across figures
 sig_shape <- function(p, thr = 0.05) ifelse(p < thr, 16, 1)
 fmt_p <- function(p) ifelse(p < 0.01, sprintf("%.0e", p), sprintf("%.2f", p))
-fmt_b <- function(b, lo, hi) sprintf("%.2f (%.2f, %.2f)", b, lo, hi)
+fmt_b <- function(b, lo, hi) fmt_minus(sprintf("%.2f (%.2f, %.2f)", b, lo, hi))
+
+# ---- true minus sign (U+2212) on every negative number a figure prints ----
+# 2026-10-21 (v4.8 A3.0). The hyphen-minus is a short dash; a negative number is set with the minus sign (U+2212), which Arial
+# carries and which is as wide as the plus sign beside it. ONE formatter, used by every renderer for axis ticks and for in-panel
+# text alike. fmt_minus() rewrites the hyphen-minus that stands where a sign stands and nothing else: a hyphen after a letter,
+# a digit or a point (words, "S1-S7", "10-fold", the exponent in 1e-04) keeps its place, en dashes in ranges are not hyphens,
+# and every digit is the one sprintf()/format() produced, so no printed value changes. "+" signs are not touched either.
+# Gates F33c and F42 read the glyph from the text trace; the gates that compare a printed number with a source value read the
+# figure text through scripts/lib_package.minus_to_hyphen.
+MINUS <- "\u2212"
+fmt_minus <- function(x) gsub("(?<![[:alnum:].])-(?=[.]?[0-9])", MINUS, x, perl = TRUE)
+# Default tick labels: ggplot2's own default formatter (digits and decimals unchanged), then the minus. Masking the two scale
+# constructors here also covers the continuous axes a script never declares (ggplot2 looks the constructor up in the calling
+# environment first); a script that passes its own `labels` keeps it.
+.id_format <- scales::transform_identity()$format
+fmt_axis <- function(x) fmt_minus(.id_format(x))
+scale_x_continuous <- function(..., labels = fmt_axis) ggplot2::scale_x_continuous(..., labels = labels)
+scale_y_continuous <- function(..., labels = fmt_axis) ggplot2::scale_y_continuous(..., labels = labels)
 
 # ---- P values drawn on panels (ggtext rich text) ----
 # Round 7b: the unicode formatter each figure carried printed "× 10⁻³", and Arial has no U+207B, so

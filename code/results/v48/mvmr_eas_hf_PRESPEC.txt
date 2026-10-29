@@ -1,0 +1,94 @@
+PRE-SPECIFICATION — East Asian conditional heart-failure model (Paper 4, v4.8; workstream B)
+Pinned 2026-10-20 in the main session, BEFORE any script reads outcome betas for this model. This file's sha256 and
+mtime are recorded in paper 4/v4.8_planning/G0_LOG.md. Its mtime must predate every output of scripts 82a/82b/82c.
+Author decisions: D22 (run it), D26 (clump rule fixed now). It is never edited after the run; departures go to
+mvmr_eas_hf_DEVIATIONS.txt in this folder, dated.
+
+KNOWN BEFORE WRITING
+- The univariable BBJ->TPMI and BBJ->BBJ estimates (shipped S7, S19): BMI->HF +0.487 (SE 0.100) and +0.451 (0.073);
+  CAD->HF +0.064 (0.035) and +0.073 (0.031); T2D->HF -0.018 (0.023) and -0.037 (0.021); BMI->CAD +0.162 (0.101).
+- Exposure-side diagnostics only: conditional F and outcome-SE precision projections under several clump rules
+  (v4.8_planning/reports/salvage_feasibility.md section 5; verify_salvage_feasibility.md section 3). Under
+  r2<0.001/10 Mb the CAD conditional F was 7.6-8.7; under r2<0.01/10 Mb about 12.9. No conditional exposure->HF
+  estimate has been computed by anyone.
+
+QUESTION
+In an East Asian design with no exposure-outcome sample overlap for the BBJ exposures, is genetically predicted BMI
+associated with heart failure after conditioning on genetic liability to CAD and T2D?
+
+DATA
+- Exposures: BMI, Biobank Japan (Akiyama 2017; file data/raw/BMI_BBJ_Akiyama2017_EAS.txt.gz; hg19).
+  CAD, Biobank Japan SAIGE release, file paper 3.eas/analysis/data/eas_outcomes/BBJ_CAD.txt.gz,
+  md5 93fec56d62ab2e371e0fade6a71b4fff, 32,512 cases / 146,214 controls (publication attribution to be settled;
+  not Ishigaki 2020's 212,453 total). T2D, AGEN (Spracklen 2020; 77,418 cases / 356,122 controls; 23 studies incl. BBJ).
+- Outcome (primary): TPMI heart failure, PheCode 428, SAIGE, 8,497 cases / 312,910 controls, hg38, QC == PASS
+  (data/uploads/tpmi/428.saige.txt.gz).
+- Outcome (supportive only): Enzan 2025 Biobank Japan HF (GCST90668009; hg19; overlaps the BBJ exposures).
+
+INSTRUMENTS (D26, fixed now)
+- Start from the existing clumped East Asian instruments: BMI (66), CAD (52), T2D (166); P<5e-8.
+- Harmonise every union SNP to the 1000G-EAS panel allele (data/g1000_eas_merged, n=481, hg19); drop palindromic SNPs;
+  no proxies; keep complete cases only (every exposure association present and a TPMI outcome row present). Presence of
+  an outcome row is used; outcome betas are not.
+- THEN clump the complete-case union jointly with PLINK 1.9: r2 < 0.01, 10,000 kb window, index SNPs ranked by the
+  smallest P across the three exposures, --memory 2000. Rationale (recorded before any outcome read): in a 481-person
+  panel chance r2 exceeds 0.001 with probability about 0.49, so r2<0.001 prunes independent SNPs on noise.
+- Sensitivity: the European-matching rule r2 < 0.001 / 10 Mb, in the same order.
+
+PRIMARY ESTIMAND
+The BMI coefficient (log-odds HF per SD BMI) from multivariable IVW of HF ~ BMI + CAD + T2D (BBJ/BBJ/AGEN -> TPMI), with
+its 95% CI. Standard errors use multiplicative random effects with phi = max(1, residual variance), so an
+under-dispersed fit cannot shrink the CI. The three-exposure model is primary whatever gate G3 shows (decided now).
+
+SUPPORTIVE ESTIMANDS (reported, never substituted for the primary after any outcome is read)
+ S1. BMI coefficient in HF ~ BMI + CAD (BBJ exposures only; zero overlap guaranteed).
+ S2. The primary and S1 models with Enzan BBJ HF as outcome (overlapping sample).
+ S3. MVMR-Egger, and Q-minimisation (MVMR::qhet_mvmr) using the estimated sampling-correlation matrix (not cor(BX)),
+     with bootstrap CIs.
+ S4. The primary model without BMI instruments that are genome-wide significant (P<5e-8) for AGEN T2D (rule fixed now;
+     the list follows from it).
+ S5. The primary model with BBJ SBP and LDL instruments added to the pool (the European specification), used for the
+     ancestry comparison.
+ S6. The clump sensitivity above.
+
+SECONDARY (DESCRIPTIVE)
+- The CAD and T2D coefficients with CIs.
+- The ratio of BMI's conditional coefficient to its univariable total (+0.487), descriptive, without a CI.
+- The product-method CAD share: a = BBJ BMI -> BBJ CAD, b = CAD coefficient, Monte-Carlo 95% interval (200,000 draws,
+  seed 12345), with a correlation sweep. Interpreted only if both the a and b CIs exclude zero; otherwise "not estimable",
+  interval in the Supplement.
+- The difference between the East Asian (S5) and European conditional BMI coefficients, with its CI. No equivalence or
+  "similar to Europe" claim will be made from this model.
+
+COVARIANCE
+Pairwise sampling correlations among the three exposures from stringent null SNPs (|z| < 1 in every exposure,
+LD-pruned, HapMap3 where available). Conditional F reported under (i) gencov = 0, (ii) the estimated correlation, and
+(iii) a bounded set of positive-semidefinite matrices (common rho in {-0.3, 0, +0.3}). The null-SNP correlation is not
+used as a test of AGEN-TPMI overlap.
+
+GATES
+- G1 data: >= 50 complete union SNPs after clumping and >= 15 own instruments per exposure; otherwise "not estimable",
+  with counts.
+- G2 strength: conditional F for BMI >= 10 under the estimated covariance; otherwise "not estimable" (Q-minimisation
+  reported, flagged).
+- G3 overlap (documentary only: Spracklen 2020 Supplementary Table 1): if a Taiwanese cohort that could share people
+  with TPMI is in AGEN, the T2D coefficient is labelled "possible partial exposure-outcome overlap (expected negligible
+  at F about 30)"; the model choice does not change.
+- G4 precision: "informative" if the primary 95% CI half-width is <= 0.25 log-odds; otherwise "inconclusive".
+
+INTERPRETATION RULES (fixed now)
+- "BMI's association with HF persisted after conditioning on CAD and T2D liability in an East Asian cross-cohort design"
+  if G1, G2 and G4 pass and the primary 95% CI excludes zero.
+- The word "CAD-independent" additionally requires CAD conditional F >= 10 under the estimated covariance AND MVMR-Egger
+  and Q-minimisation sharing the primary sign. If CAD F < 10: "conditional on a weakly instrumented CAD liability", with
+  Q-minimisation given primacy for that claim.
+- A wide or null interval is reported as "inconclusive", never as evidence of no effect or of an ancestry difference.
+- The T2D coefficient is reported with its CI and never as "no effect".
+- Every estimand is reported regardless of sign or significance.
+
+VALIDITY CHECKS TO REPORT
+- Whether Akiyama 2017 adjusted BMI for disease status (a possible collider route); answered from its Methods before
+  interpretation.
+- Hospital-based BMI GWAS: S4 addresses T2D-associated BMI instruments.
+- Outcome definitions differ (hospital-coded PheCode 428 vs study-specific HF in HERMES); state with any cross-ancestry
+  comparison.

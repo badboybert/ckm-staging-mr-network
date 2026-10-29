@@ -36,7 +36,8 @@ pa <- ggplot(ax, aes(b, exp, colour=surv)) +
   geom_point(size=2.4) +
   # Final check (2026-09-25): the HDL label's ")" sat on the zero line; a borderless white box, as elsewhere.
   # Annotation rule (2026-09-25): every in-panel text layer in this figure is ANNOT (7 pt); they were 6.0-6.6 pt.
-  geom_label(aes(label=sprintf("%.2f (F=%.0f)", b, cf)), vjust=-0.55, size=ANNOT, colour="black",
+# 2026-10-21 (v4.8 A3.0): negatives print with a true minus (fmt_minus, fig_setup.R); the digits are unchanged.
+  geom_label(aes(label=fmt_minus(sprintf("%.2f (F=%.0f)", b, cf))), vjust=-0.55, size=ANNOT, colour="black",
              fill="white", border.colour=NA, label.padding=grid::unit(0.5, "pt"), label.r=grid::unit(0, "pt"),
              show.legend=FALSE) +
   scale_colour_manual(values=c("direct effect (P<0.05)"=POS_COL, "not significant"=NULL_COL), name=NULL) +
@@ -118,7 +119,7 @@ pd <- ggplot(fd, aes(b, exp, colour=sign)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_errorbar(aes(xmin=lo,xmax=hi), width=0, linewidth=0.5, orientation="y") +
   geom_point(size=2.4) +
-  geom_text(aes(label=sprintf("%.2f (F=%.0f)", b, cf)), vjust=-1, size=ANNOT, colour="black") +
+  geom_text(aes(label=fmt_minus(sprintf("%.2f (F=%.0f)", b, cf))), vjust=-1, size=ANNOT, colour="black") +
   scale_colour_manual(values=c(pos=POS_COL, neg=NEG_COL), guide="none") +
   labs(x="Direct effect on CAD", y=NULL, title="Full-density lipid MVMR (630 instruments)") +
   coord_cartesian(xlim=c(-0.25,0.6)) + theme_ckm()

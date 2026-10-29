@@ -1,0 +1,3 @@
+block,estimate,lo,hi,verdict
+Edge-level,0.692,0.558,0.808,excludes chance
+Node-level,0.692,0.444,1.0,includes chance

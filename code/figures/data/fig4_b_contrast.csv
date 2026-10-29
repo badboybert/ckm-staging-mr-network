@@ -1,0 +1,4 @@
+row,b,lo,hi,se,p,kind
+"BMI → HF, zero-overlap BBJ → TPMI / Europe",0.928844,0.547928,1.30976,0.194344,,bmi
+"Seven other HF edges, joint slope",0.185418,-0.00625007,0.377087,0.09779,0.0005382927713296953,slope
+"CAD → HF, calibrated by CAD → CAD",0.578855,-0.0450182,1.20273,0.318303,0.34801215916690337,cad

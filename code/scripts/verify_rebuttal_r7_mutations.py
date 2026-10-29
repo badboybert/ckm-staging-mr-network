@@ -638,9 +638,12 @@ def letter_tag():
 def repo_commit_data_under_tag():
     """The defect the tag check exists for: a tag whose tree tracks a panel-data file."""
     tag = letter_tag()
-    f = sorted(os.listdir(rp("code/figures/data")))[0]
-    git_copy("add", "-f", "code/figures/data/" + f)
-    git_copy("commit", "-q", "-m", "ladder: track one panel-data file")
+    # 1 October 2026: since release v1.2.4 the deposit's HEAD tracks the panel data, so there is nothing to commit;
+    # pointing the letter's tag at that HEAD is the defect. A deposit tracking none still gets one file committed.
+    if not git_copy("ls-files", "code/figures/data").split():
+        f = sorted(os.listdir(rp("code/figures/data")))[0]
+        git_copy("add", "-f", "code/figures/data/" + f)
+        git_copy("commit", "-q", "-m", "ladder: track one panel-data file")
     git_copy("tag", "-f", tag)
 
 

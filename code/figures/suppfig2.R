@@ -81,7 +81,8 @@ sf2 <- ggplot(d, aes(b, ypos, colour=role)) +
   # rows, 0.03); those labels start at the estimate instead.
   # Annotation rule (2026-09-25): the value labels, the expectation column and its header are all ANNOT (7 pt);
   # they were 6.9, 6.6 and 7.4 pt.
-  geom_text(aes(label=sprintf("%.2f", b), hjust=ifelse(abs(b) < 0.1, -0.1, 0.5)), vjust=-0.95,
+# 2026-10-21 (v4.8 A3.0): negatives print with a true minus (fmt_minus, fig_setup.R); the digits are unchanged.
+  geom_text(aes(label=fmt_minus(sprintf("%.2f", b)), hjust=ifelse(abs(b) < 0.1, -0.1, 0.5)), vjust=-0.95,
             size=ANNOT, colour="black") +
   # Layout pass (2026-09-24): the three-line HDL block was centred on its row and nearly touched the SBP → CAD
   # line above, reading as its continuation; vjust 0.75 drops it ~5 pt so its first line sits on the row.

@@ -1,0 +1,48 @@
+PRE-SPECIFICATION ADDENDUM 1 — disease-unadjusted East Asian BMI sensitivity (Paper 4, v4.8; workstream B)
+Pinned 2026-10-21 in the main session, BEFORE any script reads TPMI heart-failure outcome betas for KoGES BMI instruments.
+Its sha256 and mtime are recorded in paper 4/v4.8_planning/G0_LOG.md. It extends, and never changes, mvmr_eas_hf_PRESPEC.txt.
+Departures go to mvmr_eas_hf_DEVIATIONS.txt, dated.
+
+WHY
+Biobank Japan BMI (the primary BMI exposure) was residualised on the status of 47 diseases, heart failure among them, which can
+move the MR coefficient by a few per cent in a direction summary data cannot fix (DEVIATIONS M3c). A population-based East Asian
+BMI GWAS that was not disease-adjusted addresses this.
+
+KNOWN BEFORE WRITING
+- The G0 primary result (BBJ BMI + BBJ CAD + AGEN T2D -> TPMI HF: BMI +0.541, 95% CI +0.369 to +0.712) and every G0 supportive
+  estimate. KoGES BMI clumped instruments exist (30, P<5e-8; data/instruments/KoGES_BMI.eas.clumped.tsv). To the main session's
+  knowledge no KoGES BMI -> heart-failure estimate has been computed; the implementing agent must check results/ and record any
+  it finds before fitting.
+
+EXPOSURES
+- BMI: KoGES (Korean Genome and Epidemiology Study; population-based; N = 72,298; data/uploads/koges/phenocode-KoGES_BMI.tsv.gz;
+  hg19). Its GWAS covariates are read from the source documentation and recorded before the fit; if KoGES BMI turns out to be
+  disease-adjusted, the sensitivity is reported as not addressing M3c.
+- CAD: BBJ (as in the primary). T2D: AGEN (as in the primary; AGEN includes KoGES/KBA, an exposure-exposure overlap that does not
+  bias the outcome association).
+- Outcome: TPMI heart failure, PheCode 428 (as in the primary). KoGES (Korea) shares no participants with TPMI (Taiwan).
+
+INSTRUMENTS
+Union of KoGES BMI (30), BBJ CAD (52) and AGEN T2D (166) clumped instruments; exactly the primary pipeline: harmonise to the
+1000G-EAS panel allele, drop palindromes, no proxies, complete cases (every exposure association from the FULL GWAS files and a
+TPMI row present), THEN joint PLINK clump r2 < 0.01 / 10,000 kb ranked by the smallest exposure P, --memory 2000. Build a new
+SNP-keyed TPMI cache (script 38's cache is keyed to a fixed SNP set).
+
+ESTIMANDS
+- K-primary: the BMI coefficient in HF ~ KoGES BMI + BBJ CAD + AGEN T2D (multivariable IVW, multiplicative random effects with
+  phi = max(1, residual variance)), with its 95% CI and conditional F under the three covariance options of the primary prespec.
+- K-S1: univariable KoGES BMI -> TPMI HF (IVW, weighted median, MR-Egger).
+- K-S2: HF ~ KoGES BMI + BBJ CAD.
+- Units: KoGES BMI per its own GWAS scale (record whether per SD, per kg/m2 or RINT); no numeric comparison with the BBJ-scale
+  primary unless the scales are made comparable; a sign-and-overlap comparison is always reported.
+
+GATES
+- K-G1: >= 50 complete union SNPs after clumping and >= 15 own KoGES BMI instruments; otherwise "not estimable" (counts reported).
+- K-G2: conditional F for BMI >= 10 under the estimated covariance; otherwise "not estimable" (K-S1 still reported).
+
+INTERPRETATION (fixed now)
+- If K-G1 and K-G2 pass and the K-primary 95% CI excludes zero with the same sign as the primary: "The association persisted when
+  BMI was instrumented in a population-based East Asian GWAS without disease adjustment."
+- If estimable but the CI includes zero: "inconclusive" (never evidence against the primary).
+- If not estimable: report the counts and F; the M3c caveat stays in Methods.
+- Reported regardless of result, in the Supplement; the Abstract is unchanged by this sensitivity.

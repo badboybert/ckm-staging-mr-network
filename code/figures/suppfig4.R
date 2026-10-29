@@ -76,7 +76,8 @@ sf4 <- ggplot(pD, aes(b, rank)) +
   # which ranking leaves empty (high rank = high estimate = right-hand side). Anchored at the band's
   # own left edge (x=lo), not the panel edge (x=-Inf): the band starts ~9 pt inside the axis, so an
   # -Inf anchor ran the band's tint boundary through "All" and "(n=".
-  geom_text(data=aR, aes(x=lo, y=Inf, label=sprintf("All IVW = %.3f\n(n=%d SNPs)", b, n)),
+# 2026-10-21 (v4.8 A3.0): negatives print with a true minus (fmt_minus, fig_setup.R); the digits are unchanged.
+  geom_text(data=aR, aes(x=lo, y=Inf, label=fmt_minus(sprintf("All IVW = %.3f\n(n=%d SNPs)", b, n))),
             colour="#B2182B", hjust=-0.06, vjust=1.4, size=ANNOT, lineheight=0.9, inherit.aes=FALSE) +   # Annotation rule (2026-09-25): 6.9 -> ANNOT (7 pt)
   facet_wrap(~edge, scales="free", nrow=2) +
   labs(x="Leave-one-out IVW estimate (one SNP removed)", y="Rank of leave-one-out estimate",

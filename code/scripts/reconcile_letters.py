@@ -28,6 +28,7 @@ SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shar
 # ------------------------------------------------------------------------------------------------
 
 import glob
+import hashlib
 import io
 import json
 import os
@@ -54,6 +55,43 @@ TRIM = (BASELINE - MAIN) / BASELINE * 100
 # 28 September 2026: signed, because round 11 took the main text above the baseline; the fixed "−" prefix
 # printed "−-0.2%" for a 0.2% increase.
 TRIM_TXT = f"{'−' if TRIM > 0 else '+'}{abs(TRIM):.1f}%"
+
+# 2026-10-20 (v4.8 A1a): R1-R11 are SEALED history (history/v4.7_seal/SEAL_MANIFEST.json, guarded by
+# `verify_all.py --history`). Left unscoped, every sync path below rewrote every letter to the current package, so the
+# first v4.8 run would have rewritten frozen v4.7 letters to v4.8 numbers. All four sync paths (sync_cover_date,
+# sync_r3_abstract, sync_qa_tally, sync_script_tallies) and the main loop now touch ACTIVE letters only: the letters
+# NOT in the seal. With no active letter yet (before RESPONSE_TO_INTERNAL_REVIEW_R12.md exists) nothing is written
+# and no checker is run. FAIL CLOSED: a missing or empty seal raises, rather than treating every letter as active.
+SEAL = os.path.join(BASE, "history", "v4.7_seal", "SEAL_MANIFEST.json")
+# 2026-10-21 (v4.8 A1e): the seal is PINNED by content, as in verify_all.py (the same constant; `verify_all.py --history`
+# check H9 requires the two to agree). A seal copy that forgets a letter changes the manifest's md5, so this refuses
+# rather than treating the forgotten letter as active work and rewriting it.
+SEAL_MD5 = "e12ae7e19771a872685625d749c5792d"
+try:
+    _seal_bytes = open(SEAL, "rb").read()
+    _seal = json.loads(_seal_bytes.decode("utf-8"))
+    SEALED = set(_seal["letters"])
+    SEALED_VERIFIERS = set(_seal["verifiers"])      # 2026-10-21 (v4.8 A1e): sealed check scripts are never run here
+except Exception as _e:
+    raise SystemExit(f"reconcile_letters: cannot read the seal ({SEAL}): {_e!r} - refusing to touch any letter")
+assert SEALED, "reconcile_letters: the seal lists no letters - refusing to treat every letter as active"
+if hashlib.md5(_seal_bytes).hexdigest() != SEAL_MD5:
+    raise SystemExit(f"reconcile_letters: the seal's md5 {hashlib.md5(_seal_bytes).hexdigest()} is not the pinned "
+                     f"{SEAL_MD5} - refusing to touch any letter")
+# ... and a letter numbered R1-R11 that the seal does not list is never "active": only R12 and later may be rewritten.
+# (A second line of defence: it still holds if both pins are edited together with the seal.)
+_LATE = [_n for _n in sorted(os.listdir(BASE))
+         if (_m := re.fullmatch(r"RESPONSE_TO_INTERNAL_REVIEW_R(\d+)[a-z]?\.(md|docx)", _n))
+         and int(_m.group(1)) <= 11 and _n not in SEALED]
+if _LATE:
+    raise SystemExit(f"reconcile_letters: letter file(s) numbered R1-R11 are not in the seal: {_LATE[:4]} - refusing "
+                     f"to treat them as active")
+
+
+def active_letters():
+    """RESPONSE_TO_INTERNAL_REVIEW_R*.md that are not sealed history."""
+    return [p for p in sorted(glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md")))
+            if os.path.basename(p) not in SEALED]
 
 SUBS = [
     # "main text **11,518** words"  /  "Main text **11,518 words**"
@@ -143,7 +181,8 @@ def sync_r3_abstract():
     estimated 80%"). Regenerate it from the canonical FULL block. verify_rebuttal_r3.py still compares
     it, independently, with the PACKAGED 01_manuscript/ABSTRACT.md."""
     p = os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R3.md")
-    if not os.path.exists(p):
+    # 2026-10-20 (v4.8 A1a): R3 is sealed; this path only ever applies to an R3 that is active (it never is today).
+    if not os.path.exists(p) or os.path.basename(p) in SEALED:
         return
     src = re.sub(r"<!--.*?-->", "", io.open(os.path.join(BASE, "figures", "ABSTRACT.md"),
                                              encoding="utf-8").read(), flags=re.S)
@@ -166,13 +205,16 @@ def sync_qa_tally():
     first time a check was added (round 7c). Run the QA and write what it actually returns;
     verify_rebuttal_r4.py still re-runs it independently and compares."""
     import subprocess
+    letters = active_letters()      # 2026-10-20 (v4.8 A1a): sealed letters are never rewritten
+    if not letters:
+        return
     r = subprocess.run([sys.executable, os.path.join(BASE, "scripts", "qa_manuscript.py")],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     m = re.search(r"QA RESULTS: (\d+) PASS, (\d+) FAIL", r.stdout or "")
     assert m, "qa_manuscript.py printed no QA RESULTS line"
     # round 10 (final audit m-22): as for the scripts below, never copy a red tally into a letter
     assert m.group(2) == "0", f"qa_manuscript.py is red ({m.group(2)} failed) - fix it before reconciling"
-    for p in sorted(glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md"))):
+    for p in letters:
         t0 = io.open(p, encoding="utf-8").read()
         t = re.sub(r"(\| `qa_manuscript\.py` \| )\d+ / \d+( \|)",
                    lambda k: f"{k.group(1)}{m.group(1)} / {m.group(2)}{k.group(2)}", t0)
@@ -186,10 +228,15 @@ def sync_script_tallies():
     check to one of them (round 10 added two to r3) left the quote stale. Run each quoted script and
     write what it returns; verify_rebuttal_r4.py still re-runs them independently and compares them."""
     import subprocess
+    letters = active_letters()      # 2026-10-20 (v4.8 A1a): sealed letters are neither read for quotes nor rewritten
     quoted = set()
-    for p in sorted(glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md"))):
+    for p in letters:
         quoted |= set(re.findall(r"\| `(verify_rebuttal_r\w+\.py)` \| \d+ / \d+ \|",
                                  io.open(p, encoding="utf-8").read()))
+    # 2026-10-21 (v4.8 A1e): a SEALED check script is history. An active letter that quotes one's v4.7 tally is quoting
+    # the past: running it would fail against v4.8 inputs (and abort the whole reconcile on the red-tally guard below),
+    # and "re-deriving" the quote would rewrite the past. It is neither run nor rewritten.
+    quoted -= SEALED_VERIFIERS
     for script in sorted(quoted):
         r = subprocess.run([sys.executable, os.path.join(BASE, "scripts", script)],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -197,7 +244,7 @@ def sync_script_tallies():
         assert m, f"{script} printed no RESULT line"
         # a letter quotes a GREEN tally; never copy a failing one into it
         assert m.group(2) == "0", f"{script} is red ({m.group(2)} failed) - fix it before reconciling"
-        for p in sorted(glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md"))):
+        for p in letters:
             t0 = io.open(p, encoding="utf-8").read()
             t = re.sub(rf"(\| `{re.escape(script)}` \| )\d+ / \d+( \|)",
                        lambda k: f"{k.group(1)}{m.group(1)} / {m.group(2)}{k.group(2)}", t0)
@@ -212,7 +259,10 @@ def main():
     sync_r3_abstract()
     sync_qa_tally()
     total = 0
-    for p in sorted(glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md"))):
+    active = active_letters()
+    print(f"active letters: {[os.path.basename(p) for p in active] or 'none'} "
+          f"({len(SEALED)} sealed letter files left untouched)")
+    for p in active:
         t0 = io.open(p, encoding="utf-8").read()
         t, n = t0, 0
         for rx, rep in SUBS:
@@ -234,14 +284,14 @@ def main():
 
     # the graph size must survive untouched -- it is a 54 that is NOT a reference count
     r4 = os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R4.md")
-    if os.path.exists(r4):
+    if os.path.exists(r4) and os.path.basename(r4) not in SEALED:     # 2026-10-20 (v4.8 A1a): R4 is sealed history
         assert "and **54**" in io.open(r4, encoding="utf-8").read(), \
             "R4's graph-size 54 was destroyed -- it is not a reference count"
         print("checked: R4's graph-size 54 is intact")
 
     # and nothing may be left mangled the way the old bulk regex left it
     bad = []
-    for p in sorted(glob.glob(os.path.join(BASE, "RESPONSE_TO_INTERNAL_REVIEW_R*.md"))):
+    for p in active:       # 2026-10-20 (v4.8 A1a): only letters this run could have written
         for i, ln in enumerate(io.open(p, encoding="utf-8").read().split("\n"), 1):
             # NOTE the [\d,]*\d: a greedy [\d,]+ swallows the comma that legitimately separates the
             # clauses, so "Results 4,294, Discussion" matched and the detector cried wolf on

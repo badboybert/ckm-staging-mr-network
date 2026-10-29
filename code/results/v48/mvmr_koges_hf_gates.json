@@ -1,0 +1,245 @@
+{
+  "addendum_sha256": "bc94a6b82bf4358397c0d7e41525560ed57ac6d03e3a04e218e93712d71c8343",
+  "order_check": {
+    "checked_at": "2026-10-21 08:12:06.260 +0800",
+    "addendum_sha256": "bc94a6b82bf4358397c0d7e41525560ed57ac6d03e3a04e218e93712d71c8343",
+    "addendum_mtime": "2026-10-21 07:13:32.023 +0800",
+    "primary_prespec_sha256": "4eba8fa804bccf9bb665f3cd9d5649e87ec64214627abd66748cd9bdb3e10dc9",
+    "n_inputs_checked": 52,
+    "earliest_input": "koges_mvmr_extract_SPEC.txt",
+    "earliest_input_mtime": "2026-10-21 07:25:39.414 +0800",
+    "outputs_existing_at_start": 0,
+    "verdict": "addendum unchanged and older than every KoGES input checked and every existing output"
+  },
+  "prefit_pins": {
+    "pins_file": "results/v48/logs/82k2_prefit_pins.json",
+    "pins_mtime": "2026-10-21 08:11:53.573 +0800",
+    "n_pinned": 13,
+    "all_match": true
+  },
+  "known_answers": {
+    "primary": {
+      "rows": 25,
+      "values_compared": 415,
+      "max_rel_diff": 3.62016327578102e-15
+    },
+    "S1_bmi_cad": {
+      "rows": 17,
+      "values_compared": 281,
+      "max_rel_diff": 4.71712232191405e-15
+    },
+    "univariable": {
+      "nsnp": 59,
+      "ivw_b": 0.487315528349331,
+      "ivw_se": 0.100273127183796,
+      "wm_b": 0.457715152202536,
+      "egger_b": 0.353338500474888,
+      "compared": "ivw_b, ivw_se, ivw_p, egger_b, egger_intercept, egger_intercept_p, wm_b, Q, Q_p (rel 1e-8)"
+    },
+    "verdict": {
+      "g0_primary_refit": "persisted",
+      "mutations_passed": 6
+    }
+  },
+  "units": "KoGES BMI: per SD of rank-based inverse-normal-transformed BMI (Nam 2022, PMID 36777999). Primary: per SD of BBJ BMI (disease-adjusted, rank-normalised). Comparison by sign and CI overlap only (addendum).",
+  "estimated_correlation": "KoGES pair_null r_rangecorr_infl (K-1; as G0 D3-1)",
+  "covariance": {
+    "est": {
+      "KBMI_CAD": 0.02186,
+      "KBMI_T2D": 0.11468,
+      "CAD_T2D": 0.08725
+    },
+    "unitvar": {
+      "KBMI_CAD": 0.0199,
+      "KBMI_T2D": 0.0972,
+      "CAD_T2D": 0.07946
+    },
+    "literal": {
+      "KBMI_CAD": 0.00509,
+      "KBMI_T2D": 0.03484,
+      "CAD_T2D": 0.02383
+    }
+  },
+  "primary_G0": {
+    "b": 0.54060304824085,
+    "lo": 0.36940083647231,
+    "hi": 0.711805260009389,
+    "source": "results/v48/mvmr_eas_hf_gates.json"
+  },
+  "K_G1": {
+    "pass": true,
+    "nsnp": 164,
+    "own_KBMI": 19,
+    "own": {
+      "KBMI": 19,
+      "CAD": 35,
+      "T2D": 111
+    },
+    "rule": ">= 50 complete union SNPs after clumping and >= 15 own KoGES BMI instruments"
+  },
+  "K_G2": {
+    "pass": true,
+    "condF_KBMI_est": 11.0448433881601,
+    "by_covariance": {
+      "gencov0": true,
+      "est": true,
+      "unitvar": true,
+      "literal": true,
+      "cs-0.3": true,
+      "cs0": true,
+      "cs+0.3": true
+    },
+    "rule": "conditional F for BMI >= 10 under the estimated covariance"
+  },
+  "K_primary": {
+    "se": 0.0765312499429982,
+    "p": 5.43819904364245e-07,
+    "phi": 0.959052946756091,
+    "condF_KBMI": {
+      "gencov0": 11.0859869877664,
+      "est": 11.0448433881601,
+      "unitvar": 11.0503301697643,
+      "literal": 11.0743013992548,
+      "cs-0.3": 11.3299459442226,
+      "cs0": 11.0859869877664,
+      "cs+0.3": 10.8523502436783
+    },
+    "condF_CAD": {
+      "gencov0": 15.1219246615055,
+      "est": 15.232104567596,
+      "unitvar": 15.2218094315733,
+      "literal": 15.1530435297241,
+      "cs-0.3": 15.0042659914608,
+      "cs0": 15.1219246615055,
+      "cs+0.3": 15.2414783236071
+    },
+    "condF_T2D": {
+      "gencov0": 61.6579135432026,
+      "est": 63.0408319238557,
+      "unitvar": 62.9943035878388,
+      "literal": 61.9896770940217,
+      "cs-0.3": 55.9996260908458,
+      "cs0": 61.6579135432026,
+      "cs+0.3": 68.5958549101438
+    },
+    "cad": {
+      "b": 0.0826648625036431,
+      "se": 0.0334652590018419,
+      "lo": 0.0170741601267282,
+      "hi": 0.148255564880558
+    },
+    "t2d": {
+      "b": 0.00474163367244492,
+      "se": 0.0235331352531893,
+      "lo": -0.0413824638671161,
+      "hi": 0.0508657312120059
+    },
+    "t2d_label": "possible partial exposure-outcome overlap (expected negligible at F about 30)",
+    "descriptive_not_gated": {
+      "egger_KBMI": 0.433914411300712,
+      "egger_intercept": -0.00140528709028183,
+      "egger_intercept_p": 0.512309751423058,
+      "qhet_est_KBMI": 0.421623340762462,
+      "Qpleio_est": 151.83062080867,
+      "Qpleio_est_p": 0.665403154168223
+    },
+    "b": 0.383434568385635,
+    "lo": 0.233436074805525,
+    "hi": 0.533433061965744,
+    "same_sign_as_primary": true,
+    "ci_overlaps_primary_ci": true,
+    "ci_excludes_zero": true
+  },
+  "interpretation": {
+    "verdict": "persisted",
+    "sentence": "The association persisted when BMI was instrumented in a population-based East Asian GWAS without disease adjustment.",
+    "ci_excludes_zero": true,
+    "rule": "addendum INTERPRETATION, verbatim; opposite-sign case per K-4",
+    "abstract": "unchanged by this sensitivity (addendum); reported in the Supplement regardless of result"
+  },
+  "K_S2": {
+    "nsnp": 58,
+    "own": {
+      "KBMI": 21,
+      "CAD": 37
+    },
+    "se": 0.0922556884494033,
+    "phi": 1.04361068406866,
+    "condF_KBMI": {
+      "gencov0": 22.5797956894258,
+      "est": 22.5737543046871,
+      "unitvar": 22.5742958515283,
+      "literal": 22.5783886905068,
+      "cs-0.3": 22.6630355570543,
+      "cs0": 22.5797956894258,
+      "cs+0.3": 22.4971684014425
+    },
+    "condF_CAD": {
+      "gencov0": 42.1330970272277,
+      "est": 42.1060470534924,
+      "unitvar": 42.1084709652223,
+      "literal": 42.1267954370916,
+      "cs-0.3": 42.5078943972479,
+      "cs0": 42.1330970272277,
+      "cs+0.3": 41.7649031622109
+    },
+    "cad": {
+      "b": 0.0838670654913502,
+      "se": 0.03424528262392,
+      "lo": 0.0167475449080717,
+      "hi": 0.150986586074629
+    },
+    "b": 0.366708545716462,
+    "lo": 0.185890718986683,
+    "hi": 0.54752637244624,
+    "same_sign_as_primary": true,
+    "ci_overlaps_primary_ci": true,
+    "ci_excludes_zero": true
+  },
+  "K_S1": {
+    "nsnp": 25,
+    "ivw_b": 0.356487469091875,
+    "ivw_se": 0.0886433666192854,
+    "ivw_p": 5.78060802411627e-05,
+    "wm_b": 0.309181289937609,
+    "wm_se": 0.123273641879665,
+    "egger_b": 0.764674269984279,
+    "egger_se": 0.287728145303616,
+    "egger_intercept": -0.0178627259761581,
+    "egger_intercept_p": 0.149501716000624,
+    "Q": 16.8876682427399,
+    "Q_p": 0.853413263800595,
+    "meanF": 54.2792420129654,
+    "phi": 0.703652843447494,
+    "ivw": {
+      "b": 0.356487469091875,
+      "lo": 0.182749663049695,
+      "hi": 0.530225275134054,
+      "same_sign_as_primary": true,
+      "ci_overlaps_primary_ci": true,
+      "ci_excludes_zero": true
+    },
+    "wm": {
+      "b": 0.309181289937609,
+      "lo": 0.0675693916103771,
+      "hi": 0.550793188264841,
+      "same_sign_as_primary": true,
+      "ci_overlaps_primary_ci": true,
+      "ci_excludes_zero": true
+    },
+    "egger": {
+      "b": 0.764674269984279,
+      "lo": 0.200737467850684,
+      "hi": 1.32861107211787,
+      "same_sign_as_primary": true,
+      "ci_overlaps_primary_ci": true,
+      "ci_excludes_zero": true
+    }
+  },
+  "overlaps": {
+    "KoGES_TPMI": "none (Korea vs Taiwan)",
+    "AGEN_T2D_KoGES": "AGEN includes KoGES/KBA: exposure-exposure overlap, carried by the KBMI-T2D null-SNP correlation in the conditional F",
+    "AGEN_TPMI": "possible partial exposure-outcome overlap (expected negligible at F about 30)"
+  },
+  "finished": "2026-10-21 08:12:46.239 +0800"
+}

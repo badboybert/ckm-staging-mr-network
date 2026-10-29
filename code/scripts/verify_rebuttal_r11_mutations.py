@@ -554,9 +554,9 @@ RUNGS = [
      lambda: csv_edit(R("steiger_prevalence_sweep.csv"), lambda r: r["exposure"] == "BMI" and r["outcome"] == "CAD"
                       and r["prev_out"] == "0.03", "correct_dir", "FALSE")),
     ("B2j", "the Results print v4.6's HF->CAD P again",
-     lambda: swap_text(P("01_manuscript/RESULTS.md"), "(*P* = 5 \u00d7 10\u207b\u2077\u2078)", "(*P* = 2 \u00d7 10\u207b\u2077\u2078)")),
+     lambda: swap_text(P("01_manuscript/RESULTS.md"), "(*P*\u00a0=\u00a05\u00a0\u00d7\u00a010\u207b\u2077\u2078)", "(*P*\u00a0=\u00a02\u00a0\u00d7\u00a010\u207b\u2077\u2078)")),   # 2026-10-09: the sources carry non-breaking spaces here
     ("B2j", "the manuscript .docx's DISCUSSION alone prints another HF->CAD P (the Results section of the .docx still has it)",
-     lambda: docx_edit(P("01_manuscript/CKM_Paper4_manuscript.docx"), "5 \u00d7 10\u207b\u2077\u2078", "6 \u00d7 10\u207b\u2077\u2078",
+     lambda: docx_edit(P("01_manuscript/CKM_Paper4_manuscript.docx"), "5\u00a0\u00d7\u00a010\u207b\u2077\u2078", "6\u00a0\u00d7\u00a010\u207b\u2077\u2078",   # 2026-10-09: non-breaking spaces in the .docx
                        section="Discussion")),
     ("B2k", "the letter's new HF->CAD P drifts",
      lambda: swap_text(LET, "to 5 \u00d7 10\u207b\u2077\u2078 in the Results", "to 6 \u00d7 10\u207b\u2077\u2078 in the Results")),
@@ -755,10 +755,12 @@ RUNGS = [
      lambda: swap_text(P("01_manuscript/RESULTS.md"), "(0.89", "(0.80")),
     ("A8", "a register line's diff digest no longer describes its file", register_digest_off),
     # ---- section 8's process claims
-    ("P1", "section 8 says r4 was re-pointed (r4 carries no dated round-11 comment)",
-     lambda: swap_text(LET, "  - r8: the S6 legend;", "  - r4: the S6 legend;\n  - r8: the S6 legend;")),
-    ("P2", "section 8 says r4 was re-pointed (the R4 letter carries no dated round-11 note)",
-     lambda: swap_text(LET, "  - r8: the S6 legend;", "  - r4: the S6 legend;\n  - r8: the S6 legend;")),
+    # 1 October 2026: r4 now carries a dated round-11 comment and the R4 letter a dated note (its legend check was
+    # re-pointed), so these rungs list r1, which has a letter with no round-11 note and no verifier at all.
+    ("P1", "section 8 says r1 was re-pointed (no r1 verifier carries a dated round-11 comment)",
+     lambda: swap_text(LET, "  - r8: the S6 legend;", "  - r1: the S6 legend;\n  - r8: the S6 legend;")),
+    ("P2", "section 8 says r1 was re-pointed (the R1 letter carries no dated round-11 note)",
+     lambda: swap_text(LET, "  - r8: the S6 legend;", "  - r1: the S6 legend;\n  - r8: the S6 legend;")),
     ("P3", "section 8 names a gate that does not exist",
      lambda: swap_text(LET, "**Gate F35** now requires", "**Gate F99** now requires")),
 ]

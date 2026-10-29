@@ -38,7 +38,8 @@ os.makedirs(OUT, exist_ok=True)
 # the comparator's standard errors; the read of triangulation_summary.txt (used only for those rows);
 # and that file's name in the Contents source list for S8. True restores all of them. The value is read
 # from lib_package, the one switch the deposit and package builders also read (2026-09-28).
-from lib_package import INCLUDE_TWB
+from lib_package import INCLUDE_TWB, EAS_MVMR_TABLE, mvmr_ivw_normal_p
+_S23_SHEET = f"S{EAS_MVMR_TABLE}_EAS_conditional_HF"       # A3.7: the sheet that holds the East Asian multivariable fits; its number is lib_package's one constant
 
 # ---------- styling ----------
 # Every font is named, so wrapped-text line counts (and the row heights derived from them below) do
@@ -404,8 +405,8 @@ TOC = [
     ("S1_data_sources", "S1", "GWAS data sources (accessions, ancestry, sample size, reference)",
      "compiled from the cited GWAS releases; each row gives the accession or distribution route"),
     ("S2_EUR_network", "S2", "Full European bidirectional MR network (132 directed edges), with Benjamini-Hochberg FDR", "forward_local_edges.csv / sbp_strict_pleiotropy.csv / steiger_sbp_strict.csv"),
-    ("S3_MVMR_cascade", "S3", "Multivariable MR: cascade-vs-common-driver direct effects", "mvmr_cascade.csv"),
-    ("S3b_MVMR_robust", "S3b", "Multivariable MR robustness (orientation-based multivariable Egger, Q-heterogeneity)", "mvmr_robust.csv"),
+    ("S3_MVMR_cascade", "S3", "Multivariable MR: cascade-vs-common-driver direct effects, with conditional F under seven covariance settings", "mvmr_cascade.csv / condF_v48.csv"),
+    ("S3b_MVMR_robust", "S3b", "Multivariable MR robustness (orientation-based multivariable Egger; Q-minimisation with bootstrap intervals)", "mvmr_robust.csv / mvmr_robust_v48.csv"),
     ("S4_CAUSE", "S4", "CAUSE: correlated-pleiotropy vs causation (10 headline edges)", "cause_headline.csv"),
     ("S4b_CAUSE_negcontrol", "S4b", "CAUSE correlated-marker negative control (confounded lipid pairs)", "cause_negcontrol_pairs.csv"),
     ("S5_staging_ledger", "S5", "Falsifiable staging ledger, native-scale (15 AHA transitions)", "staging_ledger_native.csv"),
@@ -422,17 +423,20 @@ TOC = [
     ("S11b_PRESSO", "S11b", "MR-PRESSO across every Bonferroni-significant edge (tiered battery)", "mrpresso_all_edges.csv"),
     ("S12_UKBfree_sensitivity", "S12", "UK-Biobank-free outcome sensitivity analysis, with the refitted headline heart-failure model", "sensitivity_noukb_edges.csv / mvmr_hf_noukb.csv / mediation_noukb.csv"),
     ("S13_CKD_node", "S13", "Binary chronic-kidney-disease node (Wuttke 2019)", "network_ckd.csv"),
+    ("S13b_kidney_crossancestry", "S13b", "Cross-ancestry kidney comparison: SBP and BMI to CKD in four designs, with the ancestry-interaction tests and the comparison with earlier East Asian estimates",
+     "network_ckd.csv / renal_eas_primary.csv / network_tpmi_full.csv / network_crosscohort_bbj_tpmi.csv / renal_interaction.csv / renal_prior_comparison_v48.csv"),
     ("S14_overlap", "S14", "Sample-overlap structure (EUR UK Biobank; EAS designs)",
      "compiled from the cohort composition of the source GWAS in Table S1"),
     ("S15_scale_dictionary", "S15", "Cross-ancestry scale dictionary", "scale_dictionary.md"),
     ("S16_CAC_node", "S16", "Coronary-artery-calcium node (Kavousi 2023, stage 3)", "network_cac.csv"),
-    ("S17_HF_subtypes", "S17", "All-aetiology heart-failure subtypes (Enzan 2025), with the between-subtype heterogeneity test", "network_hfsubtypes_allcause.csv / hf_subtype_heterogeneity.csv"),
-    ("S18_WHRadjBMI", "S18", "Adiposity distribution: WHRadjBMI (Pulit 2019)", "network_whradjbmi.csv"),
+    ("S17_HF_subtypes", "S17", "All-aetiology heart-failure subtypes (Enzan 2025), with the between-subtype heterogeneity test", "network_hfsubtypes_allcause.csv / hf_subtype_heterogeneity.csv / subtype_cad_share.csv"),
+    ("S18_WHRadjBMI", "S18", "Waist-to-hip ratio: WHRadjBMI and unadjusted WHR (Pulit 2019)", "network_whradjbmi.csv / network_whr_unadj_v48.csv"),
     ("S19_crosscohort", "S19", "Zero-overlap cross-cohort MR (BBJ instruments → TPMI outcomes)", "network_crosscohort_bbj_tpmi.csv"),
     ("S20_Steiger_margins", "S20", "Steiger direction margins for every staging-graph edge",
      "steiger_margin.csv / steiger_prevalence_40x.csv / steiger_network_exact.csv / steiger_margin_exact.csv / steiger_sbp_strict.csv"),
     ("S21_SBP_strict_primary", "S21", "Strict allele-compatible X→SBP primary analysis with position-only sensitivity comparison", "sbp_strict_mr.csv"),
     ("S22_degree_null_mixing", "S22", "Degree-preserving null: mixing diagnostics across chain lengths and seeds", "degree_null_mixing.csv"),
+    (_S23_SHEET, f"S{EAS_MVMR_TABLE}", "Prespecified East Asian multivariable MR of heart failure on BMI, conditional on CAD and T2D liability, with sensitivity models", "mvmr_eas_hf.csv / mvmr_eas_hf_mediation.csv"),
 ]
 for i, (_sheet, label, title, src) in enumerate(TOC, 3):
     toc.cell(i, 1, label).font = Font(name=FONT_NAME, bold=True, size=9)
@@ -730,7 +734,7 @@ S1_ROWS = [
  dict(trait="Stroke", role=NET_ROLE, anc="European", cohort="GIGASTROKE", acc="GCST90104539", n="73,652 cases / 1,234,808 controls", build="hg19", ref="Mishra 2022"),
  dict(trait="Type 2 diabetes", role=NET_ROLE, anc="European", cohort="DIAGRAM (Xue)", acc="GCST006867", n="62,892 cases / 596,424 controls", build="hg19", ref="Xue 2018"),
  dict(trait="eGFR", role=NET_ROLE, anc="European", cohort="CKDGen + UKB (Stanzick)", acc="GCST90103634", n=_n_cell("eGFR"), build="hg19", ref="Stanzick 2021"),
- dict(trait="Chronic kidney disease", role="Outcome", anc="European", cohort="CKDGen (Wuttke)", acc="GCST008065", n="41,395 cases / 439,303 controls", build="hg19", ref="Wuttke 2019"),
+ dict(trait="Chronic kidney disease", role="Exposure / Outcome", anc="European", cohort="CKDGen (Wuttke)", acc="GCST008065", n="41,395 cases / 439,303 controls", build="hg19", ref="Wuttke 2019"),
  # Extension nodes (2026-09-28). Counts as the GWAS Catalog records them for each accession, except
  # CAC, whose analysed file is the European stratum with a largest per-SNP N of 26,909 (the Catalog
  # entry lists 28,655); WHRadjBMI is the Pulit 2019 total, equal to the largest per-SNP N in its file.
@@ -1104,6 +1108,21 @@ write_sheet(wb, "S2_EUR_network",
 # (Sanderson 2019); 12.2 is the smallest value OBSERVED across these models, not a rule. The two are
 # now separated and the observed minimum is read from the table rather than typed.
 _CASC = read_csv("mvmr_cascade.csv")
+# A4 F1 (2026-10-24). The model column of S3 and S3b printed the analysis ids (CAD_BMI_T2D, HF_via_CAD, Stroke_full, CAD_full). A reader label is composed from the file's own rows (the outcome and the
+# exposures the model holds), as S23 maps its East Asian model ids; gate F50 now refuses the ids in a workbook cell. _CASC itself keeps the ids (the assertions below read them).
+_EUR_OUT = {"CAD": "CAD", "HF": "Heart failure", "Stroke": "Stroke"}
+
+
+def _join_and(xs):
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+_EUR_MODEL = {}
+for _m0 in dict.fromkeys(r["model"] for r in _CASC):
+    _rows0 = [r for r in _CASC if r["model"] == _m0]
+    assert len({r["outcome"] for r in _rows0}) == 1 and _rows0[0]["outcome"] in _EUR_OUT, f"S3: model {_m0} has no single known outcome"
+    _EUR_MODEL[_m0] = f"{_EUR_OUT[_rows0[0]['outcome']]} on {_join_and([r['exposure'] for r in _rows0])}"
+assert len(set(_EUR_MODEL.values())) == len(_EUR_MODEL) == 4, f"S3: the reader labels of the European models are not four distinct strings: {_EUR_MODEL}"
 _CASC_F = sorted((float(r["cond_F"]), f"{r['exposure']}->{r['outcome']}")
                  for r in _CASC if to_num(r.get("cond_F")) is not None
                  and isinstance(to_num(r.get("cond_F")), float))
@@ -1111,30 +1130,142 @@ assert _CASC_F, "S3 caption: no conditional F values in mvmr_cascade.csv"
 assert _CASC_F[0][0] > 10, (
     "S3 caption claims every cascade model clears conditional F = 10, but the minimum is %.2f (%s)"
     % _CASC_F[0])
+# A3.7 (2026-10-24). The conditional F of each exposure under seven settings for the sampling covariance between exposures (results/v48/condF_v48.csv, script 17b), shown as a block below the table.
+# The column above is the zero-covariance F that was shipped; the block is tied to it, and the sentence that says every exposure clears 10 under every setting is derived from the block.
+_CF = read_csv("v48/condF_v48.csv")
+_CF_SET = [("gencov0", "Zero covariance (as in the column above)"), ("est", "Correlation estimated from null variants (primary)"),
+           ("naive_all5", "Pearson correlation, variants null for all five traits"), ("inv_unitvar", "Unit-variance correction"),
+           ("identity", "Identity correlation matrix"), ("cs-0.3", "Common correlation −0.3"), ("cs+0.3", "Common correlation +0.3")]
+assert sorted({r["covariance"] for r in _CF}) == sorted(k for k, _ in _CF_SET), "S3: condF_v48.csv holds a covariance setting the block does not name"
+_CF_BY = {}
+for _r in _CF:
+    _CF_BY.setdefault((_r["model"], _r["outcome"], _r["exposure"]), {})[_r["covariance"]] = _r
+assert len(_CF_BY) == len(_CASC) and all(len(_v) == 7 for _v in _CF_BY.values()), "S3: condF_v48.csv does not hold seven settings for each of the S3 rows"
+for _r in _CASC:                                   # the block is tied to the table's own column
+    _g = _CF_BY[(_r["model"], _r["outcome"], _r["exposure"])]
+    assert abs(float(_r["cond_F"]) - float(_g["gencov0"]["cond_F"])) < 1e-9 and abs(float(_g["gencov0"]["shipped_cond_F"]) - float(_g["gencov0"]["cond_F"])) < 1e-9, \
+        f"S3: the shipped conditional F of {_r['model']} {_r['exposure']} is not the zero-covariance F of condF_v48.csv"
+    assert float(_g["identity"]["cond_F"]) == float(_g["gencov0"]["cond_F"]), "S3: an identity correlation matrix must reproduce zero covariance (17b asserts it)"
+_CF_MIN = min(_CF, key=lambda r: float(r["cond_F"]))
+assert float(_CF_MIN["cond_F"]) > 10, "S3 caption claims every exposure clears conditional F = 10 under every setting, but the minimum is %s" % _CF_MIN["cond_F"]
+_CF_MIN_SET = dict(_CF_SET)[_CF_MIN["covariance"]]
+assert _CF_MIN["covariance"] == "cs-0.3" and _CF_MIN["exposure"] == "CAD" and _CF_MIN["outcome"] == "HF", \
+    "S3 caption names the smallest conditional F as CAD in the heart-failure model at a common correlation of −0.3; the file's minimum is %s" % _CF_MIN
+_CF_ROWS = [[_EUR_MODEL[_r["model"]], _r["outcome"], _r["exposure"]] + [_CF_BY[(_r["model"], _r["outcome"], _r["exposure"])][k]["cond_F"] for k, _ in _CF_SET] for _r in _CASC]
+# 2026-10-25 (v4.8 A5.1, author default 1 = decision D9). The 'Direct P' column is the two-sided NORMAL-theory P of the multivariable-IVW direct effect (z = b / se), the convention of its
+# b -/+ 1.96 se interval, derived by lib_package.mvmr_ivw_normal_p from the same fit in results/v48/mvmr_robust_v48.csv (whose interval is asserted to be b -/+ 1.96 se, and whose b and se
+# must equal this row's). mvmr_cascade.csv keeps its recorded t-based p; the workbook does not print it. The total P of this sheet is univariable IVW, already normal.
+_IVW48 = {}
+for _r in read_csv("v48/mvmr_robust_v48.csv"):
+    if _r["estimator"] == "MVMR-IVW":
+        assert (_r["model"], _r["exposure"]) not in _IVW48, f"S3: mvmr_robust_v48.csv has two MVMR-IVW rows for {_r['model']} {_r['exposure']}"
+        _IVW48[(_r["model"], _r["exposure"])] = _r
+
+
+def _d9_p(model, exposure, b, se):
+    """Normal-theory P of one multivariable-IVW direct effect: b and se must be the robust file's, the interval must be b -/+ 1.96 se."""
+    iv = _IVW48[(model, exposure)]
+    assert abs(float(b) - float(iv["b"])) < 1e-9 and abs(float(se) - float(iv["se"])) < 1e-9, f"D9: {model} {exposure} differs between the table source and mvmr_robust_v48.csv"
+    p = mvmr_ivw_normal_p(iv["b"], iv["se"], iv["lo"], iv["hi"], what=f"{model} {exposure} MVMR-IVW")
+    assert p <= float(iv["p"]) * (1 + 1e-9), f"D9: the normal-theory P of {model} {exposure} exceeds the recorded t-based P, which a t tail cannot do"
+    return p
+
+
+_CASC_D9 = [dict(_r, direct_p=repr(_d9_p(_r["model"], _r["exposure"], _r["direct_b"], _r["direct_se"]))) for _r in _CASC]
 write_sheet(wb, "S3_MVMR_cascade",
     "Table S3 | Multivariable MR adjudicating cascade versus common-driver mechanism. Each disease outcome is "
     "conditioned jointly on its candidate upstream exposures; the direct effect is the MVMR-IVW estimate and the "
     "total effect is the univariable estimate. Conditional instrument strength is judged against the conventional "
     "threshold of 10 (Sanderson et al. 2019); every model here clears it, the smallest observed value being "
-    "%.1f (%s)." % (_CASC_F[0][0], _CASC_F[0][1]),
+    "%.1f (%s) under zero covariance. Conditional F is also given under seven settings for the sampling covariance between exposures (block below): "
+    "zero, as in the column above; the correlation estimated from null variants (primary); two alternative null-variant estimators "
+    "(the Pearson correlation on variants null for all five traits, and a unit-variance correction); an identity correlation matrix, "
+    "which reproduces zero covariance by construction; and common correlations of −0.3 and +0.3. Every exposure clears 10 under every setting; "
+    "the smallest value is %.1f, for %s in the heart-failure model at a common correlation of −0.3. "
+    "Direct P values are two-sided normal-theory values of the multivariable IVW estimate (β/SE), the convention of its β ± 1.96 SE interval."
+    % (_CASC_F[0][0], _CASC_F[0][1], float(_CF_MIN["cond_F"]), _CF_MIN["exposure"]),
     [("model","Model","str"),("outcome","Outcome","str"),("exposure","Exposure","str"),("nsnp","nSNP","int"),
      ("direct_b","Direct β","b"),("direct_se","Direct SE","se"),("direct_p","Direct P","p"),
      ("total_b","Total β","b"),("total_p","Total P","p"),("cond_F","Conditional F","b")],
-    _CASC,
-    note="Key contrasts: BMI retains a direct effect on CAD and HF; no CAD-independent T2D→HF effect is detected, and the mediated component is substantial but imprecise and covariance-dependent, so no single proportion is reported (Table S3/mediation); LDL→stroke collapses.")
+    [dict(_r, model=_EUR_MODEL[_r["model"]]) for _r in _CASC_D9],
+    blocks=[("Conditional F of each exposure under seven settings for the sampling covariance between exposures",
+             [("Model", "str"), ("Outcome", "str"), ("Exposure", "str")] + [(lab, "b") for _, lab in _CF_SET], _CF_ROWS)],
+    note="Key contrasts: BMI remains associated with both CAD and HF after accounting for the other modelled traits. For T2D liability, no conditional association was detected after accounting for BMI and CAD, and the CAD-mediated fraction of its total association is unstable across covariance assumptions and is not summarised by a single proportion (main Figure 2c). The marginal LDL→stroke association is no longer detected. "
+         "In the block, the sampling covariance is the covariance between the exposures' estimation errors; an identity matrix means no sampling correlation, which gives the same F as zero covariance.")
 
 # ---------- S3b: MVMR robust ----------
+# A3.7 (2026-10-24). The Q-minimisation column was v4.7's estimate, made with cor(BX) (the correlation of the variant-exposure ASSOCIATIONS) as the sampling correlation. It is replaced by the
+# estimate with the correlation estimated from null variants (results/v48/mvmr_robust_v48.csv, script 17b, pcor 'est'), with its bias-corrected and accelerated (BCa) bootstrap interval and P; the same estimate under
+# no correlation and under common correlations of -0.3 and +0.3 follows as a block. IVW and MVMR-Egger are not changed (script 17b asserts they reproduce mvmr_robust.csv; re-asserted here).
+_RB = read_csv("mvmr_robust.csv")
+_RB48 = read_csv("v48/mvmr_robust_v48.csv")
+
+
+def _rb48(model, exposure, estimator, pcor):
+    hit = [r for r in _RB48 if r["model"] == model and r["exposure"] == exposure and r["estimator"] == estimator and r["pcor"] == pcor]
+    assert len(hit) == 1, f"S3b: mvmr_robust_v48.csv has {len(hit)} rows for {model} {exposure} {estimator} {pcor}"
+    return hit[0]
+
+
+_QM = "Q-minimisation (qhet)"          # the estimator's name in the analysis file; it is never printed (F50 refuses 'qhet' in a workbook cell)
+_BCA_B = {int(float(r["B"])) for r in _RB48 if r["ci"].startswith("BCa")}
+assert len(_BCA_B) == 1, "S3b: the BCa rows disagree on the number of bootstrap replicates"
+_BCA_B = _BCA_B.pop()
+assert all(float(r["n_nonconv"]) == 0 for r in _RB48 if r["ci"].startswith("BCa")), "S3b: a Q-minimisation bootstrap has non-converged fits, which the caption says there are none of"
+# a bootstrap P is twice the smaller tail fraction, so the smallest non-zero value is 2/B; a printed 0 means no replicate fell on the far side of zero
+assert min(float(r["p"]) for r in _RB48 if r["ci"].startswith("BCa") and float(r["p"]) > 0) >= 2.0 / _BCA_B - 1e-12, "S3b: a bootstrap P is smaller than 2/B, the resolution of the two-sided percentile P"
+_BOOT_P_FLOOR = "<%g" % (2.0 / _BCA_B)
+
+
+def _boot_p(v):
+    return _BOOT_P_FLOOR if float(v) == 0.0 else v
+
+
+_S3B_ROWS, _S3B_BLOCK = [], []
+for _r in _RB:
+    _m, _e = _r["model"], _r["exposure"]
+    _iv, _eg, _q = _rb48(_m, _e, "MVMR-IVW", "not used"), _rb48(_m, _e, "MVMR-Egger (oriented on first exposure)", "not used"), _rb48(_m, _e, _QM, "est")
+    assert abs(float(_r["ivw_b"]) - float(_iv["b"])) < 1e-9 and abs(float(_r["egger_b"]) - float(_eg["b"])) < 1e-9, f"S3b: IVW / Egger of {_m} {_e} differ from mvmr_robust_v48.csv"
+    assert abs(float(_r["qhet_b"]) - float(_rb48(_m, _e, _QM, "corBX_shipped")["b"])) < 1e-9, f"S3b: the shipped qhet estimate of {_m} {_e} differs from the corBX_shipped row"
+    _S3B_ROWS.append(dict(_r, model=_EUR_MODEL[_m], ivw_p=repr(_d9_p(_m, _e, _r["ivw_b"], _iv["se"])), q_b=_q["b"], q_lo=_q["lo"], q_hi=_q["hi"], q_p=_boot_p(_q["p"])))
+    _s = {k: _rb48(_m, _e, _QM, k) for k in ("identity", "cs-0.3", "cs+0.3")}
+    _S3B_BLOCK.append([_EUR_MODEL[_m], _r["outcome"], _e] + [_s[k][c] for k in ("identity", "cs-0.3", "cs+0.3") for c in ("b", "lo", "hi")])
+# Which direct effects keep a Q-minimisation interval that excludes zero: derived from the file, then the sentence is composed from it
+_ex0 = lambda lo, hi: float(lo) > 0 or float(hi) < 0
+_S3B_NULLS, _S3B_KEPT = [], 0
+for _r in _RB:
+    _iv = _rb48(_r["model"], _r["exposure"], "MVMR-IVW", "not used")
+    _qs = [_rb48(_r["model"], _r["exposure"], _QM, k) for k in ("est", "identity", "cs-0.3", "cs+0.3")]
+    if _ex0(_iv["lo"], _iv["hi"]):
+        assert all(_ex0(q["lo"], q["hi"]) for q in _qs), f"S3b caption: {_r['model']} {_r['exposure']} excludes zero under IVW but not under every Q-minimisation setting"
+        _S3B_KEPT += 1
+    else:
+        assert not any(_ex0(q["lo"], q["hi"]) for q in _qs), f"S3b caption: {_r['model']} {_r['exposure']} includes zero under IVW but not under every Q-minimisation setting"
+        _S3B_NULLS.append((_r["exposure"], _r["outcome"]))
+assert sorted(_S3B_NULLS) == [("LDL", "Stroke"), ("T2D", "HF")] and _S3B_KEPT == len(_RB) - 2, \
+    "S3b caption names T2D→heart failure and LDL→stroke as the two null IVW effects; the file gives %s (%d kept)" % (_S3B_NULLS, _S3B_KEPT)
 write_sheet(wb, "S3b_MVMR_robust",
     "Table S3b | Multivariable MR robustness: an orientation-based multivariable Egger regression (variants oriented "
-    "on the primary exposure, the intercept serving as the directional-pleiotropy test) and Q-minimisation (qhet) "
+    "on the primary exposure, the intercept serving as the directional-pleiotropy test) and Q-minimisation "
     "direct effects for the same models as Table S3. Direct slopes survive across estimators; the multivariable-Egger "
-    "intercept is orientation-dependent for the CAD-outcome models (InSIDE bounded, not absent).",
+    "intercept is orientation-dependent for the CAD-outcome models (InSIDE bounded, not absent). "
+    "Q-minimisation uses the sampling correlation between exposures estimated from null variants (|z| < 1 for each pair, corrected for that truncation), "
+    "not the correlation of the variant–exposure associations. Its 95% intervals are bias-corrected and accelerated (BCa) bootstrap intervals over variants "
+    "(B = {B:,}; no non-converged fits), repeated in the block below with no correlation and with common correlations of −0.3 and +0.3. "
+    "Every direct effect whose IVW interval excludes zero keeps a Q-minimisation interval that excludes zero, and the two null IVW effects "
+    "(T2D→heart failure, LDL→stroke) stay null. IVW P values are two-sided normal-theory values (β/SE), the convention of the β ± 1.96 SE interval; "
+    "the multivariable-Egger P values are the t-based values of that regression.".format(B=_BCA_B),
     [("model","Model","str"),("outcome","Outcome","str"),("exposure","Exposure","str"),("nsnp","nSNP","int"),
      ("ivw_b","IVW β","b"),("ivw_p","IVW P","p"),
      ("egger_b","mv-Egger β","b"),("egger_p","mv-Egger P","p"),
      ("egger_intercept","Egger int.","bsci"),("egger_intercept_p","Egger int. P","p"),
-     ("qhet_b","qhet β","b")],
-    read_csv("mvmr_robust.csv"))
+     ("q_b","Q-minimisation β","b"),("q_lo","Q-minimisation 95% BCa interval, low","b"),("q_hi","Q-minimisation 95% BCa interval, high","b"),
+     ("q_p","Q-minimisation bootstrap P","p")],
+    _S3B_ROWS,
+    blocks=[("Q-minimisation under no sampling correlation and under common sampling correlations of −0.3 and +0.3: estimate and 95% BCa bootstrap interval",
+             [("Model", "str"), ("Outcome", "str"), ("Exposure", "str")]
+             + [(f"{lab}: {c}", "b") for lab in ("No correlation", "Correlation −0.3", "Correlation +0.3") for c in ("β", "low", "high")], _S3B_BLOCK)],
+    note="The bootstrap P is two-sided (twice the smaller tail fraction of the %s bootstrap estimates); %s means no estimate fell on the far side of zero." % (f"{_BCA_B:,}", _BOOT_P_FLOOR))
 
 # ---------- S4: CAUSE ----------
 write_sheet(wb, "S4_CAUSE",
@@ -1169,9 +1300,12 @@ write_sheet(wb, "S4b_CAUSE_negcontrol",
 # verdict. The analysis CSVs keep the original tokens — main Figure 1 maps them to colours and
 # legend labels — so scripts/verify_rebuttal_r{2,3,4}.py were updated to assert this vocabulary on
 # the workbook and to map the CSV tokens through the same table.
-VERDICT_RENAME = {"DISCORDANT": "REVERSE_SUPPORTED",
-                  "DISCORDANT_CAVEATED": "REVERSE_CAVEATED",
-                  "DISC_CAVEATED": "REVERSE_CAVEATED"}
+# A4f (2026-10-24, C-18): the workbook prints reader words, not the upper-case analysis tokens: concordant, indeterminate, reverse-supported, reverse-caveated.
+VERDICT_RENAME = {"CONCORDANT": "concordant",
+                  "INDETERMINATE": "indeterminate",
+                  "DISCORDANT": "reverse-supported",
+                  "DISCORDANT_CAVEATED": "reverse-caveated",
+                  "DISC_CAVEATED": "reverse-caveated"}
 
 
 def rename_verdicts(rows, keys):
@@ -1183,7 +1317,7 @@ def rename_verdicts(rows, keys):
             if k in r and r[k]:
                 seen.add(r[k])
     assert not (seen & set(VERDICT_RENAME)), \
-        "verdict rename missed a value: %s" % sorted(seen & set(VERDICT_RENAME))
+        "verdict rename missed a value: %s" % sorted(seen & set(VERDICT_RENAME))   # (every key is upper case, every printed value lower case: a surviving token is a miss)
     return rows
 
 
@@ -1214,7 +1348,7 @@ for _r in _LEDGER:
 _LEDGER_VC = {}
 for _r in _LEDGER:
     _LEDGER_VC[_r["verdict"]] = _LEDGER_VC.get(_r["verdict"], 0) + 1
-assert set(_LEDGER_VC) <= {"CONCORDANT", "INDETERMINATE", "REVERSE_SUPPORTED", "REVERSE_CAVEATED"}, \
+assert set(_LEDGER_VC) <= {"concordant", "indeterminate", "reverse-supported", "reverse-caveated"}, \
     "S5 verdict vocabulary is not the documented one: %s" % sorted(_LEDGER_VC)
 write_sheet(wb, "S5_staging_ledger",
     "Table S5 | Falsifiable staging ledger, adjudicated on NATIVE effect-size scales. "
@@ -1233,14 +1367,14 @@ write_sheet(wb, "S5_staging_ledger",
      ("evidence_label","Evidence label","str"),("verdict","Verdict","str"),("knife_edge","Borderline","str"),
      ("legacy_mde","80% MDE (reference only)","b"),("legacy_tost_p","Fixed-bound TOST P (reference only)","b")],
     _LEDGER,
-    note="Verdict vocabulary. CONCORDANT = the reverse 95%% confidence interval lies entirely inside the "
+    note="Verdict vocabulary. Concordant: the reverse 95%% confidence interval lies entirely inside the "
          "negligibility bound, or the reverse edge is Steiger-wrong-direction, so it is not treated as "
          "directionally supported evidence of a reverse effect (confounding, index-event bias and other "
-         "pleiotropic mechanisms remain possible). INDETERMINATE = the interval spans both zero and the bound, so a "
-         "null and a material reverse effect cannot be separated. REVERSE_SUPPORTED = a directionally "
+         "pleiotropic mechanisms remain possible). Indeterminate: the interval spans both zero and the bound, so a "
+         "null and a material reverse effect cannot be separated. Reverse-supported: a directionally "
          "supported reverse association: the reverse edge excludes zero, exceeds the bound, is "
-         "Steiger-correct and carries no directional pleiotropy. REVERSE_CAVEATED = statistically supported "
-         "but pleiotropy-caveated: as REVERSE_SUPPORTED, except that the reverse edge's MR-Egger intercept "
+         "Steiger-correct and carries no directional pleiotropy. Reverse-caveated: statistically supported "
+         "but pleiotropy-caveated: as reverse-supported, except that the reverse edge's MR-Egger intercept "
          "is non-zero (P < 0.05), so the estimate is statistically non-null but pleiotropy-caveated; its causal "
           "interpretation and magnitude are uncertain. "
          "Counts here: %d concordant, %d indeterminate, %d reverse-supported (HF→T2D, Stroke→T2D) and %d "
@@ -1252,8 +1386,8 @@ write_sheet(wb, "S5_staging_ledger",
          "borderline: its reverse CI limit (+0.0505) sits 0.0005 from the 0.05 SD bound, so that verdict "
          "would flip under trivial re-rounding. The last two columns are retained for reference only and "
          "are not used to adjudicate any verdict."
-         % (_LEDGER_VC.get("CONCORDANT", 0), _LEDGER_VC.get("INDETERMINATE", 0),
-            _LEDGER_VC.get("REVERSE_SUPPORTED", 0), _LEDGER_VC.get("REVERSE_CAVEATED", 0)))
+         % (_LEDGER_VC.get("concordant", 0), _LEDGER_VC.get("indeterminate", 0),
+            _LEDGER_VC.get("reverse-supported", 0), _LEDGER_VC.get("reverse-caveated", 0)))
 
 # ---------- S5b: staging-ledger bound sensitivity ----------
 # The negligibility bounds in S5 are clinical judgements. This sheet is the answer to "what if you
@@ -1265,7 +1399,7 @@ write_sheet(wb, "S5b_ledger_bound_sensitivity",
     "scenarios, from very tight (odds ratio 1.01 / 0.5 mmHg / 0.02 SD) to very loose (odds ratio 1.20 / 5 mmHg / "
     "0.20 SD); the PRIMARY column is the rule reported in Table S5. The concordant/indeterminate split is "
     "bound-conditional, but the falsification claim is not: under every scenario each reverse effect in the "
-    "REVERSE_SUPPORTED and REVERSE_CAVEATED family runs from a stage-4 disease into a stage-2 trait — compatible "
+    "reverse-supported and reverse-caveated family runs from a stage-4 disease into a stage-2 trait — compatible "
     "with feedback, index-event bias and/or residual pleiotropy — and none reverses the staging order.",
     [("transition","Transition","str"),
      ("very tight","Very tight","str"),("tight","Tight","str"),("PRIMARY","PRIMARY","str"),
@@ -1379,7 +1513,7 @@ if INCLUDE_TWB:
 
 _S8_EST_COLS = [("Estimator", "str"), ("Edge", "str"), ("nSNP", "int"),
                 ("Estimate (β)", "b"), ("SE", "se"), ("P", "p"), ("Note", "str")]
-_KEDGE = "KoGES_DM→KoGES_BMI"
+_KEDGE = "KoGES DM→BMI"                    # A4f (C-18): reader words, not the analysis ids KoGES_DM / KoGES_BMI
 _S8_EST_ROWS = []
 for _lbl, _disp in [("Inverse variance weighted", "Inverse-variance weighted (primary)"),
                     ("MR Egger", "MR-Egger"),
@@ -1414,9 +1548,9 @@ for _row in _S8_EST_ROWS:
         _row[5] = "< 0.0001"
         _row[6] = (_row[6] + "; " if _row[6] else "") + "P below the precision of the deposited output"
 if INCLUDE_TWB:
-    _S8_EST_ROWS.append(["Inverse-variance weighted", "KoGES_DM→TWB_WAIST", _TWB[0], _TWB[1], "", _TWB[2],
+    _S8_EST_ROWS.append(["Inverse-variance weighted", "KoGES DM→Taiwan Biobank waist", _TWB[0], _TWB[1], "", _TWB[2],
                          "Taiwan Biobank population comparator; no sample overlap with KoGES"])
-    _S8_EST_ROWS.append(["Weighted median", "KoGES_DM→TWB_WAIST", _TWB[0], _TWB[3], "", _TWB[4],
+    _S8_EST_ROWS.append(["Weighted median", "KoGES DM→Taiwan Biobank waist", _TWB[0], _TWB[3], "", _TWB[4],
                          "Taiwan Biobank population comparator; MC4R instrument absent"])
 
 _LOO = re.findall(r"^\s*drop (rs\d+)\s+b=([-+\d.eE]+)\s+p=([-+\d.eE]+)", _H4, re.M)
@@ -1429,26 +1563,31 @@ _S8_LOO_COLS = [("Instrument dropped", "str"), ("Edge", "str"), ("nSNP", "int"),
                 ("IVW β", "b"), ("P", "p")]
 _S8_LOO_ROWS = [[s, _KEDGE, _KOGES_NSNP - 1, b, p] for s, b, p in _LOO]
 
+# A4f (C-18): the exposure and outcome cells of the main S8 table read 'KoGES DM', 'KoGES BMI', 'KoGES waist' (the analysis CSV keeps its ids; it is read by figures and by the checks above).
+_KG_READER = {"KoGES_DM": "KoGES DM", "KoGES_BMI": "KoGES BMI", "KoGES_WAIST": "KoGES waist"}
+_S8_ROWS_MAIN = [dict(r, exposure=_KG_READER[r["exposure"]], outcome=_KG_READER[r["outcome"]]) for r in read_csv("koges_triangulation.csv")]
+assert len(_S8_ROWS_MAIN) == len(read_csv("koges_triangulation.csv")) and not any("_" in r["exposure"] + r["outcome"] for r in _S8_ROWS_MAIN), "S8: an analysis id survived in the main table"
 write_sheet(wb, "S8_triangulation",
     "Table S8 | Population-vs-hospital triangulation of the diabetes→adiposity (T2D→BMI) edge. Within the "
-    "population-based KoGES cohort, DM→BMI/WAIST (population) is compared with the hospital BBJ/TPMI estimates; "
+    "population-based KoGES cohort, DM→BMI/waist (population) is compared with the hospital BBJ/TPMI estimates; "
     "the forward BMI→DM positive control is intact.",
     [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp","nSNP","int"),
      ("ivw_b","IVW β","b"),("ivw_se","IVW SE","se"),("ivw_p","IVW P","p"),
      ("wm_b","WM β","b"),("wm_p","WM P","p"),
      ("egger_b","Egger β","b"),("egger_int","Egger int.","bsci"),("egger_int_p","Egger int. P","p"),
      ("Q_p","Q P","p"),("meanF","Mean F","b"),("steiger","Steiger correct","str")],
-    read_csv("koges_triangulation.csv"),
+    _S8_ROWS_MAIN,
     blocks=[(("Robust-estimator suite for the population KoGES DM→BMI edge, and the no-overlap "
               "Taiwan Biobank waist comparator (Supplementary Methods 9)") if INCLUDE_TWB else
              "Robust-estimator suite for the population KoGES DM→BMI edge (Supplementary Methods 9)",
              _S8_EST_COLS, _S8_EST_ROWS),
             ("Leave-one-locus-out: IVW re-estimated dropping each KoGES DM instrument in turn",
              _S8_LOO_COLS, _S8_LOO_ROWS)],
-    note="DM→BMI IVW point estimate (−0.043) matches the hospital TPMI edge (−0.046): the edge does not vanish "
-         "in a population cohort, so it is not a demonstrable ascertainment artifact; a causal effect is not "
-         "established (IVW-random null, balanced pleiotropy). The pleiotropy-robust estimators in the block above "
-         "stay negative, while the conservative two-cohort Hartung–Knapp meta-analysis is non-significant "
+    note="In the population-based KoGES cohort the DM→BMI IVW estimate (−0.043) is close to the hospital TPMI edge (−0.046) "
+         "but imprecise (IVW-random null); the pleiotropy-robust estimators in the block above agree in sign but not in "
+         "significance, and no directional pleiotropy was detected by the Egger-intercept test. The population cohort therefore "
+         "neither confirmed nor excluded hospital ascertainment, and a causal effect of diabetes on BMI is not established. "
+         "The conservative two-cohort Hartung–Knapp meta-analysis is non-significant "
          "(95%% CI [−0.40, +0.26], P = 0.22; k = 2, I² = 0.76). Leave-one-locus-out does not flip the sign: the "
          "IVW estimate ranges over [%s, %s] across the nine single-instrument drops, and the two adiposity loci "
          "(MC4R rs6567160, 12q24 rs2074356) are the drops that move it most negative. %s"
@@ -1458,16 +1597,36 @@ write_sheet(wb, "S8_triangulation",
             "deposited summary does not carry them. " if INCLUDE_TWB else ""))
 
 # ---------- S9: ApoB MVMR ----------
+# A4f (2026-10-24, C-18): the Model column printed the analysis ids (ApoB_CAD, LDL_HDL_TG_630, ...). A reader label is composed from the rows of the model (its outcome and the exposures it holds), as the
+# S3 labels are, and the full-instrument-density fit says so. Six models, six distinct labels.
+_S9_ROWS = read_csv("mvmr_apob.csv") + read_csv("mvmr_lipid_fulldensity.csv")
+_S9_MODEL = {}
+for _m9 in dict.fromkeys(r["model"] for r in _S9_ROWS):
+    _r9 = [r for r in _S9_ROWS if r["model"] == _m9]
+    assert len({r["outcome"] for r in _r9}) == 1 and _r9[0]["outcome"] == "CAD", f"S9: model {_m9} has no single CAD outcome"
+    _S9_MODEL[_m9] = f"CAD on {_join_and([r['exposure'] for r in _r9])}" + (", full instrument density" if _m9.endswith("_630") else "")
+assert len(set(_S9_MODEL.values())) == len(_S9_MODEL) == 6, f"S9: the reader labels of the models are not six distinct strings: {_S9_MODEL}"
+# 2026-10-25 (v4.8 A5.1, D9): the direct P of these multivariable-IVW fits is the normal-theory P of b / se too, because the interval Supplementary Figure S7 draws for them is b -/+ 1.96 se
+# (figures/fig6.R; asserted below) and the Results print the same P: one convention for the estimator in every surface. Extending D9's named list (S3, S3b, S12b) to this sheet keeps the
+# workbook equal to the Results sentence that quotes it. The files' own t-based direct_p is not printed.
+_FIG6 = io.open(os.path.join(BASE, "figures", "fig6.R"), encoding="utf-8").read()
+assert all(s in _FIG6 for s in ("ax$lo<-ax$b-1.96*ax$se", "hd$lo<-hd$b-1.96*hd$se", "fd$lo<-fd$b-1.96*fd$se")), "S9: Supplementary Figure S7 no longer draws b -/+ 1.96 se for the multivariable fits, so the D9 normal-theory P no longer matches its interval"
+for _r9 in _S9_ROWS:
+    _b9, _s9 = float(_r9["direct_b"]), float(_r9["direct_se"])
+    _p9 = mvmr_ivw_normal_p(_b9, _s9, _b9 - 1.96 * _s9, _b9 + 1.96 * _s9, what=f"S9 {_r9['model']} {_r9['exposure']} MVMR-IVW")
+    assert _p9 <= float(_r9["direct_p"]) * (1 + 1e-9), f"S9: the normal-theory P of {_r9['model']} {_r9['exposure']} exceeds the recorded t-based P"
+    _r9["direct_p"] = repr(_p9)
+    _r9["model"] = _S9_MODEL[_r9["model"]]
 write_sheet(wb, "S9_ApoB_MVMR",
     "Table S9 | Atherogenic-axis multivariable MR. ApoB retains a direct CAD effect representing the atherogenic "
     "lipoprotein axis; ApoB and LDL are too collinear to separate (conditional F collapses when co-modelled), so the "
     "claim is axis-level. The full-instrument-density models are included in the same sheet: the HDL→CAD direct "
     "effect attenuates by about half at full density but a residual survives, which is why HDL non-causality is "
-    "not declared from MVMR alone.",
+    "not declared from MVMR alone. Direct P values are two-sided normal-theory values of the multivariable IVW estimate (β/SE).",
     [("model","Model","str"),("outcome","Outcome","str"),("exposure","Exposure","str"),("nsnp","nSNP","int"),
      ("direct_b","Direct β","b"),("direct_se","Direct SE","se"),("direct_p","Direct P","p"),
      ("total_b","Total β","b"),("total_p","Total P","p"),("cond_F","Conditional F","b")],
-    read_csv("mvmr_apob.csv") + read_csv("mvmr_lipid_fulldensity.csv"))
+    _S9_ROWS)
 
 # ---------- S10: standardisation ----------
 # C046. "Comparable" was computed from the EXPOSURE units alone, so 16 edges whose OUTCOME is HbA1c
@@ -1615,7 +1774,9 @@ for _fit, _src, _lab in (("primary_on_HERMESnoUKB", "Primary", "Primary (HERMES 
         _pt = _e == "BMI"
         _lo = float(_v["direct_b"]) - 1.959964 * float(_v["direct_se"])
         _hi = float(_v["direct_b"]) + 1.959964 * float(_v["direct_se"])
-        _S12B_ROWS.append([_lab, _e, _v["nsnp"], _v["direct_b"], _v["direct_se"], _v["direct_p"], _ci(_lo, _hi),
+        # 2026-10-25 (v4.8 A5.1, D9): the direct P is the normal-theory P of b / se, the convention of the interval printed beside it (b -/+ 1.959964 se, asserted by the helper)
+        _dp = mvmr_ivw_normal_p(_v["direct_b"], _v["direct_se"], _lo, _hi, z975=1.959964, what=f"S12 {_fit} {_e} MVMR-IVW")
+        _S12B_ROWS.append([_lab, _e, _v["nsnp"], _v["direct_b"], _v["direct_se"], repr(_dp), _ci(_lo, _hi),
                            _v["egger_b"], _v["egger_p"], _v["egger_intercept_p"], _v["cond_F"],
                            f"{float(_v['Q']):.1f} ({float(_v['Q_p']):.2g})",
                            _p["total_b"] if _p else "",
@@ -1674,8 +1835,8 @@ write_sheet(wb, "S12_UKBfree_sensitivity",
     blocks=[("Headline multivariable heart-failure model (HF ~ BMI + T2D + CAD) refitted against UK-Biobank-free "
              "heart-failure outcomes on the primary model's own instruments, with the BMI/T2D→CAD→HF mediation. "
              "Stability criteria, recorded before this post-hoc refit was run but after the univariable "
-             "UK-Biobank-free estimates were known (Methods): a positive CAD-independent BMI "
-             "association whose 95% CI excludes zero; no detectable CAD-independent T2D association (95% CI "
+             "UK-Biobank-free estimates were known (Methods): a positive BMI association after accounting "
+             "for CAD and T2D whose 95% CI excludes zero; no detectable T2D association after accounting for BMI and CAD (95% CI "
              "includes zero); a product-method point estimate below half for the BMI association mediated through "
              "CAD. Mediation: a = exposure→CAD (primary), b = CAD→HF | BMI, T2D (refit), total = exposure→HF "
              "against the same outcome, Monte-Carlo 95% CI; the covariance-sweep column gives the range of the "
@@ -1686,7 +1847,8 @@ write_sheet(wb, "S12_UKBfree_sensitivity",
              "well as in UK Biobank content; FinnGen's heart-failure endpoint is also defined differently, and its "
              "estimates are smaller than the primary for most edges. Both UK-Biobank-free T2D direct intervals "
              "include the whole T2D total association, which the primary interval excludes, so the T2D "
-             "criterion is met by a wide interval.", _S12B_COLS, _S12B_ROWS)],
+             "criterion is met by a wide interval. The direct P is the two-sided normal-theory P of the multivariable IVW estimate (β/SE), the convention of its "
+             "β ± 1.96 SE interval; the multivariable-Egger P is the t-based value of that regression.", _S12B_COLS, _S12B_ROWS)],
     note="The reverse-feedback edges into T2D weaken against Mahajan-noUKB: CAD→T2D loses network Bonferroni "
          "significance (P = %s; primary %s), and HF→T2D, which already misses the threshold in the "
          "primary analysis (P = %s), misses it against Mahajan-noUKB as well (P = %s). Both reach P < %s in FinnGen "
@@ -1734,10 +1896,10 @@ assert _S2_BONF < float(_BMICKD["wm_p"]) < 0.05, \
     "S13 calls BMI's weighted median nominal; it is now either significant or null"
 assert len(_CKD_NS) == 3, f"expected 3 CKD-as-exposure edges, found {len(_CKD_NS)}"
 write_sheet(wb, "S13_CKD_node",
-    "Table S13 | Binary chronic-kidney-disease (CKD) node (Wuttke 2019, GCST008065), a kidney-damage endpoint "
-    "distinct from the quantitative eGFR node. Risk-factor→CKD edges fall in graded tiers: robust (BMI, SBP: "
-    "IVW significant past the network Bonferroni threshold with a concordant weighted median and a clean Egger "
-    "intercept — SBP’s weighted median also clears that threshold, BMI’s is nominal at P = %s); nominal "
+    "Table S13 | Binary chronic-kidney-disease (CKD) node (Wuttke 2019, GCST008065), defined in the source as eGFR below "
+    "60 mL/min/1.73 m² and distinct from the quantitative eGFR node. Risk-factor→CKD edges fall in graded tiers: robust (BMI, SBP: "
+    "IVW significant past the network Bonferroni threshold with a concordant weighted median and no directional pleiotropy "
+    "detected by the Egger-intercept test — SBP’s weighted median also clears that threshold, BMI’s is nominal at P = %s); nominal "
     "(HF: IVW P = %s, above the network Bonferroni threshold of %s, with a concordant weighted median but only "
     "%s instruments); and pleiotropy-suspect (HDL, TG: weighted median null, significant Egger intercept). "
     "CKD→cardiovascular edges are null but underpowered (24 clumped instruments, %s–%s after harmonisation)."
@@ -1749,7 +1911,79 @@ write_sheet(wb, "S13_CKD_node",
     # This is a Python string inside a workbook note — a surface no rewrite and, until Gate F21 was
     # extended to panels and cells, no gate had ever opened.
     # Round 7b: that comparison moved from Supplementary Figure S6a to main Figure 4e.
-    note="Distinct from the quantitative eGFR node. Its SBP and BMI rows are also the European arm of the cross-ancestry SBP→CKD / BMI→CKD comparison in Figure 4e, where SBP is converted from per mmHg to per standard deviation (19.3 mmHg).")
+    note="Distinct from the quantitative eGFR node. Its SBP and BMI rows are also the European arm of the cross-ancestry SBP→CKD / BMI→CKD comparison in Supplementary Table S13b, where SBP is converted from per mmHg to per standard deviation (19.3 mmHg).")
+
+# ---------- S13b: the cross-ancestry kidney comparison (v4.8 A3.4: the old main Figure 4e, now a table) ----------
+# SBP -> CKD and BMI -> CKD in Europeans (CKDGen) and in three East Asian designs, per SD, with the six ancestry-interaction tests that main Figure 4e's legend and the
+# Results quoted. Read from the files that hold each estimate (network_ckd.csv, renal_eas_primary.csv, network_tpmi_full.csv, network_crosscohort_bbj_tpmi.csv) and
+# asserted against renal_interaction.csv, which carries the per-SD values the tests were computed from.
+import re as _re13b
+_SD13b = float(_re13b.search(r"^SD_SBP\s*=\s*([\d.]+)", io.open(os.path.join(BASE, "scripts", "14_standardise.py"), encoding="utf-8").read(), flags=_re13b.M).group(1))
+_RI13b = read_csv("renal_interaction.csv")
+_SRC13b = {"EAS_BBJ": ("renal_eas_primary.csv", "East Asians (Biobank Japan)"), "EAS_TPMI": ("network_tpmi_full.csv", "East Asians (TPMI)"),
+           "EAS_ZERO": ("network_crosscohort_bbj_tpmi.csv", "East Asians (zero-overlap BBJ → TPMI)")}
+_S13B_ROWS = []
+for _e in ("SBP", "BMI"):
+    _eu = next(r for r in _CKDN if r["exposure"] == _e and r["outcome"] == "CKD")
+    _k = _SD13b if _e == "SBP" else 1.0
+    _ri = [r for r in _RI13b if r["exposure"] == _e and r["outcome"] == "CKD"]
+    assert len(_ri) == 3, f"renal_interaction.csv: {len(_ri)} comparators for {_e}, expected 3"
+    assert abs(float(_eu["ivw_b"]) * _k - float(_ri[0]["eur_b"])) < 5e-7 and abs(float(_eu["ivw_se"]) * _k - float(_ri[0]["eur_se"])) < 5e-6, \
+        f"S13b: European {_e}→CKD (x {_k}) differs from renal_interaction.csv"
+    _S13B_ROWS.append(dict(exposure=_e, outcome="CKD", design="Europeans (CKDGen)", nsnp=_eu["nsnp"], b=float(_eu["ivw_b"]) * _k, se=float(_eu["ivw_se"]) * _k, p=_eu["ivw_p"], z=None, pint=None))
+    for _c in ("EAS_BBJ", "EAS_TPMI", "EAS_ZERO"):
+        _fn, _lab = _SRC13b[_c]
+        _row = next(r for r in read_csv(_fn) if r["exposure"] == _e and r["outcome"] == "CKD")
+        _ir = next(r for r in _ri if r["comparator"] == _c)
+        assert abs(float(_row["ivw_b"]) - float(_ir["eas_b"])) < 5e-7 and abs(float(_row["ivw_se"]) - float(_ir["eas_se"])) < 5e-6, f"S13b: {_c} {_e}→CKD differs from renal_interaction.csv"
+        _S13B_ROWS.append(dict(exposure=_e, outcome="CKD", design=_lab, nsnp=_row["nsnp"], b=_row["ivw_b"], se=_row["ivw_se"], p=_row["ivw_p"], z=_ir["z"], pint=_ir["p"]))
+assert len(_S13B_ROWS) == 8
+# A3.7 (2026-10-24). Table 1 row 6 states how the zero-overlap SBP -> CKD estimate compares with three earlier East Asian estimates (Zheng 2022 Biobank Japan, Clarke 2023 China Kadoorie Biobank, Zheng 2022
+# J-Kidney-Biobank/ToMMo). Two of them appear in Figure 4c; the ToMMo estimate appeared in no display item. All four rows are read from renal_prior_comparison_v48.csv (script 88); the ToMMo estimate
+# appears to be on a risk-difference scale (a linear mixed model on a binary outcome), so it is shown as published and converted to log-odds.
+_RP13 = read_csv_at(os.path.join(RES, "v48", "renal_prior_comparison_v48.csv"))
+
+
+def _rp13(**sel):
+    hit = [r for r in _RP13 if all(r[k] == v for k, v in sel.items())]
+    assert len(hit) == 1, f"S13b: renal_prior_comparison_v48.csv has {len(hit)} rows for {sel}"
+    return hit[0]
+
+
+_OURS13 = _rp13(key="ours_EAS_ZERO")
+assert abs(float(_OURS13["b"]) - float(next(r for r in _S13B_ROWS if r["exposure"] == "SBP" and "zero-overlap" in r["design"])["b"])) < 5e-7, "S13b: renal_prior_comparison_v48.csv and the zero-overlap SBP row disagree"
+_S11_UNITS = _rp13(key="zheng_S11")["units"]
+assert "appears to be on the risk-difference scale" in _S11_UNITS and _rp13(key="zheng_S11")["cohort"] == "J-Kidney-Biobank/ToMMo", "S13b: the ToMMo estimate's scale caveat is no longer recorded"
+_DIV13 = re.search(r"linear-model beta / ([0-9.]+)", _rp13(key="zheng_S11_logodds")["units"]).group(1)
+_Z13 = {"bbj": _rp13(key="eas_vs_S10A", comparison="ours zero-overlap minus Zheng S10A [S11 as published]"),
+        "ckb": _rp13(key="eas_vs_clarke", comparison="ours zero-overlap minus Clarke 2023 per SD of 21.3 mmHg"),
+        "tommo": _rp13(key="eas_vs_S11", comparison="ours zero-overlap minus Zheng S11 [S11 as published]"),
+        "tommo_c": _rp13(key="eas_vs_S11", comparison="ours zero-overlap minus Zheng S11 [S11 converted to log-odds (pooled divisor)]")}
+_DIVZ = [float(r["z"]) for r in _RP13 if r["key"] == "eas_vs_S11_divisor"]
+assert len(_DIVZ) == 3, "S13b: expected three conversion divisors for the ToMMo estimate"
+assert float(_Z13["tommo"]["z"]) > 1.96 and min(_DIVZ) > 1.96 and float(_Z13["tommo_c"]["z"]) > 1.96, "S13b: the note says this study's estimate is larger than the ToMMo estimate under either reading, but a z is below 1.96"
+for _k, _r in _Z13.items():                                                       # the z in the file is the difference over its standard error
+    assert abs(float(_r["b"]) / float(_r["se"]) - float(_r["z"])) < 5e-4, f"S13b: z of {_k} is not b / se"
+_S13B_PRIOR = [
+    ["Zheng 2022, Biobank Japan", "Log-odds per SD of SBP; outcome model not stated", _rp13(key="zheng_S10A")["b"], _rp13(key="zheng_S10A")["se"], _Z13["bbj"]],
+    ["Clarke 2023, China Kadoorie Biobank", "Log hazard ratio per SD of SBP (SD 21.3 mmHg), converted post hoc", _rp13(key="clarke_2023")["b"], _rp13(key="clarke_2023")["se"], _Z13["ckb"]],
+    ["Zheng 2022, J-Kidney-Biobank/ToMMo, as published", "Linear mixed model on the binary outcome; appears to be on the risk-difference scale", _rp13(key="zheng_S11")["b"], _rp13(key="zheng_S11")["se"], _Z13["tommo"]],
+    ["Zheng 2022, J-Kidney-Biobank/ToMMo, converted", f"Log-odds per SD of SBP (linear-model estimate divided by {_DIV13})", _rp13(key="zheng_S11_logodds")["b"], _rp13(key="zheng_S11_logodds")["se"], _Z13["tommo_c"]],
+]
+_S13B_PRIOR_ROWS = [[a, b, c, d, r["b"], r["se"], r["z"]] for a, b, c, d, r in _S13B_PRIOR]
+write_sheet(wb, "S13b_kidney_crossancestry",
+    "Table S13b | Cross-ancestry kidney comparison: genetically predicted SBP and BMI against chronic kidney disease (CKD) in Europeans (CKDGen, Wuttke 2019) "
+    "and in three East Asian designs (Biobank Japan; TPMI; and the zero-overlap design with Biobank Japan instruments and TPMI outcomes), as log-odds per standard deviation of the exposure, "
+    "with the interaction test of each East Asian estimate against the European one. The European SBP estimate is converted from per mmHg to per standard deviation at %s mmHg." % ("%g" % _SD13b),
+    [("exposure", "Exposure", "str"), ("outcome", "Outcome", "str"), ("design", "Design", "str"), ("nsnp", "nSNP", "int"),
+     ("b", "IVW β per SD", "b"), ("se", "IVW SE", "se"), ("p", "IVW P", "p"), ("z", "Interaction z (Europeans minus East Asians)", "b"), ("pint", "Interaction P", "p")],
+    _S13B_ROWS,
+    blocks=[("Earlier East Asian estimates of genetically predicted SBP against kidney outcomes, and the difference between each and the zero-overlap estimate of this study (this study minus the earlier estimate; the standard error of the difference combines the two)",
+             [("Earlier estimate", "str"), ("Scale", "str"), ("β", "b"), ("SE", "se"), ("Difference, β", "b"), ("Difference, SE", "se"), ("Difference, z", "b")], _S13B_PRIOR_ROWS)],
+    note="The East Asian outcomes differ: Biobank Japan (Sakaue 2021) and TPMI (hospital-coded, PheCode 585.3) against estimated glomerular filtration rate below 60 mL/min/1.73 m² in Europeans. "
+         "The Biobank Japan and TPMI designs are one-sample (overlap-prone); the zero-overlap design shares no participants. Interaction tests are on the common per-SD scale. "
+         "The J-Kidney-Biobank/ToMMo estimate is shown as published and converted to log-odds; this study's estimate is larger under either reading "
+         "(z = %.2f as published; %.2f to %.2f after conversion, across the three divisors tried)." % (float(_Z13["tommo"]["z"]), min(_DIVZ), max(_DIVZ)))
 
 # ---------- S14: sample-overlap structure ----------
 S14_COLS = [("item","GWAS / design","str"),("role","Role","str"),("anc","Ancestry","str"),
@@ -1769,7 +2003,7 @@ S14_ROWS = [
  dict(item="HF (HERMES/Henry 2025)", role=NET_ROLE, anc="EUR", overlap="Yes", note="UKB-free provider = HERMES-noUKB (Shah 2020) + FinnGen (S12); the headline multivariable HF model and its mediation are refitted against both (S12)."),
  dict(item="Stroke (GIGASTROKE)", role=NET_ROLE, anc="EUR", overlap="Yes", note="UKB-free provider = MEGASTROKE (S12)."),
  dict(item="eGFR (Stanzick 2021)", role=NET_ROLE, anc="EUR", overlap="Yes (~36% UKB)", note="UKB-free eGFR = Pattaro 2016 (S1)."),
- dict(item="CKD (Wuttke 2019)", role="Outcome", anc="EUR", overlap="Mostly non-UKB", note="Closest to non-overlapping of the EUR outcomes."),
+ dict(item="CKD (Wuttke 2019)", role="Exposure / Outcome", anc="EUR", overlap="Mostly non-UKB", note="Closest to non-overlapping of the EUR outcomes."),
  dict(item="BBJ exposure → BBJ outcome", role="Design", anc="EAS", overlap="Complete (one-sample)", note="Within-cohort MR; flagged as overlapping-sample."),
  dict(item="TPMI exposure → TPMI outcome", role="Design", anc="EAS", overlap="Complete (one-sample)", note="Within-cohort MR."),
  dict(item="KoGES DM → KoGES BMI", role="Design", anc="EAS", overlap="Complete (within-cohort)", note="Explicitly one-sample triangulation edge."),
@@ -1794,11 +2028,11 @@ write_sheet(wb, "S14_overlap",
     "whose outcome it replaces, including the headline multivariable heart-failure model. Overlap remains in edges "
     "into the risk-factor nodes and in the four Stroke-as-exposure directions, which have no UK-Biobank-free "
     "counterpart, and through any cohort other than UK "
-    "Biobank shared by an exposure and an outcome GWAS; both are disclosed as limitations. In East Asians the "
+    "Biobank shared by an exposure and an outcome GWAS; all three are described in the Methods. In East Asians the "
     "within-cohort networks are one-sample; the zero-overlap BBJ→TPMI design (Table S19) provides the clean check. "
-    # the extension nodes are not rows here; the sentence gives the overlap statements that exist for them
-    # and says what was not assessed (2026-09-28)
-    "Overlap for the extension nodes is not tabulated here: Table S18 notes that WHRadjBMI shares UK Biobank "
+    # the extension nodes other than CKD are not rows here; the sentence gives the overlap statements that exist for them
+    # and says what was not assessed (2026-09-28; A5.3 step 3e, V20 F1: CKD has a row above, and S13 uses it as an exposure)
+    "Of the extension nodes, only CKD has a row here: Table S18 notes that WHRadjBMI shares UK Biobank "
     "with the CAD, HF and T2D outcomes, and Table S17 that the subtype outcomes' East Asian component overlaps "
     "the Biobank Japan HF outcome; exposure–outcome overlap for the heart-failure-subtype and "
     "coronary-artery-calcium edges was not assessed.",
@@ -1854,10 +2088,43 @@ assert _HET, "S17: hf_subtype_heterogeneity.csv is empty"
 _RHOS = [k for k in _HET[0] if k.startswith("p_rho_")]
 assert _RHOS == ["p_rho_0.00", "p_rho_0.05", "p_rho_0.10", "p_rho_0.25", "p_rho_0.50"], \
     "S17: the rho grid in hf_subtype_heterogeneity.csv changed: %s" % _RHOS
+# A3.7 (2026-10-24). The second P column was computed at the Lin-Sullivan correlation implied by the shared controls, rho = 0.0523 (hf_subtype_heterogeneity.txt), and was labelled 0.05. The label
+# is read from the text file and proved here: the two-sample P recomputed at that rho from the CSV's own estimates reproduces the column for every exposure, and at exactly 0.05 it would not.
+_LS_TXT = io.open(os.path.join(RES, "hf_subtype_heterogeneity.txt"), encoding="utf-8").read()
+_m_ls = re.search(r"Lin-Sullivan induced correlation from shared controls: rho = ([0-9.]+)", _LS_TXT)
+assert _m_ls, "S17: hf_subtype_heterogeneity.txt no longer states the Lin-Sullivan rho"
+_RHO_LS = float(_m_ls.group(1))
+assert 0.05 < _RHO_LS < 0.06, "S17: the Lin-Sullivan rho is no longer close to the 0.05 grid point"
+
+
+def _p_at_rho(r, rho):
+    from statistics import NormalDist
+    se1, se2 = float(r["se_hfpef"]), float(r["se_hfref"])
+    z = (float(r["b_hfpef"]) - float(r["b_hfref"])) / math.sqrt(se1 ** 2 + se2 ** 2 - 2 * rho * se1 * se2)
+    return 2 * NormalDist().cdf(-abs(z))
+
+
+assert max(abs(_p_at_rho(r, _RHO_LS) / float(r["p_rho_0.05"]) - 1) for r in _HET) < 1e-3, "S17: the second P column is not the P at the Lin-Sullivan rho"
+assert max(abs(_p_at_rho(r, 0.05) / float(r["p_rho_0.05"]) - 1) for r in _HET) > 1e-2, "S17: the second P column cannot be told from the P at exactly 0.05, so the 0.052 label is not discriminating"
+_RHO_LAB = {"p_rho_0.05": "%.3f" % _RHO_LS}
 _HET_COLS = ([("Exposure", "str"), ("HFpEF β", "b"), ("HFpEF SE", "se"),
               ("HFrEF β", "b"), ("HFrEF SE", "se"), ("Difference (HFpEF − HFrEF)", "b")]
-             + [("P, ρ = %s" % k.split("_")[-1], "p") for k in _RHOS]
+             + [("P, ρ = %s" % _RHO_LAB.get(k, k.split("_")[-1]), "p") for k in _RHOS]
              + [("Cochran Q", "b")])
+# The East Asian share of the two subtype outcomes: by participants (in the note of each row) and by effective sample size (the value Table 1 row 4 prints).
+_ANC17 = {r["subtype"]: r for r in read_csv_at(os.path.join(RES, "v48", "subtype_cad_share.csv")) if r["section"] == "ancestry" and r["quantity"] == "eas_share_pct"}
+assert set(_ANC17) == {"HFpEF", "HFrEF"}, "S17: subtype_cad_share.csv no longer holds the two ancestry rows"
+_PF17 = {k: re.search(r"participant fraction ([\d.]+)%", v["note"]).group(1) for k, v in _ANC17.items()}
+assert len({round(float(x)) for x in _PF17.values()}) == 1, "S17: the two subtype outcomes no longer share one participant fraction"
+_PF17 = round(float(_PF17["HFpEF"]))
+_EP17, _ER17 = (round(float(_ANC17[k]["point"])) for k in ("HFpEF", "HFrEF"))
+# A4f (2026-10-24, author decision D8): the note states the actual estimator disagreement for T2D->HFrEF, read from the one row of results/network_hfsubtypes_allcause.csv
+# (exposure T2D, outcome HFrEF; columns ivw_b, wm_b, egger_b at three decimals), and asserts the order it describes. The file has no weighted-median or Egger SE column, so none is printed.
+_T2DR = [r for r in read_csv_at(os.path.join(BASE, "results", "network_hfsubtypes_allcause.csv")) if r["exposure"] == "T2D" and r["outcome"] == "HFrEF"]
+assert len(_T2DR) == 1, f"S17: expected one T2D->HFrEF row in network_hfsubtypes_allcause.csv, found {len(_T2DR)}"
+_ivw17, _wm17, _eg17 = (float(_T2DR[0][k]) for k in ("ivw_b", "wm_b", "egger_b"))
+assert 0 < _eg17 < _wm17 < _ivw17 and float(_T2DR[0]["ivw_p"]) < 0.05, "S17: T2D->HFrEF no longer shows IVW > weighted median > MR-Egger > 0 with IVW P < 0.05; the note's wording needs re-reading"
+_T2DH = tuple("%.3f" % x for x in (_ivw17, _wm17, _eg17))
 _HET_ROWS = [[r["exposure"], r["b_hfpef"], r["se_hfpef"], r["b_hfref"], r["se_hfref"], r["diff"]]
              + [r[k] for k in _RHOS] + [r["Q"]] for r in _HET]
 write_sheet(wb, "S17_HF_subtypes",
@@ -1865,25 +2132,26 @@ write_sheet(wb, "S17_HF_subtypes",
     "GCST90654628). All-aetiology subtype outcomes are used because definitions excluding ischaemic "
     "cases condition directly on CAD, which would make coronary disease null against non-ischaemic HF "
     "by case definition. With ischaemic cases retained, CAD reaches both subtypes "
-    "(HFpEF P = 6e-13; HFrEF P = 6e-42), adiposity reaches both, and T2D reaches HFrEF but not HFpEF (P = 0.55). "
+    "(HFpEF P = 6e-13; HFrEF P = 6e-42), BMI reaches both, and T2D reaches HFrEF but not HFpEF (P = 0.55). "
     "Between-subtype differences are TESTED, not inferred from significance patterns: CAD differs strongly (HFrEF > HFpEF, "
     "P = 2.2e-09, surviving Bonferroni over 8 exposures), T2D only nominally (P = 7.5e-03), and BMI shows no detected "
-    "difference (P = 0.74) — an absence of evidence, not equivalence. These outcomes are cross-ancestry (EUR+EAS), so "
-    "predominantly European instruments act on a ~42%-East-Asian sample, which limits interpretation of magnitude; "
-    "edges are read on direction, not magnitude, and the EAS component overlaps the Biobank Japan HF outcome used elsewhere.",
+    "difference (P = 0.74) — an absence of evidence, not equivalence. These outcomes are cross-ancestry (European and East Asian), so "
+    "predominantly European instruments act on a sample that is about %d%% East Asian by participants (%d%% and %d%% by effective sample size for HFpEF and HFrEF). "
+    "Subtype edges are therefore not read as absolute magnitudes but compared by the between-subtype tests below, "
+    "and the East Asian component overlaps the Biobank Japan heart-failure outcome used elsewhere." % (_PF17, _EP17, _ER17),
     NET12_COLS, read_csv_at(os.path.join(BASE, "results", "network_hfsubtypes_allcause.csv")),
     blocks=[("Formal between-subtype heterogeneity test (HFpEF versus HFrEF), per exposure: the "
              "difference in effects, Cochran's Q, and the two-sample P across five assumed "
              "correlations between the two subtype estimates", _HET_COLS, _HET_ROWS)],
-    note="T2D->HFrEF is IVW-positive but attenuates under weighted-median (~0.046) and MR-Egger (~0.022); report "
-         "the direction and range, not a firm magnitude. The heterogeneity block above is the test the Methods and "
+    note="T2D\u2192HFrEF: the estimators disagree on size (IVW %s, weighted median %s, MR-Egger %s, log-odds per unit of T2D liability), "
+         "so the IVW value is not a firm magnitude. The heterogeneity block above is the test the Methods and "
          "Supplementary Methods 2 cite this table for. The two subtype outcomes share one control set (cases are "
          "disjoint), which induces a positive correlation between their estimates; because a positive correlation "
-         "SHRINKS the variance of the difference, the rho = 0 column is the conservative test and rho = 0.05 is the "
-         "value implied by the shared controls under the Lin-Sullivan formula. The rho grid is 0, 0.05, 0.10, 0.25 "
-         "and 0.50; Q and its P are computed at rho = 0. A difference significant at rho = 0 therefore holds a "
+         "SHRINKS the variance of the difference, the ρ = 0 column is the conservative test and ρ = %s is the "
+         "value implied by the shared controls under the Lin–Sullivan formula. The ρ grid is 0, %s, 0.10, 0.25 "
+         "and 0.50; Q and its P are computed at ρ = 0. A difference significant at ρ = 0 therefore holds a "
          "fortiori, and a non-significant difference does not establish equivalence. Bonferroni over the %d "
-         "exposures tested is 0.05/%d = %s." % (len(_HET), len(_HET), _sci(0.05 / len(_HET))))
+         "exposures tested is 0.05/%d = %s." % (_T2DH[0], _T2DH[1], _T2DH[2], _RHO_LAB["p_rho_0.05"], _RHO_LAB["p_rho_0.05"], len(_HET), len(_HET), _sci(0.05 / len(_HET))))
 
 # ---------- S18: WHRadjBMI (adiposity distribution) ----------
 # C047. The sheet carried WHRadjBMI->niHF / niHFpEF / niHFrEF rows. Those non-ischaemic heart-failure
@@ -1895,14 +2163,41 @@ RETIRED_HF_OUTCOMES = {"niHF", "niHFpEF", "niHFrEF"}
 _WHR_ALL = read_csv("network_whradjbmi.csv")
 _WHR = [r for r in _WHR_ALL if r["outcome"] not in RETIRED_HF_OUTCOMES]
 assert _WHR, "S18: every WHRadjBMI row was filtered out"
+# 2026-10-26 (v4.8 A5.1rf, M2): unadjusted WHR, the post hoc re-run the Results and Supplementary Results 8 cite (+0.265, 338 instruments; CANONICAL_FACTS v48.Q10 pins the same file).
+# Read from results/v48/whr_unadj/network_whr_unadj_v48.csv; the file reaches Source_Data through lib_package (TABLE_ONLY_SOURCE_FILES and the results/v48/whr_unadj search folder).
+# The sentences of the caption and note below that describe the rows are asserted against the rows, so a regenerated file that disagrees stops the build.
+_WHRU = read_csv_at(os.path.join(RES, "v48", "whr_unadj", "network_whr_unadj_v48.csv"))
+assert [r["outcome"] for r in _WHRU] == ["CAD", "HF", "T2D", "HFpEF", "HFrEF"] and {r["exposure"] for r in _WHRU} == {"WHR_unadj"}, \
+    "S18: network_whr_unadj_v48.csv no longer holds the five unadjusted-WHR rows"
+assert all(float(r["ivw_p"]) < 0.05 and float(r["ivw_b"]) > 0 for r in _WHRU), \
+    "S18: the caption says unadjusted WHR was associated with heart failure, both subtypes, CAD and T2D, but a row of network_whr_unadj_v48.csv is not (P < 0.05, positive)"
+_WHRU_HF = next(r for r in _WHRU if r["outcome"] == "HF")
+assert float(_WHRU_HF["wm_b"]) < float(_WHRU_HF["ivw_b"]) and float(_WHRU_HF["egger_intercept_p"]) < 0.05, \
+    "S18: the note says that for unadjusted WHR->HF the weighted median was smaller than the IVW estimate and the MR-Egger intercept nominally non-zero; the file disagrees"
+_WHRADJ_P = {r["outcome"]: float(r["ivw_p"]) for r in _WHR}
+assert _WHRADJ_P["CAD"] < 0.05 and _WHRADJ_P["T2D"] < 0.05 and _WHRADJ_P["HF"] > 0.05, \
+    "S18: the caption says WHRadjBMI was associated with CAD and T2D but not with heart failure; network_whradjbmi.csv disagrees"
+_WHRU_TITLE = ("Unadjusted WHR (Pulit 2019, GIANT and UK Biobank, European, combined-sex; post hoc) against CAD, HF, T2D and the "
+               "all-aetiology HFpEF and HFrEF outcomes (Enzan 2025): univariable two-sample MR with instruments at P < %s clumped at "
+               "r² < 0.001 within 10,000 kb against the 1000 Genomes European panel; IVW (multiplicative random effects), weighted median "
+               "and MR-Egger" % _sci(5e-8))
+_WHRU_COLS = [("Exposure", "str"), ("Outcome", "str"), ("nSNP", "int"), ("IVW β", "b"), ("IVW SE", "se"), ("IVW P", "p"),
+              ("Egger β", "b"), ("Egger int. P", "p"), ("WM β", "b")]
+# the analysis id 'WHR_unadj' is not printed (same rule as S8's _KG_READER): the exposure cell reads 'WHR (unadjusted)'
+_WHRU_ROWS = [["WHR (unadjusted)", r["outcome"], r["nsnp"], r["ivw_b"], r["ivw_se"], r["ivw_p"], r["egger_b"], r["egger_intercept_p"], r["wm_b"]]
+              for r in _WHRU]
 write_sheet(wb, "S18_WHRadjBMI",
-    "Table S18 | Adiposity distribution independent of overall mass (WHRadjBMI; Pulit 2019, 694,649 European, "
-    "combined-sex). Central fat distribution showed MR associations with CAD and T2D but not with heart "
-    "failure: no WHRadjBMI–HF association was detected. Because the exposure is conditioned on BMI and the "
-    "estimates are heterogeneous, this does not establish whether overall mass or fat distribution carries the "
-    "risk. Steiger filtering was not applied to these edges.",
+    "Table S18 | Waist-to-hip ratio (WHR) adjusted for BMI (WHRadjBMI; Pulit 2019, 694,649 European, combined-sex) and "
+    "unadjusted WHR from the same source (block below). WHRadjBMI was associated with CAD and T2D but not with heart failure. "
+    "Unadjusted WHR, which retains the overall-mass component that BMI adjustment removes, was associated with heart failure, "
+    "both heart-failure subtypes, CAD and T2D: the heart-failure signal of central fat distribution tracked the overall-mass "
+    "component, and because unadjusted WHR shares that component with BMI, this triangulates rather than separates mass and "
+    "distribution. Steiger filtering was not applied to these edges.",
     NET12_COLS, _WHR,
-    note="Two caveats: WHRadjBMI is BMI-adjusted (conditioning on a heritable covariate can induce collider bias, so the null-to-inverse HF association is not read as protective); and WHRadjBMI shares UK Biobank with the CAD, HF and T2D outcomes, so direction is firmer than magnitude.")
+    blocks=[(_WHRU_TITLE, _WHRU_COLS, _WHRU_ROWS)],
+    note="WHRadjBMI is BMI-adjusted: conditioning on a heritable covariate can induce collider bias, which could distort its null HF association. "
+         "Both WHR measures share UK Biobank with the CAD, HF and T2D outcomes, so direction is firmer than magnitude; for unadjusted WHR→HF the "
+         "weighted median was also smaller than the IVW estimate and the MR-Egger intercept was nominally non-zero.")
 
 # ---------- S19: zero-overlap cross-cohort ----------
 _XC19 = read_csv("network_crosscohort_bbj_tpmi.csv")
@@ -2131,6 +2426,96 @@ write_sheet(wb, "S22_degree_null_mixing",
     note="Turnover is the fraction of the observed graph's edges no longer present after rewiring; it "
          "shows the chain leaves the neighbourhood of the observed graph rather than resampling it.")
 
+# ---------- S23: the prespecified East Asian multivariable fits (v4.8 A3.7, 2026-10-24) ----------
+# Appended after S22 so that no existing table number moves. Table 1 row 2 cites this table for the six sensitivity fits, MVMR-Egger and Q-minimisation that no figure shows
+# (Figure 4a shows the three East Asian odds ratios). Every value is read from results/v48/mvmr_eas_hf.csv (script 82b) and mvmr_eas_hf_mediation.csv (script 82c); the words are reader labels
+# for the analysis file's identifiers (the prespecification's own labels S1-S6 are not printed: they would collide with Supplementary Tables S1-S6, and F50 refuses them in a workbook cell).
+_EAS23 = read_csv("v48/mvmr_eas_hf.csv")
+_EAS23_MED = read_csv("v48/mvmr_eas_hf_mediation.csv")
+_EAS_MODEL = {"primary": "Primary", "S1_bmi_cad": "Biobank Japan exposures only", "S2_enzan_primary": "Primary, Biobank Japan heart-failure outcome",
+              "S2_enzan_S1": "Biobank Japan exposures only, Biobank Japan heart-failure outcome", "S4_noT2Dsig_bmi": "T2D-associated BMI instruments removed",
+              "S5_pool5": "SBP and LDL instruments added", "S6_strict_clump": "Stricter clumping"}
+_EAS_OUT = {"TPMI HF (PheCode 428)": "TPMI heart failure (PheCode 428)", "Enzan 2025 BBJ HF": "Biobank Japan heart failure (Enzan 2025)"}
+_EAS_EST = {"MVMR-IVW": "MVMR-IVW", "MVMR-Egger (oriented on BMI)": "MVMR-Egger (oriented on BMI)", "MVMR-Egger intercept": "MVMR-Egger intercept", "Q-minimisation (qhet)": "Q-minimisation"}
+_EAS_COR = {"not used": "not applicable", "est": "estimated from null variants", "unitvar": "unit-variance correction", "literal": "Pearson, variants null for all exposures",
+            "identity": "none", "cs-0.3": "common −0.3", "cs+0.3": "common +0.3"}
+_EAS_CI = {"normal, multiplicative random effects, phi = max(1, residual variance)": "normal, multiplicative random effects", "normal, same floor": "normal, multiplicative random effects",
+           "point only": "point estimate only", "BCa bootstrap over SNPs": "BCa bootstrap over variants", "percentile bootstrap over SNPs": "percentile bootstrap over variants"}
+_EAS_F = [("gencov0", "Zero covariance"), ("est", "Estimated from null variants"), ("unitvar", "Unit-variance correction"), ("literal", "Pearson, variants null for all exposures"),
+          ("cs-0.3", "Common correlation −0.3"), ("cs0", "Common correlation 0"), ("cs+0.3", "Common correlation +0.3")]
+for _col, _map in (("model", _EAS_MODEL), ("outcome", _EAS_OUT), ("estimator", _EAS_EST), ("ci_type", _EAS_CI)):
+    assert {r[_col] for r in _EAS23} <= set(_map), f"S{EAS_MVMR_TABLE}: mvmr_eas_hf.csv holds a {_col} the reader labels do not name: {sorted({r[_col] for r in _EAS23} - set(_map))}"
+assert {r["pcor"].replace(" [bootstrap]", "") for r in _EAS23} <= set(_EAS_COR), f"S{EAS_MVMR_TABLE}: mvmr_eas_hf.csv holds a sampling-correlation setting the reader labels do not name"
+_B23 = {int(float(r["B"])) for r in _EAS23 if r["ci_type"].startswith(("BCa", "percentile"))}
+assert _B23 == {2000}, f"S{EAS_MVMR_TABLE}: the bootstrap rows disagree on B: {_B23}"
+_B23 = _B23.pop()
+assert all(float(r["n_nonconv"]) == 0 for r in _EAS23 if r["ci_type"].startswith("BCa")), f"S{EAS_MVMR_TABLE}: a Q-minimisation bootstrap has non-converged fits, which the caption says there are none of"
+assert min(float(r["p"]) for r in _EAS23 if r["ci_type"].endswith("bootstrap over SNPs") and float(r["p"]) > 0) >= 2.0 / _B23 - 1e-12, f"S{EAS_MVMR_TABLE}: a bootstrap P is smaller than 2/B"
+_FLOOR23 = "<%g" % (2.0 / _B23)
+_prim = [r for r in _EAS23 if r["model"] == "primary"]
+_NSNP23 = {r["nsnp"] for r in _prim}
+assert len(_NSNP23) == 1, f"S{EAS_MVMR_TABLE}: the primary model's variant count is not one number"
+_NSNP23 = int(float(_NSNP23.pop()))
+_s6 = [r for r in _EAS23 if r["model"] == "S6_strict_clump" and r["exposure"] == "CAD" and r["estimator"] == "MVMR-IVW"]
+assert len(_s6) == 1 and float(_s6[0]["condF_est"]) < 10, f"S{EAS_MVMR_TABLE}: the caption says CAD is weakly instrumented under the stricter clumping (conditional F below 10)"
+_F6_CAD = float(_s6[0]["condF_est"])
+_bmi_iv = [r for r in _EAS23 if r["exposure"] == "BMI" and r["lo"] not in ("", "NA")]
+assert all(float(r["lo"]) > 0 for r in _bmi_iv), f"S{EAS_MVMR_TABLE}: a BMI interval does not exclude zero, but the note says all do"
+_N_BMI_IV = len(_bmi_iv)
+_ALL_MODEL_EXPO = {(r["model"], r["exposure"]): r for r in _EAS23 if r["exposure"] != "(intercept)"}
+assert {m for m, _ in _ALL_MODEL_EXPO} == set(_EAS_MODEL) and all({e for m2, e in _ALL_MODEL_EXPO if m2 == m} >= {"BMI", "CAD"} for m in _EAS_MODEL), f"S{EAS_MVMR_TABLE}: a model lacks its BMI or CAD rows (the two Biobank-Japan-only models have no T2D)"
+for _r in _ALL_MODEL_EXPO.values():
+    assert float(_r["condF_gencov0"]) == float(_r["condF_cs0"]), f"S{EAS_MVMR_TABLE}: zero covariance and a common correlation of 0 must give the same conditional F by construction"
+_MED23 = [r for r in _EAS23_MED if r["row"] == "zero correlation"]
+assert len(_MED23) == 1 and _MED23[0]["estimable"] == "False", f"S{EAS_MVMR_TABLE}: the East Asian CAD share is no longer recorded as not estimable"
+_MED23 = _MED23[0]
+assert float(_MED23["a"]) - 1.959964 * float(_MED23["se_a"]) < 0 < float(_MED23["a"]) + 1.959964 * float(_MED23["se_a"]), f"S{EAS_MVMR_TABLE}: the BMI to CAD interval excludes zero, so the share rule is met and the caption is wrong"
+assert float(_MED23["b"]) - 1.959964 * float(_MED23["se_b"]) > 0, f"S{EAS_MVMR_TABLE}: the CAD to heart-failure interval no longer excludes zero"
+
+
+def _p23(r):
+    if r["p"] in ("", "NA"):
+        return None
+    return _FLOOR23 if (r["ci_type"].endswith("bootstrap over SNPs") and float(r["p"]) == 0.0) else r["p"]
+
+
+_S23_ROWS = [dict(model=_EAS_MODEL[r["model"]], outcome=_EAS_OUT[r["outcome"]], exposure=("Intercept" if r["exposure"] == "(intercept)" else r["exposure"]), nsnp=r["nsnp"],
+                  estimator=_EAS_EST[r["estimator"]], cor=_EAS_COR[r["pcor"].replace(" [bootstrap]", "")], ci=_EAS_CI[r["ci_type"]],
+                  b=r["b"], se=r["se"], lo=r["lo"], hi=r["hi"], p=_p23(r)) for r in _EAS23]
+_S23_FROWS = [[_EAS_MODEL[m], e] + [r["condF_" + k] for k, _ in _EAS_F] for (m, e), r in _ALL_MODEL_EXPO.items()]
+_MM = lambda x, nd=1: ("%.*f" % (nd, x)).replace("-", "−")
+_S23_NOTE = (
+    "Estimates are log-odds of heart failure per SD of BMI and per unit of log-odds liability to CAD or T2D (OR = exp β). IVW and MVMR-Egger standard errors use multiplicative random effects, "
+    "φ = max(1, residual variance). MVMR-Egger orients variants on BMI, and its intercept tests directional pleiotropy. Q-minimisation uses the sampling correlation between exposures estimated from null variants "
+    "(|z| < 1 for each pair, corrected for that truncation). For the primary model, its 95% intervals are bias-corrected and accelerated (BCa) bootstrap intervals over variants "
+    f"(B = {_B23:,}, no non-converged fits), repeated with no correlation and with common correlations of −0.3 and +0.3, and MVMR-Egger also has a percentile bootstrap interval. "
+    "The other models give Q-minimisation point estimates. A bootstrap P is two-sided (twice the smaller tail fraction); "
+    f"{_FLOOR23} means no bootstrap estimate fell on the far side of zero. Conditional F is shown under seven covariance settings, two of which (zero covariance and a common correlation of 0) coincide by construction. "
+    f"All {_N_BMI_IV} BMI intervals exclude zero. The product-method CAD share is not interpreted: the prespecified rule requires both the BMI→CAD and the CAD→heart-failure intervals to exclude zero, "
+    f"and the BMI→CAD interval does not. For completeness, the share is {_MM(float(_MED23['prod_point']))}% ({_MM(float(_MED23['prod_lo']))} to {_MM(float(_MED23['prod_hi']))}%).")
+write_sheet(wb, _S23_SHEET,
+    f"Table S{EAS_MVMR_TABLE} | Prespecified East Asian multivariable MR of heart failure on BMI, conditional on CAD and T2D liability, with sensitivity models. "
+    "The analysis plan, gates and interpretation rules were pinned before the model's conditional estimates were computed, after the univariable East Asian estimates and the conditional instrument strengths under candidate clumping rules were known; the estimator of the sampling correlation between exposures "
+    "was chosen afterwards, and every correlation setting is reported. "
+    f"Primary model: Biobank Japan BMI and CAD instruments and AGEN T2D instruments, clumped jointly (r² < 0.01 within 10 Mb on a 1000 Genomes East Asian panel; {_NSNP23} variants), "
+    "against hospital-coded heart failure in TPMI (PheCode 428). TPMI shares no participants with Biobank Japan; AGEN includes two small Taiwanese studies, so the T2D coefficient may share a few participants with the outcome. "
+    "Each sensitivity model changes one thing. "
+    "Biobank Japan exposures only: T2D and its AGEN instruments are dropped, so no participant is shared with the outcome. "
+    "Biobank Japan heart-failure outcome (two models): the primary and the Biobank-Japan-only models refitted against Biobank Japan heart failure (Enzan 2025), which shares participants with the exposures. "
+    "T2D-associated BMI instruments removed: BMI instruments genome-wide significant for AGEN T2D are deleted, which addresses diabetes-linked variants in a hospital-based BMI GWAS. "
+    "Biobank Japan SBP and LDL instruments added to the instrument pool, as in the European five-trait specification; the model exposures stay BMI, CAD and T2D. "
+    f"Stricter clumping: r² < 0.001 within 10 Mb, as in the European analysis; CAD is weakly instrumented here (conditional F {_F6_CAD:.1f}).",
+    [("model", "Model", "str"), ("outcome", "Heart-failure outcome", "str"), ("exposure", "Exposure", "str"), ("nsnp", "nSNP", "int"),
+     ("estimator", "Estimator", "str"), ("cor", "Sampling correlation between exposures", "str"), ("ci", "Interval", "str"),
+     ("b", "β", "b"), ("se", "SE", "se"), ("lo", "95% interval, low", "b"), ("hi", "95% interval, high", "b"), ("p", "P", "p")],
+    _S23_ROWS,
+    blocks=[("Conditional F of each exposure under seven settings for the sampling covariance between exposures",
+             [("Model", "str"), ("Exposure", "str")] + [(lab, "b") for _, lab in _EAS_F], _S23_FROWS)],
+    note=_S23_NOTE)
+_S23_WS = wb[_S23_SHEET]
+for _col, _w in (("B", 34), ("C", 26), ("F", 22), ("G", 24), ("H", 12)):
+    _S23_WS.column_dimensions[_col].width = max(_S23_WS.column_dimensions[_col].width or 0, _w)
+
 # ---------- metadata (global rule 8) ----------
 wb.properties.creator = "Bertrand Chin-Ming Tan"
 wb.properties.lastModifiedBy = "Bertrand Chin-Ming Tan"
@@ -2152,6 +2537,9 @@ wb.properties.description = (
 # C103. The Contents sheet is the workbook's index; a hand-maintained index drifts from the book it
 # indexes and nothing noticed. Refuse to save a workbook whose data sheets and Contents rows disagree.
 _DATA_SHEETS = [s for s in wb.sheetnames if s != "Contents"]
+# A3.7: the East Asian multivariable table is APPENDED, so no existing table number moved and the ids stay 1..N (gate F37 [range basis]).
+_S_IDS = [int(re.match(r"S(\d+)", n).group(1)) for n in _DATA_SHEETS if re.match(r"S(\d+)", n)]
+assert EAS_MVMR_TABLE == max(i for i in _S_IDS if i != EAS_MVMR_TABLE) + 1 and sorted(set(_S_IDS)) == list(range(1, len(set(_S_IDS)) + 1)) and _DATA_SHEETS[-1] == _S23_SHEET,     "lib_package.EAS_MVMR_TABLE is not the next table number after the existing sheets, or the East Asian sheet is not the last sheet"
 _TOC_SHEETS = [t[0] for t in TOC]
 assert len(_TOC_SHEETS) == len(set(_TOC_SHEETS)), "Contents lists a sheet twice"
 _missing = [s for s in _DATA_SHEETS if s not in _TOC_SHEETS]
@@ -2166,10 +2554,12 @@ assert not _missing and not _extra, (
 # none (2026-09-28).
 def _sheet_text(name):
     return " ".join(str(c.value) for row in wb[name].iter_rows() for c in row if isinstance(c.value, str))
-assert "overlaps the Biobank Japan HF outcome" in _sheet_text("S17_HF_subtypes") \
+# A3.7: the S17 caption now spells the outcome 'heart-failure' (the Methods' own wording) instead of 'HF'.
+assert "overlaps the Biobank Japan heart-failure outcome" in _sheet_text("S17_HF_subtypes") \
     and _sheet_text("S17_HF_subtypes").lower().count("overlap") == 1, \
     "S14 cites S17's one overlap statement (the East Asian outcome component), which S17 no longer states alone"
-assert "shares UK Biobank with the CAD, HF and T2D outcomes" in _sheet_text("S18_WHRadjBMI"), \
+# 2026-10-26 (A5.1rf, M2): the S18 note now covers both WHR measures ("Both WHR measures share UK Biobank ..."), so the phrase is the plural-subject form.
+assert "share UK Biobank with the CAD, HF and T2D outcomes" in _sheet_text("S18_WHRadjBMI"), \
     "S14 cites S18 for the WHRadjBMI overlap, which S18 no longer states"
 assert "overlap" not in _sheet_text("S16_CAC_node").lower(), \
     "S14 says CAC exposure-outcome overlap was not assessed, but S16 now describes overlap"

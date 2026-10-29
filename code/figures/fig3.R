@@ -38,7 +38,8 @@ stopifnot(all(is.finite(asym$b)))
 asym$edge <- factor(asym$edge, levels=c("HF → CAD","CAD → HF"))
 asym$method <- factor(asym$method, levels=c("IVW","MR-Egger","Weighted median"))
 .fold <- max(c(.hc$ivw_b, .hc$egger_b, .hc$wm_b)) / min(c(.hc$ivw_b, .hc$egger_b, .hc$wm_b))
-.pfmt <- function(p) if (p < 0.01) sprintf("%.3f", p) else sprintf("%.2f", p)
+# A5.2 (2026-10-27, B14b): two significant figures, so Egger P = 0.0232 prints 0.023 (it printed 0.02 at two decimals). Plain geom_text, so no <sup> markup: assert p >= 0.01.
+.pfmt <- function(p) { stopifnot(p >= 0.01); rt_p(p, prefix = "", dec = NA) }
 lab3a <- data.frame(edge=factor(c("CAD → HF","HF → CAD"), levels=c("HF → CAD","CAD → HF")),
                     # two SHORT lines: a single long line overruns the panel and is clipped at both ends
                     # Round 10 (final audit): at vj=0.5 the CAD->HF note sat inside its own three dodged value
@@ -59,7 +60,8 @@ lab3a <- data.frame(edge=factor(c("CAD → HF","HF → CAD"), levels=c("HF → C
 pa <- ggplot(asym, aes(b, edge, colour=method, shape=method)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   geom_point(size=2.4, position=position_dodge(width=0.55)) +
-  geom_text(aes(label=sprintf("%.2f", b)), position=position_dodge(width=0.55), hjust=-0.3, vjust=0.4,
+# 2026-10-21 (v4.8 A3.0): negatives print with a true minus (fmt_minus, fig_setup.R); the digits are unchanged.
+  geom_text(aes(label=fmt_minus(sprintf("%.2f", b))), position=position_dodge(width=0.55), hjust=-0.3, vjust=0.4,
             size=ANNOT, show.legend=FALSE) +
   geom_text(data=lab3a, aes(x=x, y=edge, label=txt, vjust=vj), inherit.aes=FALSE, hjust=1,
             size=ANNOT, colour="grey30", lineheight=0.95, show.legend=FALSE) +
@@ -152,8 +154,9 @@ sl5$estimator <- factor(sl5$estimator, levels=rev(PANEL_EST))
 stopifnot(!any(is.na(sl5$estimator)))
 sl5$sig <- ifelse(sl5$p < 0.05, "P < 0.05", "n.s.")
 ic5 <- h5[h5$estimator == "Egger intercept", ]
-ic5$lab <- sprintf("Egger intercept P=%s",
-                   ifelse(ic5$p < 0.01, sprintf("%.3f", ic5$p), sprintf("%.2f", ic5$p)))
+# A5.2 (2026-10-27, B14b): rt_p, two significant figures (0.00329 -> 3.3 x 10^-3, as the legend and Results print it; 0.924 -> 0.92). The exponent is <sup> markup
+# (Arial has no U+207B), so the note is drawn with geom_richtext below, not geom_label.
+ic5$lab <- paste0("Egger intercept ", rt_p(ic5$p, prefix = "P=", dec = NA, sig = 2))
 stopifnot(min(sl5$lo) > -0.33)   # the x range below shows every interval whole
 pd <- ggplot(sl5, aes(b, estimator, colour=edge, shape=sig)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
@@ -162,7 +165,7 @@ pd <- ggplot(sl5, aes(b, estimator, colour=edge, shape=sig)) +
   # now drawn first, so the intervals and markers sit on top of it.
   # Annotation rule (2026-09-25): at 7 pt the note's "P" rose into the weighted-mode marker above it (0.5 pt). It
   # moves down (y 0.60 -> 0.43) and the facets get more room below (expand 0.85 -> 1.05) so its descenders stay inside.
-  geom_label(data=ic5, aes(x=-0.31, y=0.43, label=lab), inherit.aes=FALSE, fill="white", border.colour=NA,
+  ggtext::geom_richtext(data=ic5, aes(x=-0.31, y=0.43, label=lab), inherit.aes=FALSE, fill="white", label.colour=NA,
              label.padding=grid::unit(0.5, "pt"), label.r=grid::unit(0, "pt"),
              hjust=0, size=ANNOT, colour="grey35", show.legend=FALSE) +
   geom_errorbar(aes(xmin=lo, xmax=hi), width=0, linewidth=0.5, orientation="y") +
@@ -201,15 +204,15 @@ stopifnot(is.finite(.ldl_dir), is.finite(.hdl_dir), is.finite(.hdl_marg))
 stopifnot(length(.z_ldl) == 1, length(.z_hdl) == 1)
 sp <- data.frame(edge=c("LDL→CAD\n(positive-control\nassociation)","HDL→CAD\n(correlated-marker\nnegative control)"),
                  z=c(.z_ldl, .z_hdl),
-                 mvmr=c(sprintf("direct %+.2f (robust)", .ldl_dir),
-                        sprintf("attenuates
-%.2f→%.2f", .hdl_marg, .hdl_dir)),
+                 mvmr=c(fmt_minus(sprintf("direct %+.2f (robust)", .ldl_dir)),
+                        fmt_minus(sprintf("attenuates
+%.2f→%.2f", .hdl_marg, .hdl_dir))),
                  # Final check (2026-09-25): HDL was coloured "sharing favoured" (its EXPECTED verdict), but CAUSE
                  # favoured the causal model (z past -1.96), which is the point of the panel; the colour now follows
                  # the verdict, as panel b and the shared key define it.
                  kind=NA)
 sp$kind <- ifelse(sp$z < -1.96, "causal model favoured", "sharing model favoured")
-sp$hj <- c(0, 1)   # grow AWAY from the nearer edge: LDL rightwards, HDL leftwards (round 8)
+sp$hj <- c(0.3, 1)   # round 8: grow away from the nearer edge; A3.3: LDL note pulled left (0 -> 0.3) to clear the threshold line
 # 2026-09-17: at hjust=0 the one-line HDL label needed ~305 pt against a 277 pt clip, so the PDF
 # DREW "attenuates -0.31→-0.16" while the page SHOWED "attenuates -0". A content-stream grep
 # passes on that; only a clip-aware read catches it. Breaking the label in two keeps the anchor
@@ -220,14 +223,19 @@ sp$edge <- factor(sp$edge, levels=rev(sp$edge))
 # labels cannot all sit clear of the line; moving them (tried) clipped or stacked them. The v4.5 positions are
 # therefore kept, the LDL z label is nudged off the axis (hjust 0.46), and the three labels the line crosses are
 # drawn on a borderless white box, so the dashed line stops behind the text. geom_label justifies against its box, not its text, so the two boxed row labels carry their own vjust, calibrated to the v4.5 text positions.
-sp$chj <- c(0.46, 0.5)                    # rows: 1 = LDL, 2 = HDL
+# 2026-10-22 (v4.8 A3.3, approved fix D10): the dashed threshold line (x = -1.96, just right of the HDL point) must run
+# through NO text. The white boxes only hid it behind the words; the line was still drawn across them. Labels move, data do not:
+# the LDL row's "direct ..." note is centred nearer its point (hj 0.3, ends left of the line); the HDL z label is right-aligned
+# at its point (chj 1, grows leftwards, away from the line); the threshold caption sits LEFT of the line (hjust 1, x -2.16).
+# tools/mutate_a30.py group L reads the rendered PDF and asserts that no text box meets the line.
+sp$chj <- c(0.46, 1)                      # rows: 1 = LDL, 2 = HDL
 .lab_box <- function(...) geom_label(..., fill="white", border.colour=NA, label.padding=grid::unit(0.5, "pt"),
                                      label.r=grid::unit(0, "pt"), show.legend=FALSE)
 pe <- ggplot(sp, aes(z, edge, colour=kind)) +
   geom_vline(xintercept=-1.96, linetype="dashed", colour="grey60", linewidth=0.3) +
-  geom_text(data=sp[1, ], aes(label=sprintf("CAUSE z=%.2f", z), hjust=chj), vjust=-1.1, size=ANNOT,
+  geom_text(data=sp[1, ], aes(label=fmt_minus(sprintf("CAUSE z=%.2f", z)), hjust=chj), vjust=-1.1, size=ANNOT,
             colour="black", show.legend=FALSE) +
-  .lab_box(data=sp[2, ], aes(label=sprintf("CAUSE z=%.2f", z), hjust=chj), vjust=-0.2, size=ANNOT, colour="black") +
+  .lab_box(data=sp[2, ], aes(label=fmt_minus(sprintf("CAUSE z=%.2f", z)), hjust=chj), vjust=-0.2, size=ANNOT, colour="black") +
   # 2026-07-26 (round-4 Tier 1): centred on the point, the LDL label ran off the LEFT edge and
   # rendered as "irect +0.50 (robust)"; left-aligning both then pushed the HDL label off the RIGHT.
   # The anchor is therefore chosen per point - grow away from the nearer edge.
@@ -238,7 +246,7 @@ pe <- ggplot(sp, aes(z, edge, colour=kind)) +
   scale_colour_manual(values=c("causal model favoured"=CAUSAL_COL,"sharing model favoured"=SHARING_COL),
                       breaks=c("causal model favoured","sharing model favoured"),
                       labels=c("causal favoured","sharing favoured"), name=NULL, guide="none") +
-  annotate("label", x=-1.96, y=2.72, label="causal-model\nthreshold", size=ANNOT, colour="grey55", lineheight=0.95,
+  annotate("label", x=-2.16, y=2.72, hjust=1, label="causal-model\nthreshold", size=ANNOT, colour="grey55", lineheight=0.95,
            fill="white", border.colour=NA, label.padding=grid::unit(0.5, "pt"), label.r=grid::unit(0, "pt")) +
   labs(x="CAUSE Δ-ELPD z", y=NULL,
        title="CAUSE favours the causal model for a confounded marker (HDL)") +
