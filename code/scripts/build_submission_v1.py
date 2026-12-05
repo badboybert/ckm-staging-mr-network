@@ -49,12 +49,16 @@ RES = os.path.join(BASE, "results")
 # clear-and-rebuild block below can only ever empty the directory of the version being cut.
 # 2026-10-21 (v4.8 A1d): PKG_VERSION v4.7 -> v4.8. The v4.7 folder stays on disk, frozen (sealed by history/v4.7_seal, H5-H7),
 # as the previous record; PREV_PKG names it so no AUTHOR_TODO line has to hard-code a package name.
-PKG_VERSION = "v4.8"   # revision of v4.7 (collaborator comments); v4.7 is kept on disk as the previous record
-PREV_PKG = "v4.7"
+# 2026-11-11 (release v1.2.6): PKG_VERSION v4.8 -> v4.9, at the author's request, for the SBP-source sensitivity
+# analysis and an added co-author. The v4.8 folder is the shipped record again (re-extracted from its upload zip)
+# and is sealed by history/v4.8_seal (verify_all.py H10-H12).
+# 2026-11-21: PKG_VERSION v4.9 -> v4.10, a revision of v4.9; the v4.9 folder and its zip stay on disk unchanged.
+PKG_VERSION = "v4.10"   # revision of v4.9
+PREV_PKG = "v4.9"
 # 2026-10-21 (v4.8 A1d): the CKM Collection's submission deadline, read from the live collection page
-# (https://link.springer.com/collections/gjhehbfaah, <date datetime="2027-02-23">) on 2026-10-21. v4.7 typed 23 November
-# 2026, a date the page no longer shows. One typed value, used in AUTHOR_TODO only.
-COLLECTION_DEADLINE = "23 February 2027"
+# (https://link.springer.com/collections/gjhehbfaah). On 2026-10-21 it showed 23 February 2027; on 2026-11-23 it showed 21 May 2027,
+# the value below. v4.7 typed 23 November 2026, a date the page no longer shows. One typed value, used in AUTHOR_TODO only.
+COLLECTION_DEADLINE = "21 May 2027"
 PKG = os.path.join(ROOT, f"submission package {PKG_VERSION}")
 # Deposit identifiers and the release the statements name: ONE source, manifest/DEPOSIT.json.
 DEP = json.load(open(os.path.join(BASE, "manifest", "DEPOSIT.json"), encoding="utf-8"))
@@ -484,8 +488,10 @@ require(_n_auth >= 2 and len(_tp_orcids) == _n_auth,
         f"title page 'Author details': {_n_auth} authors parsed, {len(_tp_orcids)} distinct ORCIDs")
 _tp_gives = ("every author's degrees and ORCID" if _n_deg == _n_auth else
              f"every author's ORCID and the degrees of {_n_deg} of the {_n_auth} authors")
+# 2026-11-14 (found in review): there are two corresponding authors since the authorship change, so the author whose ORCID the
+# manuscript prints is named rather than called "the corresponding author".
 _ms_gives = ("none of them" if not _ms_orcids else
-             "only the corresponding author's" if len(_ms_orcids) == 1 else
+             f"only {[_a[0].strip() for _a in _authors if _a[2] in _ms_orcids][0]}'s" if len(_ms_orcids) == 1 else
              "all of them" if _ms_orcids == _tp_orcids else f"{len(_ms_orcids)} of the {_n_auth} ORCIDs")
 _TP_ROW = (f"as is; it gives {_tp_gives}, and the manuscript .docx gives {_ms_gives} "
            f"(or enter them in the portal author fields instead)")
@@ -576,7 +582,16 @@ embedded = 0
 for i in range(1, n_supp + 1):
     img = os.path.join(FIG, f"SupplFig{i}.png")
     if os.path.exists(img):
-        si.add_picture(img, width=Inches(6.5))
+        _shp = si.add_picture(img, width=Inches(6.5))
+        # 2026-11-25: every figure prints at the full 6.5-inch width. The height cap of 2026-11-23 (panel1123 D2) is removed: it printed
+        # S6 at 59% of that width (smallest text 3.2 pt) and S9 at 88%. Where an image and its legend are taller than the page (S6, S9),
+        # Word puts the legend at the top of the next page; so that no legend sits above the next figure's image (the S9 legend once sat
+        # above the S10 image), every figure after the first starts a new page. The image itself must fit the page.
+        _sec = si.sections[-1]
+        require(_shp.height <= _sec.page_height - _sec.top_margin - _sec.bottom_margin,
+                f"Supplementary Figure S{i} is taller than the page at 6.5 inches wide")
+        if embedded:
+            si.paragraphs[-1].paragraph_format.page_break_before = True
         si.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
         # Round 8 (figure addendum): bind the image to the legend that follows it. They are separate
         # paragraphs, so Word was free to break between them - S6 and S7 split, and the last page
@@ -737,6 +752,64 @@ lines += ["## Reading note",
           " carry the T2D mediated fraction as a point value because the computation produces one. The",
           "paper reports the T2D fraction as an interval only, because it is too dependent on the unidentified",
           "instrument covariance to reduce to a point value (Results; Figure 2 legend).", ""]
+# 2026-11-23 (panel1123 D3): the multivariable IVW P values in these files are the fitted regression's (t distribution); the text prints
+# two-sided normal-theory values (Methods). Both example values are read from the shipped files here, never typed.
+_PT = ["fig2_mediation.csv", "mediation_noukb.csv", "mvmr_cascade.csv", "mvmr_robust.csv", "mvmr_robust_v48.csv", "mvmr_hf_noukb.csv",
+       "mvmr_apob.csv", "mvmr_lipid_fulldensity.csv"]   # 2026-11-23 (fix1123c m3): the last two were missing
+require(all(_f in resolved for _f in _PT), f"a file the P-value reading note names is not shipped: {[_f for _f in _PT if _f not in resolved]}")
+# 2026-11-23 (fix1123c m3): the list is CHECKED, not trusted. Every shipped CSV whose multivariable IVW P (direct_p beside
+# direct_b/direct_se, or the MVMR-IVW rows of b/se/p) exceeds the two-sided normal-theory P of its estimate and SE (log10 > 0.02)
+# must be named; the two named files without an SE column (fig2_mediation.csv, mvmr_robust.csv) carry mvmr_cascade.csv's values.
+import math as _math
+_pt_scan, _pt_found = 0, set()
+for _fn in sorted(resolved):
+    if not _fn.endswith(".csv") or not os.path.exists(os.path.join(sd, _fn)):
+        continue
+    _pt_scan += 1
+    _rows = list(csv.DictReader(open(os.path.join(sd, _fn), encoding="utf-8")))
+    _cols = set(_rows[0]) if _rows else set()
+    if {"direct_b", "direct_se", "direct_p"} <= _cols:
+        _trip = [(_r["direct_b"], _r["direct_se"], _r["direct_p"]) for _r in _rows]
+    elif {"estimator", "b", "se", "p"} <= _cols:
+        _trip = [(_r["b"], _r["se"], _r["p"]) for _r in _rows if _r["estimator"] == "MVMR-IVW"]
+    else:
+        continue
+    for _b, _s, _p in _trip:
+        try:
+            _bv, _sv, _pv = float(_b), float(_s), float(_p)
+        except ValueError:
+            continue
+        _pnv = _math.erfc(abs(_bv / _sv) / _math.sqrt(2)) if _sv > 0 else 0.0
+        if _pv > 0 and _pnv > 0 and _math.log10(_pv) - _math.log10(_pnv) > 0.02:
+            _pt_found.add(_fn)
+            break
+require(_pt_scan >= 50, f"the P-convention scan read only {_pt_scan} source-data CSVs")
+require(_pt_found == set(_PT) - {"fig2_mediation.csv", "mvmr_robust.csv"},
+        f"the P-value reading note's file list disagrees with the shipped CSVs: unnamed {sorted(_pt_found - set(_PT))}, "
+        f"named but conventional {sorted(set(_PT) - _pt_found - {'fig2_mediation.csv', 'mvmr_robust.csv'})}")
+def _sci(x):
+    _m, _e = f"{x:.1e}".split("e")
+    _sup = str.maketrans("-0123456789", "\u207b\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079")
+    return f"{_m} \u00d7 10{str(int(_e)).translate(_sup)}"
+_f2 = {_r["exposure"]: _r for _r in csv.DictReader(open(os.path.join(sd, "fig2_mediation.csv"), encoding="utf-8"))}
+_casc = [_r for _r in csv.DictReader(open(os.path.join(sd, "mvmr_cascade.csv"), encoding="utf-8"))
+         if _r["exposure"] == "BMI" and _r["outcome"] == "HF" and f"{float(_r['direct_p']):.3g}" == f"{float(_f2['BMI']['direct_p']):.3g}"]
+require(len(_casc) == 1, "the BMI direct-effect fit of fig2_mediation.csv is not one row of mvmr_cascade.csv")
+if len(_casc) == 1:
+    import math as _math
+    _z = float(_casc[0]["direct_b"]) / float(_casc[0]["direct_se"])
+    _pn = _math.erfc(abs(_z) / _math.sqrt(2))
+    lines += ["In " + ", ".join(f"`{_f}`" for _f in _PT[:-1]) + f" and `{_PT[-1]}`, the multivariable IVW *P* values are those of the fitted",
+              "regression (t distribution). The paper prints two-sided normal-theory *P* values computed from each estimate and its",
+              "standard error (Methods), so the two can differ, most for very small values: for BMI's direct effect on heart failure",
+              f"the text prints {_sci(_pn)} and the files carry {_sci(float(_f2['BMI']['direct_p']))}.", ""]
+# 2026-11-23 (panel1123 D7): the superseded edge-level staging bootstrap still ships beside the node bootstrap the paper reports.
+if "fig1_bootstrap.csv" in resolved and "fig1_bootstrap_v48.csv" in resolved:
+    _bo = {_r["stat"]: _r["value"] for _r in csv.DictReader(open(os.path.join(sd, "fig1_bootstrap.csv"), encoding="utf-8"))}
+    _bn = {_r["stat"]: _r["value"] for _r in csv.DictReader(open(os.path.join(sd, "fig1_bootstrap_v48.csv"), encoding="utf-8"))}
+    lines += [f"`fig1_bootstrap.csv` holds an earlier bootstrap of the staging concordance that resampled edges ({_bo['ci_lo']}\u2013{_bo['ci_hi']}),",
+              f"which the paper no longer reports; the interval it reports resamples nodes and is in `fig1_bootstrap_v48.csv`",
+              f"({_bn['ci_lo']}\u2013{_bn['ci_hi']}).", ""]
 _sdm_txt = "\n".join(lines)
 # Reader-facing: the manifest may name its CSVs, and nothing of the build tree.
 _sdm_bad = re.findall(r"05_source_data|scripts/|figures/|results/|data/|[\w-]+\.(?:py|R|sh)\b|CKM Paper|"
@@ -848,6 +921,41 @@ require("so no new ethics approval or participant consent was required" in " ".j
         "AUTHOR_TODO Done line records")
 _upload_list = "; ".join(f"`{os.path.basename(p)}` as `{n}`" for p, n in
                          sorted(LP.UPLOAD_NAMES.items(), key=lambda kv: LP.additional_file_number(kv[0])))
+# 2026-11-11 (release v1.2.6; the item deferred at v1.2.5): the co-authors' written confirmations. The co-authors are
+# derived from the title page's "Author details": every author except the one whose ORCID the manuscript prints, which is
+# the corresponding author's alone. A confirmation is listed only when the corresponding author reports it (dated).
+# 2026-11-14: Wang's first confirmation predated the authorship change of that day; the corresponding author reported the same
+# day that Wang has reconfirmed the changed version, so the record gives both dates.
+# 2026-11-20: open items added for the portal competing-interests field and the co-authors' review of the graphical abstract;
+# S.F.'s affiliations were settled the same day (3 and 9); the confirmations must cover the text of 2026-11-20.
+# 2026-12-04 (fix1204): the corresponding author reported every co-author's confirmation.
+_CONFIRMED = (("Son Tung Nguyen", "reported 2026-12-04"), ("Nhan Nguyen", "reported 2026-12-04"),
+              ("Trang Huyen Nguyen", "reported 2026-12-04"), ("Ko-Ting Chen", "reported 2026-12-04"),
+              ("Chao-Yung Wang", "2026-11-11; reconfirmed 2026-11-14 after the change of author order, affiliation numbers and "
+                                 "corresponding authors; reported again 2026-12-04"),
+              ("Segun Fatumo", "reported 2026-12-04"))
+_co = [_a[0].strip() for _a in _authors if _a[2] not in _ms_orcids]
+require(len(_ms_orcids) == 1 and len(_co) == _n_auth - 1 >= 2,
+        f"AUTHOR_TODO: cannot tell the corresponding author from the co-authors (manuscript ORCIDs {sorted(_ms_orcids)}, "
+        f"{len(_co)} co-authors of {_n_auth})")
+require(all(_nm in _co for _nm, _d in _CONFIRMED), f"AUTHOR_TODO: a recorded confirmation names a non-co-author: {_CONFIRMED}")
+# 2026-12-05 (fix1204): the request to send the December changes leads the item, so the item cannot be read as done.
+_confirm_item = (
+    "- [ ] **Co-authors' written confirmations.** Open: send the text changes of 2026-12-04 and 2026-12-05 (sections\n"
+    f"      listed below) to all {len(_co)} co-authors and record each one's written approval of them here. Before upload, also\n"
+    "      hold each co-author's written confirmation\n"
+    "      of authorship and author order, degree, affiliations, contribution role, competing interests\n"
+    "      (including any concurrent employment), funding and approval of the submitted text, including the\n"
+    "      large-language-model disclosure, which was revised on 2026-11-12 and again on 2026-11-21. The co-authors\n"
+    f"      are {', '.join(_co[:-1])} and {_co[-1]}. Reported to date by the corresponding author:\n"
+    f"      {'; '.join(f'{_nm} ({_d})' for _nm, _d in _CONFIRMED)}. Record each further confirmation here.\n"
+    "      The text, the competing interests, N.N.'s contribution roles and S.F.'s address and affiliations changed on 2026-11-20,\n"
+    "      the text again on 2026-11-21 and 2026-11-22, the Funding statement (S.F.'s UKRI/MRC grant) on 2026-11-22, and the\n"
+    "      text again on 2026-11-23, 2026-11-24 and 2026-11-26. The text changed again on 2026-12-04 and 2026-12-05, after the\n"
+    "      confirmations reported on 2026-12-04 (Methods, Discussion, Figure 1 legend, STROBE-MR items 9b and 15, Research\n"
+    "      Insights). Every confirmation, including those above, must cover the version to be\n"
+    "      submitted and confirm together the author order, the equal first authorship, both corresponding authors and each\n"
+    "      author's contribution roles.")
 todo = f"""# Author to-do before submission — CKM Paper 4
 
 Everything below needs an action, information or a decision that only the authors can supply.
@@ -860,14 +968,18 @@ Everything below needs an action, information or a decision that only the author
       and ORCIDs in the portal author fields: the title page gives {_tp_gives}, and the manuscript
       .docx gives {_ms_gives}. Check that the portal lists exactly {len(LP.UPLOAD_NAMES)} additional
       files, in that order.
+- [ ] **Portal competing-interests field.** Enter the "Competing interests" statement of DECLARATIONS.docx
+      in the portal field word for word.
 - [ ] **Journal collection.** Submit to the collection "Cardiovascular-Kidney-Metabolic (CKM)
       Syndrome: Risk Stratification, Prognostic Implications and Therapeutic Innovation" (submission
       deadline {COLLECTION_DEADLINE}). The cover letter names it; select it in Snapp if the submission form
       asks.
-- [ ] **Graphical abstract.** Upload `03_main_figures/GraphicalAbstract.png` in the figures slot; the
-      journal accepts JPEG, PNG or SVG for the graphical abstract, not PDF.
+- [ ] **Graphical abstract.** Show `03_main_figures/GraphicalAbstract.png` to N.N. and S.F. before upload,
+      and rebuild it only if they ask. Then upload it in the figures slot; the journal
+      accepts JPEG, PNG or SVG for the graphical abstract, not PDF.
 - [ ] **Portal PDF check.** Inspect the portal-generated PDF at 100% zoom: the Abstract, Table 1,
       Figures 2 and 4, Supplementary Figure S6, the Declarations and every link.
+{_confirm_item}
 - [ ] **Author approval.** All authors approve the exact portal-generated PDF, and no file from {PREV_PKG}
       or an earlier package is selected in the portal.
 - [ ] **Reviewer suggestions.** Enter any suggested or excluded reviewers in the Snapp reviewer fields,
@@ -876,7 +988,8 @@ Everything below needs an action, information or a decision that only the author
       that COVER_LETTER.docx and COVER_LETTER.md stay the same text.
 - [ ] **Reference re-check.** On the upload day, re-check every entry of the reference list against
       PubMed or Crossref (title, first author, year, journal, volume, pages), and check that the
-      portal's bibliographic export matches the manuscript's numbered list.
+      portal's bibliographic export matches the manuscript's numbered list. Lu et al. 2026
+      (online 2026-10-27) still had no volume, article number or PMID on 2026-11-12: add them if assigned.
 - [ ] **Submission date.** The cover letter is dated with the day the package was assembled
       ({date.today().isoformat()}). If the upload day is not the build day, rebuild on the upload day,
       which also writes a new manifest and a new archive.
@@ -886,10 +999,13 @@ Everything below needs an action, information or a decision that only the author
       written: the statistics are available from the respective consortia under their data-access
       policies, and TPMI is cited via its cohort-descriptor paper (Yang HC et al., Nature
       2025;648:117-127). DECLARATIONS.docx and Supplementary Table S1.
-- [x] Large-language-model disclosure CONFIRMED by the authors (2026-09-23), unchanged as written:
-      Methods, "Software and reproducibility", naming the three roles the assistance took and
-      affirming that the authors made every analytic and interpretive decision, verified all outputs
-      and take full responsibility. Cardiovascular Diabetology requires the statement in Methods.
+- [x] Large-language-model disclosure CONFIRMED by the authors (2026-09-23) as then written; it was
+      revised on 2026-11-12 and again on 2026-11-21 and is to be reconfirmed under "Co-authors' written
+      confirmations":
+      Methods, "Software and reproducibility", naming both tools and the three roles the assistance
+      took, and stating that the authors specified the analyses, verified the outputs, approved the
+      final manuscript and figures, and take responsibility for the work. Cardiovascular Diabetology
+      requires the statement in Methods.
 - [x] KoGES per-variant deposit CONFIRMED by the corresponding author (2026-09-28): the {_PV_N} per-SNP
       Wald ratios and their SEs at 3 dp, unchanged from the v4.6 source data and already public in
       deposit {DEP['version']}, may be deposited as `results/{_PV_FILE}` and shipped in
@@ -914,7 +1030,7 @@ Everything below needs an action, information or a decision that only the author
       Discussion {F['word_counts']['DISCUSSION']:,}, Conclusions {F['word_counts']['CONCLUSIONS']:,}).
       Cardiovascular Diabetology sets no main-text limit for Research articles, so no trim is needed.
 - [x] Graphical abstract (920 x 300 px, caption baked in) and the Research Insights table are built
-      and included; both are journal-specific items, not author decisions.
+      and included; the graphical abstract still goes to the co-authors before upload (Required, above).
 
 - [x] Conceptual-panel redraw (Figure 1b staged DAG, Figure 2a cartoon) NOT pursued: the art style
       is left as it is unless the editor asks (figures/BIORENDER_SPEC.md is kept if one does).
@@ -973,6 +1089,7 @@ abs_w = F["abstract_full_words"]
 # openRxiv (the organisation that now registers the bioRxiv/medRxiv DOIs), and the work's Crossref record is type posted-content, institution medRxiv, subtype preprint.
 _NOPM_KIND = {"10.1101": ("preprint", "Crossref"),                    # Cold Spring Harbor Laboratory: bioRxiv / medRxiv
               "10.64898": ("preprint", "Crossref"),                   # openRxiv: bioRxiv / medRxiv from 2026
+              "10.1186": ("online-first article", "Crossref"),        # BioMed Central; 2026-11-12: Lu 2026 (Cardiovasc Diabetol, online 2026-10-27, no PubMed record yet)
               "10.5281": ("software/data deposit", "DataCite")}       # Zenodo
 _n_pm = sum(1 for k in VAN_ORDER if VAN.has_pmid(VAN_MASTER[k]))
 _nopm = {}
@@ -1037,7 +1154,7 @@ _deposit_line = (f"The Declarations, the Methods, STROBE-MR item 19 and the cove
 readme = f"""# Submission package {PKG_VERSION} — CKM Paper 4
 
 **Title:** {TITLE}
-**Corresponding author:** Bertrand Chin-Ming Tan, PhD (btan@mail.cgu.edu.tw), ORCID 0000-0002-2218-7115.
+**Corresponding authors:** Bertrand Chin-Ming Tan, PhD (btan@mail.cgu.edu.tw), ORCID 0000-0002-2218-7115; Segun Fatumo, PhD (s.fatumo@qmul.ac.uk), ORCID 0000-0003-4525-3362.
 **Target journal (primary):** Cardiovascular Diabetology; thematic alternatives JAHA and
 Circulation: Genomic and Precision Medicine.
 **Assembled:** {date.today().isoformat()} by `independent_build/scripts/build_submission_v1.py`.
@@ -1100,7 +1217,7 @@ order by first appearance, and the abstract is {ABS_WORD_RULE} words by Microsof
 count (whitespace-separated, standalone operators excluded) is {abs_w}. verify_word measures Word's own count of the shipped .docx against the journal's
 350-word limit (check W4a) and requires it to equal the number stated here (check W4d).
 `_author_todo/AUTHOR_TODO.md` is the authoritative list of outstanding work; its open items are:
-{'; '.join(t.lower() for t in TODO_OPEN)}. {_deposit_line}
+{'; '.join(t[:1].lower() + t[1:] for t in TODO_OPEN)}. {_deposit_line}
 
 ## What goes to the journal
 Upload these files, and only these. The package keeps its descriptive file names; the

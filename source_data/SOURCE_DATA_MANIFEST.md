@@ -42,3 +42,12 @@ which are not redistributed.
 `fig2_mediation.csv` and `mediation_covariance_sensitivity.csv` carry the T2D mediated fraction as a point value because the computation produces one. The
 paper reports the T2D fraction as an interval only, because it is too dependent on the unidentified
 instrument covariance to reduce to a point value (Results; Figure 2 legend).
+
+In `fig2_mediation.csv`, `mediation_noukb.csv`, `mvmr_cascade.csv`, `mvmr_robust.csv`, `mvmr_robust_v48.csv`, `mvmr_hf_noukb.csv`, `mvmr_apob.csv` and `mvmr_lipid_fulldensity.csv`, the multivariable IVW *P* values are those of the fitted
+regression (t distribution). The paper prints two-sided normal-theory *P* values computed from each estimate and its
+standard error (Methods), so the two can differ, most for very small values: for BMI's direct effect on heart failure
+the text prints 2.7 × 10⁻⁴⁰ and the files carry 1.3 × 10⁻³¹.
+
+`fig1_bootstrap.csv` holds an earlier bootstrap of the staging concordance that resampled edges (0.815–1.0),
+which the paper no longer reports; the interval it reports resamples nodes and is in `fig1_bootstrap_v48.csv`
+(0.775–1.000).

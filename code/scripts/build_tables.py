@@ -374,7 +374,7 @@ def build_rows():
             f"OR {o8} per SD of SBP (95% CI {lo8}\u2013{hi8}; *P* = {p2(val('Q8', 'ivw_p'))}; {int(val('Q8', 'nsnp'))} Biobank Japan instruments, TPMI CKD). "
             f"It did not differ detectably from earlier estimates in Biobank Japan (z = {fz(zb)}) or China Kadoorie Biobank (z = {fz(zc)}) "
             f"but exceeded the J-Kidney-Biobank/ToMMo estimate (z = {fz(z_pub)}; {fz(z_conv)} after conversion from the risk-difference scale that estimate appears to use). "
-            f"Europe: {eur[0]} ({eur[1]}\u2013{eur[2]}), and {o9} ({lo9}\u2013{hi9}) for a published European instrument set re-derived on the same scale (Figure 4c; Supplementary Table S13b)",
+            f"Europe: {eur[0]} ({eur[1]}\u2013{eur[2]}; Supplementary Table S13b), and {o9} ({lo9}\u2013{hi9}) for a published European instrument set re-derived on the same scale (Figure 4c)",  # 2026-11-23 (panel1123 T2): S13b holds the CKDGen estimate, not the re-derived 1.20
             "Hospital-coded outcome (PheCode 585.3), so creatinine testing prompted by a hypertension diagnosis could contribute. "
             f"Passes false-discovery-rate control but not Bonferroni across {len(net)} zero-overlap edges. "
             "The edge was emphasised after the East Asian estimates were seen. "

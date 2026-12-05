@@ -58,8 +58,8 @@ GLOSSES = {
     "HFpEF":     "heart failure with preserved ejection fraction",
     "HFrEF":     "heart failure with reduced ejection fraction",
     "SBP":       "systolic blood pressure",
-    "LDL":       "low-density-lipoprotein cholesterol",
-    "HDL":       "high-density-lipoprotein cholesterol",
+    "LDL":       "low-density lipoprotein",   # 2026-11-23 (fix1123c m2): the text defines "low-density-lipoprotein (LDL) cholesterol"
+    "HDL":       "high-density lipoprotein",  # 2026-11-23 (fix1123c m2): the text defines "high-density-lipoprotein (HDL) cholesterol"
     "TG":        "triglycerides",
     "TC":        "total cholesterol",
     "HbA1c":     "glycated haemoglobin",
@@ -88,13 +88,19 @@ GLOSSES = {
     "CrI":       "credible interval",
     "FDR":       "false discovery rate",
     "DAG":       "directed acyclic graph",
-    "STROBE-MR": "Strengthening the Reporting of Observational Studies in Epidemiology — "
-                 "Mendelian Randomization",
+    # 2026-11-23 (panel1123 T10): the journal asks for every abbreviation the text uses; OR, SE and HR were ignored as statistics.
+    "OR":        "odds ratio",
+    "SE":        "standard error",
+    "HR":        "hazard ratio",
+    "STROBE-MR": "Strengthening the Reporting of Observational Studies in Epidemiology using "
+                 "Mendelian Randomization",   # 2026-11-23: as the Methods now expand it
     # ---- ancestry codes ----
     "EUR":       "European ancestry",
     "EAS":       "East Asian ancestry",
     # ---- organisations, cohorts and consortia ----
     "AHA":       "American Heart Association",
+    "PREVENT":   "Predicting Risk of cardiovascular disease EVENTs",   # 2026-11-23 (panel1123 T10)
+    "SAIGE":     "Scalable and Accurate Implementation of GEneralized mixed model",   # 2026-11-23 (fix1123c m2): a software name, expanded at first use
     "ACC":       "American College of Cardiology",
     "ADA":       "American Diabetes Association",
     "ASN":       "American Society of Nephrology",
@@ -142,7 +148,7 @@ NOT_ABBREV = {
 IGNORE_RE = [
     re.compile(r"^S\d+[a-z]?$"),              # Supplementary Table/Figure references
     re.compile(r"^(II|III|IV|VI|VII|IX|XI)$"),
-    re.compile(r"^(P|Q|F|R2|Z|N|SE|OR|HR|RR|NA|ID|DOI|PMID|URL|CSV|PDF|PNG|XLSX)$"),
+    re.compile(r"^(P|Q|F|R2|Z|N|RR|NA|ID|DOI|PMID|URL|CSV|PDF|PNG|XLSX)$"),   # 2026-11-23: SE, OR and HR are listed (GLOSSES)
     re.compile(r"-(versus|vs|to|and|adjusted|free|level|wide|strict|matched|specific|restricted)-",
                re.I),                          # hyphenated compounds, not acronyms
     re.compile(r"^Per-"), re.compile(r"^Non-"), re.compile(r"^Pre-"), re.compile(r"^Anti-"),
@@ -197,6 +203,22 @@ for tok in used:
     elif tok in harvested:
         table[tok] = harvested[tok]
 
+# 2026-11-23 (panel1123 T10; fix1123c/d/e m2): abbreviations printed only inside a main-figure image, which no text section
+# carries (Figure 4a's comparator labels; Figure 3d's "Penalised WM"). Each is listed only while the panel data file under
+# figures/ that prints it still does, so the entry cannot outlive the label. Supplementary-figure labels are NOT listed: this list
+# serves the manuscript (fix1123e: six supplementary-only entries had been listed here for terms no manuscript surface prints).
+FIGURE_ONLY = {"CHD": ("coronary heart disease", "data/fig4_a_conditional.csv"),
+               "LDL-C": ("low-density-lipoprotein cholesterol", "data/fig4_a_conditional.csv"),
+               "GIANT": ("Genetic Investigation of ANthropometric Traits", "data/fig4_a_conditional.csv"),
+               "mtCOJO": ("multi-trait-based conditional and joint analysis", "data/fig4_a_conditional.csv"),
+               "WM": ("weighted median", "data/fig3_h5_estimators.csv")}
+_fig_missing = []
+for _a, (_e, _src) in FIGURE_ONLY.items():
+    if re.search(r"(?<![A-Za-z0-9-])" + re.escape(_a) + r"(?![A-Za-z0-9])", rd(os.path.join(FIG, _src))):
+        table[_a] = _e
+    else:
+        _fig_missing.append(f"{_a} ({_src})")
+
 # ---- 4. the check a hand-written list cannot do -------------------------------------------------
 KNOWN = set(table) | set(GLOSSES) | SOFTWARE | GENES | NOT_ABBREV
 
@@ -209,7 +231,7 @@ def derived_from_known(tok):
         return True
     return "-" in tok and any(seg in KNOWN for seg in tok.split("-"))
 
-problems = []
+problems = [f"FIGURE_ONLY abbreviation no longer printed in its figure's panel data: {_a}" for _a in _fig_missing]
 for tok, n in sorted(used.items(), key=lambda kv: (-kv[1], kv[0])):
     if n < 2 or tok in table or tok in SOFTWARE or tok in GENES or tok in NOT_ABBREV:
         continue

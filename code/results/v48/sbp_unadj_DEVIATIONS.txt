@@ -1,0 +1,91 @@
+2026-11-10 -- manuscript text (plan section "What the manuscript says", items 1-12). Departures in placement and wording.
+None changes a number, a case (CAD a; stroke b) or a conclusion. Applied by a script that kept the
+original texts; every printed number was re-derived from the result tables by a separate check (26 of 26).
+
+1. References (item 6). The plan names REFERENCES_MASTER.md. Every new citation sits in the supplement (Supplementary
+   Methods 13 and the Figure S1 legend). The supplement carries its own list (decision D21) and forbids author-date
+   citations, so the entries went to figures/SUPPL_REFERENCES.md as [S1]-[S5], numbered by first citation: Evangelou 2018,
+   Hartwig 2021, Gilbody 2025, Xu 2024, and the Xu 2024 dataset. The ten existing entries became [S6]-[S15], and their
+   citations in Supplementary Results were renumbered with them. refcheck --check: 15 entries, CLEAN. The main reference list
+   is unchanged (61 entries).
+2. Neale Lab dataset (items 2 and 6). No PMID or DOI exists, and the supplement's list requires one for every entry (gate F46).
+   So the dataset is named in the Supplementary Methods 13 text with its URL instead of as a list entry. Its identity is fixed
+   by the download URL, byte size and md5 recorded at download.
+3. Availability (item 7). "of Xu (2024)" was dropped, and the file is identified by its DOI. This keeps the Declarations free
+   of an author-date citation that would need a main-list entry.
+4. Item 2 paragraph, copyedits:
+   - "finalized" became "finalised" (house spelling);
+   - "Conditional F statistics" became "Conditional F-statistics" (house hyphenation);
+   - author-date citations became [S] citations.
+5. STROBE placement (item 8):
+   - 11b: the clause sits inside the existing parenthesis.
+   - 13b: the clause sits before the list's final "and" item.
+   - 4a: the clause follows the "full inventory" sentence and says the two sources are described there with their sample sizes.
+6. Added beyond items 1-12. Once two sources outside Supplementary Table S1 were added, these existing sentences needed scope
+   qualifiers to stay true:
+   - Methods "Every source ... is listed in Supplementary Table S1" gains "except the two SBP sources of the sensitivity
+     analysis described in Supplementary Methods 13".
+   - The Methods data-availability sentence gains "and the two SBP files of the sensitivity analysis are named under
+     Availability of data and materials".
+   - STROBE 4 and 10b gain the same qualifier.
+7. Item 11. The new Supplementary Results 2 text is two paragraphs, not one:
+   - R1-R5 and the B contrasts;
+   - the screen and the alpha diagnostic.
+8. Item 10. With CAD in case (a), Results sentence 2 keeps its HF half only ("BMI remained associated with HF after accounting
+   for the other traits in its model, ..."). The CAD half is replaced by the case text in sentence 1's paragraph.
+9. Null rate (Design, "Coverage"). Script scripts/97_sbp_unadj_null_rate.py writes results/v48/sbp_unadj_null_rate.csv: 3 sources
+   x 10 columns, every rate 0.0000. The reported "no missing values" therefore has a source file.
+   The script reads only 93's instrument files and fits nothing.
+10. Precision. Results prints the CAD shift to two decimals (0.08; 0.02-0.13); Supplementary Results prints three (0.078;
+    0.017-0.132). The stroke source-C estimate is printed to three decimals (0.083; 0.001-0.164), because two decimals would
+    print its lower limit as 0.00.
+11. Item 11, abbreviation (gate F45). The screen paragraph used "SE", which the supplement never defines. The first use is
+    spelled out ("standard error 0.021"); the second drops the label ("(0.017)").
+12. Item 3, Figure 2 legend (gate F14). The plan's two sentences took the legend to 330 words against the journal's 300-word
+    cap (297 before them). By the author's decision (2026-11-10) they were replaced by marking SBP as BMI-adjusted
+    in the panel-f model list: "CAD on BMI, T2D, LDL and BMI-adjusted SBP; and stroke on BMI-adjusted SBP, BMI and LDL".
+    The legend is now 299 words. The pointer to Supplementary Results 2 is carried by the Results sentence that cites
+    Figure 2f.
+13. Corrections after an internal check, 2026-11-11, Supplementary Results 2:
+   - Signs: the source-B differences were printed as A minus B after the words "differing from source A by". They now read
+     B minus A ("exceeding source A's by ..."); the interval ends are the negated, swapped ends of sbp_unadj_shift.csv's
+     A-B row.
+   - Conditional F (plan R3: F_min for every exposure in every refit): every source-B conditional F is now printed, not only the
+     minimum.
+   - Cohorts: the cohort clause now says that source A adds other cohorts to UK Biobank and that sources B and C both come from
+     UK Biobank alone, so it no longer implies that A and C share no participants.
+   - Identity check: the 138 mmHg printed as "a phenotype mean" is the median, over variants with an allele count above 1,000, of the
+     dosage-weighted mean phenotype (ytx/AC); the text now says so.
+   Every printed number is re-derived from the result tables by a separate check.
+14. Precision (extends note 10). In Supplementary Results 2 the stroke difference "0.080 lower" now names
+   its comparator, the BMI-adjusted estimate, printed to three decimals beside the source-C estimate. The three printed
+   values are each rounded from the unrounded estimates, so the printed comparator minus the printed source-C estimate can
+   differ from the printed difference in the last decimal. The source-A estimate earlier in the same paragraph keeps the
+   two decimals it had before this analysis.
+15. Clarification of note 12. In the Results paragraph, the first sentence cites Figure 2f and the
+   second cites Supplementary Results 2; the pointer is in the same paragraph, not in the sentence that cites Figure 2f.
+16. Supplementary Methods 13 now says that this plan is archived with the analysis code. The code of this analysis (scripts
+   93-97), the plan, this log and the result tables are not in deposit release v1.2.5, so the manuscript's code-availability
+   statements now name release v1.2.6 (the author's decision of 2026-11-10).
+17. Figure 2 legend and Supplementary Results 2 (the author's decision of 2026-11-11). Each now states once that the primary
+   SBP statistics are adjusted for BMI. The panel-f model list reads "CAD on BMI, T2D, LDL and BMI-adjusted SBP; and stroke
+   on the same SBP, BMI and LDL", which updates the wording quoted in note 12; the legend is 300 words. In Supplementary
+   Results 2 the source-A stroke estimate (0.16) no longer restates the adjustment, and the comparator of the source-C
+   estimate is still named "the BMI-adjusted estimate". The statements in the Methods, the Results and Supplementary Methods
+   13, and the Figure S1 legend sentence of plan item 4, are unchanged. No number changes.
+18. Correction of note 17 (2026-11-11). Its second sentence holds for the Figure 2 legend, which names the BMI adjustment
+   of the primary SBP statistics once ("BMI-adjusted SBP"), but not for Supplementary Results 2. There the adjustment is
+   still named in three places, each in a comparison of source A with source C: "the BMI-adjusted estimate of 0.162",
+   "Sources A and C differ in BMI adjustment" and "with the BMI-adjusted statistics". The change there is the one
+   note 17 goes on to describe: the source-A stroke estimate (0.16) no longer restates the adjustment. No text or number
+   changes with this note.
+19. Correction of note 18 (2026-11-11). Note 18 lists three places where Supplementary Results 2 names the BMI adjustment
+   of the primary SBP statistics. There is a fourth, in the model-based diagnostic of source C against source A, which
+   estimates the slope "removed by the adjustment". The other mentions of BMI adjustment in that section describe sources
+   B and C. No text or number changes with this note.
+20. Reporting wording of the model-based diagnostic (2026-11-12, after a presubmission review). The diagnostic
+   regresses source C's SBP associations on source A's and on the BMI associations (script 95); the reported 3.21 is the
+   BMI coefficient divided by the source-A slope. Supplementary Methods 13 and Supplementary Results 2 now call it the
+   model-based BMI-associated component of the difference between SBP sources, not the slope "removed by the adjustment"
+   (note 19), and Supplementary Results 2 no longer quotes a simulated range that no deposited script computes. The
+   analysis, the code and every estimate are unchanged.

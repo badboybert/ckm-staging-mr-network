@@ -1617,7 +1617,8 @@ _SUF_AE = r"(?:ic|ics|ical|ically|y|ies|en|ens|a|as|is|ous|ed|es|s)?"
 # the \b-anchored variant-pair machinery cannot reach the "dys-" prefix or the adjectival "-ic".
 # fixed field terms and proper nouns that are NOT dialect choices
 _DIA_OK = re.compile(r"Mendelian[- ]randomi[sz]ation|GWAS Catalog|Conceptualization|"
-                     r"Medical Cent(?:er|re)|Medical Megabank Organi[sz]ation|Center for Bioenergetics|harmonise_data", re.I)
+                     r"Medical Cent(?:er|re)|Medical Megabank Organi[sz]ation|Center for Bioenergetics|harmonise_data|"
+                     r"Implementation of GEneralized mixed model", re.I)   # 2026-11-23 (fix1123d): SAIGE's official name
 _br = _am = 0
 _am_hits = []
 for k, t in _READER.items():
@@ -1829,7 +1830,8 @@ for k, t in _READER.items():
 _meth = _TXT.get("01_manuscript/METHODS.md", "")
 if not re.search(r"large language model", _meth, re.I):
     fail("GATE F [LLM disclosure] METHODS must document any LLM use (journal requirement)")
-elif not re.search(r"full responsibility", _meth, re.I):
+# 2026-11-21: the affirmation is matched with or without 'full' (the authors' wording of 21 November 2026 says 'take responsibility').
+elif not re.search(r"\btake (full )?responsibility\b", _meth, re.I):
     fail("GATE F [LLM disclosure] the disclosure must affirm author responsibility")
 # F26. FIGURE GEOMETRY (round-7 C033). Cardiovascular Diabetology prints figures at a maximum of
 #      170 mm wide and 225 mm tall INCLUDING the legend. Every main and supplementary figure shipped
@@ -2214,11 +2216,12 @@ if _man_txt and _tp_txt:
 # F29. THE AI-USE DISCLOSURE NAMES EVERY TOOL (round-7 C001, PI decision Q1 2026-09-16). A
 #      disclosure that names one tool while another contributed text is a research-integrity
 #      defect, so the tools the authors declared are asserted by name.
-_AI_TOOLS = ["Anthropic Claude", "OpenAI ChatGPT"]
+# 2026-11-21: each tool is matched with its maker in either form ('Anthropic Claude' or 'Claude (Anthropic)').
+_AI_TOOLS = [("Claude", "Anthropic"), ("ChatGPT", "OpenAI")]
 _meth_ai = _TXT.get("01_manuscript/METHODS.md", "")
-for _tool in _AI_TOOLS:
-    if _tool not in _meth_ai:
-        fail(f"GATE F [AI disclosure] the Methods disclosure does not name {_tool}")
+for _tool, _maker in _AI_TOOLS:
+    if not re.search(rf"\b{_maker} {_tool}\b|\b{_tool} \({_maker}\)", _meth_ai):
+        fail(f"GATE F [AI disclosure] the Methods disclosure does not name {_tool} ({_maker})")
 
 # F36. EVERY FIGURE AND PANEL CALLOUT NAMES A PANEL THAT EXISTS, AND EVERY PANEL IS CALLED (v4.8 A1c, FZ-18).
 #      2026-10-20. Before this, the callouts were checked by two single-digit regexes (qa_manuscript.py) and

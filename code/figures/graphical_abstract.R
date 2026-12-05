@@ -61,7 +61,7 @@ SZ <- list(head = 8, sub = 7, or = 9, small = 7, box = 8, cad = 8, note = 7, cap
              b2a = wpt(s("b2a"), SZ$sub), b2b = wpt(s("b2b"), SZ$sub), b4 = wpt(s("b4"), SZ$or, "bold"), b5a = wpt(s("b5a"), SZ$small), b5b = wpt(s("b5b"), SZ$small),
              b6 = wpt(s("b6"), SZ$small), ab_note = wpt(s("ab_note"), SZ$note, "italic"), a1 = wpt(s("a1"), SZ$head, "bold"), b1 = wpt(s("b1"), SZ$head, "bold"))
 .cwidths <- c(c1 = wpt(s("c1"), SZ$head, "bold"), c2a = wpt(s("c2a"), SZ$sub), c2b = wpt(s("c2b"), SZ$sub), c3 = wpt(s("c3"), SZ$small), c4 = wpt(s("c4"), SZ$small),
-              c5 = wpt(s("c5"), SZ$small, "bold"), c6a = wpt(s("c6a"), 8, "bold"), c6b = wpt(s("c6b"), 8, "bold"))
+              c5 = wpt(s("c5"), SZ$small, "bold"), c6a = wpt(s("c6a"), 7.5, "bold"), c6b = wpt(s("c6b"), 7.5, "bold"))
 invisible(dev.off())
 if (.title_w > 0.96 * CANVAS_PT) stop(sprintf("graphical abstract: a title line is %.0f pt wide at 10 pt on a %.0f pt canvas", .title_w, CANVAS_PT))
 .wide <- c(.widths[.widths > .panel_w - 2], .cwidths[.cwidths > .cw - 2])
@@ -69,7 +69,7 @@ if (length(.wide)) stop(sprintf("graphical abstract: a panel string is wider tha
 cat(sprintf("title %.1f pt (%.0f of %.0f pt); widest a/b string %.0f of %.0f pt; widest c string %.0f of %.0f pt\n", .title_pt_size, .title_w, CANVAS_PT, max(.widths), .panel_w, max(.cwidths), .cw))
 
 # ---- geometry (rows are the TOP edge of a text line, in pt from the top of the picture) ----------
-R <- list(head = 23.5, sub1 = 32.5, sub2 = 40.5, or = 49.5, sm1 = 60.0, sm2 = 68.0, box = 83.0, bh = 11.0, cad = 99.8, cadh = 8.5, cadlab = 106.0, note = 114.5, rule = 124.0, cap = 126.5)
+R <- list(head = 25.0, sub1 = 33.5, sub2 = 41.0, or = 49.5, sm1 = 60.0, sm2 = 68.0, box = 83.0, bh = 11.0, cad = 99.8, cadh = 8.5, cadlab = 106.0, note = 114.5, rule = 124.0, cap = 126.5)
 BOX_FILL <- c(BMI = "#F7D8D5", CAD = "#DCE6F2", HF = "#D2E7DA"); BOX_EDGE <- c(BMI = POS_COL, CAD = NEG_COL, HF = "#2E7D32")
 GREY <- "grey45"
 rects <- data.frame(); texts <- data.frame(); segs <- data.frame()
@@ -126,7 +126,7 @@ dots <- data.frame(x = xs(v("c3")), y = Ty(AXt))
 addt(xs(v("c3")) - 0.8, AXt - 6.0, s("c3"), SZ$small, col = "grey30", hjust = 0, vjust = 0)
 add1(xs(v("c5")), AXt + 4.0, xs(v("c5")), AXt - 18.0, POS_COL, 1.2, FALSE, "solid")
 addt(98.6, AXt - 27.0, s("c5"), SZ$small, col = POS_COL, face = "bold", hjust = 1)
-addt(83.5, 105.0, paste(s("c6a"), s("c6b"), sep = "\n"), 8, face = "bold", lh = 0.95)
+addt(83.5, 105.0, paste(s("c6a"), s("c6b"), sep = "\n"), 7.5, face = "bold", lh = 0.95)
 
 CAPTION <- s("cap"); stopifnot(length(strsplit(CAPTION, "\\s+")[[1]]) <= 30)                                       # CVD: caption of up to 30 words
 ARROW <- arrow(length = unit(4.5, "pt"), type = "closed")
@@ -141,7 +141,7 @@ p <- ggplot() +
   geom_text(data = texts, aes(x = x, y = y, label = txt), colour = texts$col, size = texts$size, fontface = texts$face, hjust = texts$hjust, vjust = texts$vjust,
             lineheight = texts$lh, family = FONT) +
   annotate("text", x = 50, y = Ty(1.0), family = FONT, size = PT(.title_pt_size), fontface = 2, vjust = 1, label = s("H1a")) +
-  annotate("text", x = 50, y = Ty(13.5), family = FONT, size = PT(.title_pt_size), fontface = 2, vjust = 1, label = s("H1b")) +
+  annotate("text", x = 50, y = Ty(12.0), family = FONT, size = PT(.title_pt_size), fontface = 2, vjust = 1, label = s("H1b")) +
   annotate("segment", x = 2, xend = 98, y = Ty(R$rule), yend = Ty(R$rule), colour = "grey80", linewidth = 0.4) +
   annotate("text", x = 50, y = Ty(R$cap), family = FONT, size = PT(SZ$cap), colour = "grey25", lineheight = 1.1, vjust = 1, label = paste(strwrap(CAPTION, width = 128), collapse = "\n")) +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100), expand = FALSE, clip = "off") +

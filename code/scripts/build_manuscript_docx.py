@@ -134,6 +134,17 @@ _ma = re.search(r"##\s*Authors\s*\n(.+?)\n\s*\n", _front_src, flags=re.S)
 assert _ma, "could not read the author list from FRONT_MATTER.md"
 authors = doc.add_paragraph(); authors.alignment = WD_ALIGN_PARAGRAPH.CENTER
 add_inline(authors, " ".join(_ma.group(1).split()))
+# 2026-11-14 (authorship change): the lines that follow the author line inside the Authors block are the title-page notes
+# (equal contribution, co-corresponding authors). They are printed under the author line, as on TITLE_PAGE.docx.
+# Each note is its own paragraph after the author paragraph, up to the next heading; a block with no notes prints none
+# (an earlier regex read the next section as notes when there were none; found in review, 2026-11-14).
+_mn = re.search(r"^##\s*Authors\s*\n(.*?)(?=^##\s|\Z)", _front_src, flags=re.S | re.M)
+_mn_paras = re.split(r"\n\s*\n", _mn.group(1).strip()) if _mn else []
+for _line in [" ".join(x.split()) for x in _mn_paras[1:] if x.strip()]:
+    _p = doc.add_paragraph(); _p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    add_inline(_p, _line)
+    for _r in _p.runs:
+        _r.font.size = Pt(9)
 
 _maf = re.search(r"##\s*Affiliations\s*\n(.+?)\n##", _front_src, flags=re.S)
 assert _maf, "could not read the affiliations from FRONT_MATTER.md"
@@ -141,20 +152,22 @@ for _line in [x.strip() for x in _maf.group(1).split("\n") if x.strip()]:
     _p = doc.add_paragraph(); _p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     _r = _p.add_run(_line); _r.font.size = Pt(9)
 
-_mc = re.search(r"Corresponding author: \*\*(.+?)\*\*\n(.*?)(?:\n\s*\n|\n##)", _front_src, flags=re.S)
-assert _mc, "could not read the corresponding-author block from FRONT_MATTER.md"
-# (2026-09-28) The block's source lines were joined with plain spaces, so the ORCID line, which carries no
-# terminal punctuation, ran into the address ("ORCID 0000-0002-2218-7115 Department of ..."). A line that
-# ends without punctuation now closes with a full stop; a line ending in , ; or : is a hard-wrapped
-# continuation and joins with a space. The last line keeps its own ending.
-_clines = [" ".join(x.split()) for x in _mc.group(2).split("\n") if x.strip()]
-_cblock = " ".join(x if (_k == len(_clines) - 1 or x[-1] in ".,;:") else x + "."
-                   for _k, x in enumerate(_clines))
-_mail = re.search(r"Email:\s*(\S+)", _cblock)
-assert _mail, "the corresponding-author block carries no email address"
-corr = doc.add_paragraph()
-corr.add_run("Corresponding author: ").bold = True
-corr.add_run(f"{_mc.group(1)}. {_cblock}")
+# 2026-11-14: one block per corresponding author (two since the authorship change), each printed as its own paragraph.
+_mcs = list(re.finditer(r"Corresponding author: \*\*(.+?)\*\*\n(.*?)(?:\n\s*\n|\n##)", _front_src, flags=re.S))
+assert _mcs, "could not read the corresponding-author block from FRONT_MATTER.md"
+for _mc in _mcs:
+    # (2026-09-28) The block's source lines were joined with plain spaces, so the ORCID line, which carries no
+    # terminal punctuation, ran into the address ("ORCID 0000-0002-2218-7115 Department of ..."). A line that
+    # ends without punctuation now closes with a full stop; a line ending in , ; or : is a hard-wrapped
+    # continuation and joins with a space. The last line keeps its own ending.
+    _clines = [" ".join(x.split()) for x in _mc.group(2).split("\n") if x.strip()]
+    _cblock = " ".join(x if (_k == len(_clines) - 1 or x[-1] in ".,;:") else x + "."
+                       for _k, x in enumerate(_clines))
+    _mail = re.search(r"Email:\s*(\S+)", _cblock)
+    assert _mail, "the corresponding-author block carries no email address"
+    corr = doc.add_paragraph()
+    corr.add_run("Corresponding author: ").bold = True
+    corr.add_run(f"{_mc.group(1)}. {_cblock}")
 
 # Running head and keywords are AUTHORED in FRONT_MATTER.md and read from there. They used to be
 # literals here, i.e. second copies of two facts -- and the running head duly went stale when the
@@ -327,6 +340,7 @@ doc.add_heading("Tables", level=1)
 _tb = _tables_src.split("\n")
 _ti, _tn = 0, len(_tb)
 _after_tbl = False
+_single_note = False
 while _ti < _tn:
     _s = _tb[_ti].rstrip()
     if not _s or _s.startswith("# "):
@@ -341,7 +355,15 @@ while _ti < _tn:
         # A3.7 (2026-10-24): equal columns made Table 1 run over four pages (V8). The Tier column holds one short phrase and the Claim and Key evidence columns the long text, so the
         # width follows the text: a fixed layout, widths in the table grid AND on every cell (Word lays a fixed table out from the cell widths, not the grid).
         _fit_columns(_tbl1, doc, TABLE1_COLUMN_SHARES)
+        # 2026-11-21: Table 1 ran over four pages with its note on a fifth. Its cells and the note below it are single-spaced
+        # (the body stays double-spaced); its header row already repeats on each page (lib_docx marks it).
+        if _tbl1 is not None:
+            for _row in _tbl1.rows:
+                for _cell in _row.cells:
+                    for _cp in _cell.paragraphs:
+                        _cp.paragraph_format.line_spacing = 1.0
         _after_tbl = True
+        _single_note = True
         # 2026-09-28: the journal places a table's legend UNDERNEATH it (the bold title stays above).
         # Keep the last row with the legend paragraph that follows, so the legend does not start a
         # page on its own.
@@ -352,6 +374,8 @@ while _ti < _tn:
                     _cp.paragraph_format.keep_with_next = True
         continue
     _p = doc.add_paragraph(); add_inline(_p, _s)
+    if _single_note:   # 2026-11-21: the table note is single-spaced
+        _p.paragraph_format.line_spacing = 1.0
     # 2026-10-09: the legend that follows a table sat directly under its bottom rule; add space before it.
     if _after_tbl:
         _p.paragraph_format.space_before = Pt(8)

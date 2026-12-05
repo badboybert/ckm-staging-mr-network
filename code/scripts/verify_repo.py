@@ -63,7 +63,19 @@ def md5(p):
 # that and nothing else.
 _RELEASE_FILES = ("code/scripts/80_mvmr_hf_noukb_extract.py", "code/scripts/80b_mvmr_hf_noukb.R",
                   "code/scripts/80c_mediation_noukb.py", "code/scripts/81_cause_cadhf_seed_spread.R",
-                  "code/results/mvmr_hf_noukb_PRESPEC.txt", "code/results/mvmr_hf_noukb_DEVIATIONS.txt")
+                  "code/results/mvmr_hf_noukb_PRESPEC.txt", "code/results/mvmr_hf_noukb_DEVIATIONS.txt",
+                  # 2026-11-11: release v1.2.6 adds the SBP-source sensitivity analysis (build_repo.py SBP_DOWNLOAD, SBP_STEPS, SBP_WHAT);
+                  # the default run checks that every file listed here is in the deposit.
+                  "code/scripts/02d_download_sbp_unadj.sh", "code/scripts/93_sbp_unadj_extract.py",
+                  "code/scripts/94_sbp_unadj_nullcorr.py", "code/scripts/95_sbp_unadj_models.R", "code/scripts/96_sbp_unadj_bmi_sbp.R",
+                  "code/scripts/97_sbp_unadj_null_rate.py", "code/results/v48/sbp_unadj_PRESPEC.txt",
+                  "code/results/v48/sbp_unadj_DEVIATIONS.txt", "code/results/v48/spec_provenance_sbp_unadj.jsonl",
+                  "code/results/v48/sbp_unadj_screen.csv", "code/results/v48/sbp_unadj_sets.csv",
+                  "code/results/v48/sbp_unadj_null_corr_matrices.csv", "code/results/v48/sbp_unadj_null_corr_pairs.csv",
+                  "code/results/v48/sbp_unadj_fits.csv", "code/results/v48/sbp_unadj_shift.csv",
+                  "code/results/v48/sbp_unadj_cases.csv", "code/results/v48/sbp_unadj_alpha.csv",
+                  "code/results/v48/sbp_unadj_egger_qhet.csv", "code/results/v48/sbp_unadj_models_summary.txt",
+                  "code/results/v48/sbp_unadj_bmi_sbp.csv", "code/results/v48/sbp_unadj_null_rate.csv")
 
 
 class RateLimited(Exception):
@@ -120,6 +132,24 @@ def contents_sheet_files(xlsx_path):
                 prev = tok
     wb.close()
     return names
+
+
+def contents_files_absent(named, paths, source_data):
+    """The Contents-sheet files the tag does not hold where the deposit puts them, as sorted (name, expected path) pairs.
+    A file the package ships in 05_source_data (Additional file 4) is deposited at source_data/<name>, a script at
+    code/scripts/<name>, and any other file at code/results/<name>. `source_data` is the set of file names in the PACKAGE's
+    05_source_data, so the rule is read from the shipped package, not from build_repo.py.
+    2026-10-29 (after release v1.2.5): the rule knew only code/scripts/ and code/results/, so the seven v4.8 source-data files
+    the workbook names (deposited at source_data/) read as absent from a tag that holds all 47 named files."""
+    def where(n):
+        if n in source_data:
+            return f"source_data/{n}"
+        return f"code/scripts/{n}" if n.endswith((".py", ".R", ".sh")) else f"code/results/{n}"
+    # 2026-11-12 (review1112 1b): a results file may also sit in code/results/v48/, where the deposit puts the v4.8 SBP-source tables the
+    # Contents sheet now names for S3; a file in neither place is still reported at its code/results/ location.
+    def held(n):
+        return where(n) in paths or (where(n).startswith("code/results/") and f"code/results/v48/{n}" in paths)
+    return sorted({(n, where(n)) for n in named if not held(n)})
 
 
 def release_check():
@@ -223,7 +253,7 @@ def _release_check():
             paths = {t["path"] for t in tree["tree"] if t.get("type") == "blob"}
     chk(f"the tag's file listing was read ({len(paths)} files)", len(paths) > 200, f"{len(paths)} files")
     _miss = [p for p in _RELEASE_FILES if p not in paths]
-    chk("the tag holds the refit scripts (80, 80b, 80c, 81), the refit plan and its deviation note",
+    chk(f"the tag holds all {len(_RELEASE_FILES)} files of _RELEASE_FILES (the heart-failure refit and the SBP-source analysis)",
         not _miss, f"missing: {_miss}")
     # every file the workbook's Contents sheet names. The workbook read is the one the PACKAGE ships (the
     # journal's Additional file), and the tag must carry that same workbook byte for byte.
@@ -236,9 +266,15 @@ def _release_check():
     chk("the tag's workbook is the one the package ships (md5)",
         st_x == 200 and blob is not None and os.path.exists(_pkg_x)
         and hashlib.md5(blob).hexdigest() == md5(_pkg_x), f"HTTP {st_x}")
-    _where = lambda n: (f"code/scripts/{n}" if n.endswith((".py", ".R", ".sh")) else f"code/results/{n}")
-    _absent = sorted({n for n in named if _where(n) not in paths})
-    chk("every file the workbook Contents sheet names is in the tag", named and not _absent, f"absent: {_absent[:6]}")
+    # 2026-10-29: the folder each named file is checked in is read from the package (contents_files_absent); the count and the
+    # whole list are printed (the list used to stop at six). A file the package ships as source data is checked at source_data/
+    # only: the deposit also keeps a code/results/ copy of some of them (25 of 32 at v1.2.5), and this check does not look for it.
+    _sdir = os.path.join(PKG, "05_source_data")
+    _sd = {n for n in os.listdir(_sdir) if os.path.isfile(os.path.join(_sdir, n))}
+    _absent = contents_files_absent(named, paths, _sd)
+    chk(f"every file the workbook Contents sheet names is in the tag ({len(set(named))} files: the {len(set(named) & _sd)} the "
+        f"package ships as source data checked at source_data/, the others at code/scripts/ or code/results/)",
+        named and not _absent, f"{len(_absent)} absent: {_absent}")
 
     print("\n" + "=" * 92)
     print(f"RELEASE RESULT ({cited}): {len(OK)} verified, {len(BAD)} FAILED")
@@ -353,6 +389,9 @@ _SELF_NAMEABLE = {"verification jargon", "verifier verdict"}
 # (they are append-only and date-stamped; editing them to remove working vocabulary would falsify the chronology the author asked to be shown). They name the verification step of their own
 # analysis ('verifier'), which the scan below refuses everywhere else. The exemption is by NAME, for the 'verification jargon' class only, and only under code/results/v48/: a verifier verdict, an
 # identifier, or jargon in any other file (or in a file of that folder with another name) still fails. Rung U.5 (tools/mutate_a30.py) plants each case.
+# 2026-11-11 (release v1.2.6): the SBP-source analysis's plan and deviations log are NOT pinned records. By the author's decision their
+# deposited copies carry build_repo.py's neutral substitutions (SBP_PLAN_SUBS, SBP_DEV_SUBS), so the scan covers them like any other file,
+# and section 2 checks each copy against its source.
 _PINNED_RECORDS = {"code/results/v48/mvmr_eas_hf_PRESPEC.txt", "code/results/v48/mvmr_eas_hf_PRESPEC_ADD1_KoGES.txt", "code/results/v48/mvmr_eas_hf_DEVIATIONS.txt",
                    "code/results/v48/mvmr_eas_hf_gates.json", "code/results/v48/mvmr_koges_hf_gates.json"}
 _leaks = []
@@ -389,6 +428,72 @@ for p in glob.glob(os.path.join(PKG, "05_source_data", "*")):
     if not os.path.exists(q) or md5(p) != md5(q):
         diffs.append(os.path.basename(p))
 chk("every shipped source-data file is md5-identical in the deposit", not diffs, diffs[:5])
+# 2026-11-11: what the --release check will require of the published tree must be in the deposit now.
+_rel_missing = [p for p in _RELEASE_FILES if not os.path.isfile(os.path.join(REPO, *p.split("/")))]
+chk(f"every one of the {len(_RELEASE_FILES)} files the --release check requires is in the deposit", not _rel_missing, _rel_missing[:5])
+# 2026-11-11 (release v1.2.6): the SBP plan's deposited copy is the frozen plan with build_repo.py's substitutions (SBP_PLAN_SUBS, not
+# repeated here, so this public file does not carry what they removed). Checked from the files themselves: the same number of lines, at
+# least one changed line and every changed line before the plan's first section heading (its opening status note), and the deposited
+# run ledger records the frozen plan's sha256 for every run.
+_sp_src = os.path.join(BASE, "results", "v48", "sbp_unadj_PRESPEC.txt")
+_sp_dep = os.path.join(REPO, "code", "results", "v48", "sbp_unadj_PRESPEC.txt")
+_sp_led = os.path.join(REPO, "code", "results", "v48", "spec_provenance_sbp_unadj.jsonl")
+if all(os.path.isfile(_p) for _p in (_sp_src, _sp_dep, _sp_led)):
+    _pa = io.open(_sp_src, encoding="utf-8", newline="").read().split("\n")
+    _pb = io.open(_sp_dep, encoding="utf-8", newline="").read().split("\n")
+    _phead = next((i for i, l in enumerate(_pa) if l.startswith("## ")), None)
+    _pchg = [i for i, (x, y) in enumerate(zip(_pa, _pb)) if x != y]
+    _pfrozen = hashlib.sha256(open(_sp_src, "rb").read()).hexdigest()
+    _prows = [json.loads(l) for l in io.open(_sp_led, encoding="utf-8") if l.strip()]
+    chk("the deposited SBP plan is the frozen plan with changes only in its opening status note, and the deposited run ledger "
+        "records the frozen plan's sha256 for every run",
+        len(_pa) == len(_pb) and _phead is not None and bool(_pchg) and max(_pchg) < _phead
+        and bool(_prows) and all(r.get("sha256") == _pfrozen for r in _prows),
+        f"lines {len(_pa)} vs {len(_pb)}; changed {[i + 1 for i in _pchg][:6]}; first heading at line "
+        f"{None if _phead is None else _phead + 1}; ledger rows {len(_prows)}")
+else:
+    chk("the SBP plan, its deposited copy and the deposited run ledger exist", False,
+        [p for p in (_sp_src, _sp_dep, _sp_led) if not os.path.isfile(p)])
+# 2026-11-11 (release v1.2.6): the SBP records' deposited copies are DERIVED from build_repo.py's substitution lists, read with ast
+# from the build tree (build_repo.py is not deposited, so this public file does not carry what they removed): each copy must equal its
+# source with exactly those substitutions applied (for the deviations log, SBP_DEV_SUBS and then SBP_DEV_PATHS, which gives a
+# script's path as it is under code/). The SBP files the --release check requires must be exactly the ones build_repo.py
+# deposits, so the two lists cannot drift apart.
+def _build_repo_names(names):
+    _out = {}
+    for _node in ast.parse(io.open(os.path.join(BASE, "scripts", "build_repo.py"), encoding="utf-8").read()).body:
+        if isinstance(_node, ast.Assign) and len(_node.targets) == 1 and isinstance(_node.targets[0], ast.Name) \
+                and _node.targets[0].id in names:
+            _v = _node.value.args[-1] if isinstance(_node.value, ast.Call) else _node.value   # SBP_LEDGER = os.path.join(..., "<file>")
+            _out[_node.targets[0].id] = ast.literal_eval(_v)
+    return _out
+if os.path.isfile(os.path.join(BASE, "scripts", "build_repo.py")):
+    _BR = _build_repo_names({"SBP_DOWNLOAD", "SBP_STEPS", "SBP_WHAT", "SBP_LEDGER", "SBP_PLAN", "SBP_DEV", "SBP_PLAN_SUBS", "SBP_DEV_SUBS",
+                              "SBP_DEV_PATHS"})
+    chk("build_repo.py defines the nine SBP deposit lists this check reads", len(_BR) == 9, sorted(_BR))
+    if len(_BR) == 9:
+        _sbp_release = ({f"code/scripts/{_n}" for _n in (_BR["SBP_DOWNLOAD"],) + tuple(_BR["SBP_STEPS"])}
+                        | {f"code/results/v48/{_n}" for _n in list(_BR["SBP_WHAT"]) + [_BR["SBP_LEDGER"]]})
+        _rel_sbp = {_p for _p in _RELEASE_FILES if "sbp_unadj" in _p}
+        chk(f"the {len(_rel_sbp)} SBP files the --release check requires are exactly the ones build_repo.py deposits",
+            _rel_sbp == _sbp_release, sorted(_rel_sbp ^ _sbp_release)[:5])
+        for _cp_name, _cp_subs in ((_BR["SBP_PLAN"], _BR["SBP_PLAN_SUBS"]), (_BR["SBP_DEV"], _BR["SBP_DEV_SUBS"] + _BR["SBP_DEV_PATHS"])):
+            _cp_src = io.open(os.path.join(BASE, "results", "v48", _cp_name), encoding="utf-8", newline="").read()
+            _cp_dep = io.open(os.path.join(REPO, "code", "results", "v48", _cp_name), encoding="utf-8", newline="").read()
+            _cp_once = sum(_cp_src.count(_o) != 1 for _o, _ in _cp_subs)
+            _cp_exp = _cp_src
+            for _o, _n in _cp_subs:
+                _cp_exp = _cp_exp.replace(_o, _n, 1)
+            chk(f"the deposited {_cp_name} is its source with exactly build_repo.py's {len(_cp_subs)} substitutions and nothing else",
+                _cp_once == 0 and _cp_dep == _cp_exp and _cp_dep != _cp_src,
+                f"{_cp_once} substitution source(s) not found exactly once; copy {'equals' if _cp_dep == _cp_exp else 'differs from'} the derivation")
+        # third fix round: a corrected path in the deposited deviations log must name a file in THIS deposit, not the build tree.
+        _dp_miss = [_n.split()[-1] for _, _n in _BR["SBP_DEV_PATHS"]
+                    if not os.path.isfile(os.path.join(REPO, "code", *_n.split()[-1].split("/")))]
+        chk(f"each of the {len(_BR['SBP_DEV_PATHS'])} corrected path(s) in the deposited {_BR['SBP_DEV']} names a file in the deposit under code/",
+            bool(_BR["SBP_DEV_PATHS"]) and not _dp_miss, _dp_miss)
+else:
+    chk("build_repo.py is present (the SBP copies are derived from it; run this check in the build tree)", False)
 chk("the Supplementary Tables workbook is md5-identical to the shipped one",
     md5(os.path.join(PKG, "04_supplementary", "Supplementary_Tables.xlsx"))
     == md5(os.path.join(REPO, "supplementary_tables", "Supplementary_Tables.xlsx")))
@@ -611,6 +716,28 @@ if shutil.which("git"):
                                capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()
     chk("the git index holds what the deposit folder holds (nothing rebuilt but not re-staged)",
         not _unstaged, "run `git -C repo add -A` | " + " ".join(_unstaged[:4]))
+
+# 2026-10-29 (after release v1.2.5): the --release location rule for the files the workbook's Contents sheet names, tested on
+# fixtures in the default (offline) run, so a wrong rule shows before a release does. The first --release run of v1.2.5 failed
+# on a correct tag because the rule knew only code/results/. Cases: all present; one missing; a source-data file found only
+# at code/results/; a results file found only at source_data/; a script found only at code/results/.
+_fx_paths = {"code/results/a.csv", "source_data/b.csv", "code/scripts/c.py", "code/results/d.csv", "code/results/f.R"}
+_fx = {
+    "control": contents_files_absent(["a.csv", "b.csv", "c.py", "b.csv"], _fx_paths, {"b.csv"}),
+    "missing": contents_files_absent(["a.csv", "e.csv"], _fx_paths, {"b.csv"}),
+    "source data only at code/results": contents_files_absent(["d.csv"], _fx_paths, {"d.csv"}),
+    "results file only at source_data": contents_files_absent(["b.csv"], _fx_paths, set()),
+    "script only at code/results": contents_files_absent(["f.R"], _fx_paths, set()),
+    "results file in code/results/v48": contents_files_absent(["g.csv"], _fx_paths | {"code/results/v48/g.csv"}, set()),
+    "script only at code/results/v48": contents_files_absent(["h.py"], _fx_paths | {"code/results/v48/h.py"}, set()),
+}
+chk("the --release Contents-sheet location rule (fixtures): clean when every file is where the deposit puts it, and names "
+    "a missing file and each misplaced one",
+    _fx == {"control": [], "missing": [("e.csv", "code/results/e.csv")],
+            "source data only at code/results": [("d.csv", "source_data/d.csv")],
+            "results file only at source_data": [("b.csv", "code/results/b.csv")],
+            "script only at code/results": [("f.R", "code/scripts/f.R")],
+            "results file in code/results/v48": [], "script only at code/results/v48": [("h.py", "code/scripts/h.py")]}, str(_fx))
 
 print("\n" + "=" * 92)
 print(f"RESULT: {len(OK)} verified, {len(BAD)} FAILED")

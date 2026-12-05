@@ -9,7 +9,7 @@ R2-R11 as history (verify_all.py HISTORY), which would have silently dropped eve
     and 344 where Word gives 349 -- one word of headroom),
   * the Research Insights table entirely on manuscript page 4 with no row split (R11's final reword pushed its last row
     to page 5 with a ~9 pt margin and only this check saw it),
-  * the cover letter and the title page at one page each,
+  * the cover letter at one page and the title page at its pinned length (two pages since 2026-11-14),
   * (A3.3, 2026-10-22) no 'ρ = <number>' or 'P = <number> × 10<sup>' token of SUPPLEMENTARY_INFORMATION.docx broken across two lines: the A3.2f verifier
     found 'ρ = 0.052' split twice because Supplementary Methods carried ordinary spaces; W8 reads the line (and page) number of the first and of the
     last character of every such token from Word itself (wdFirstCharacterLineNumber, wdActiveEndPageNumber).
@@ -74,7 +74,11 @@ _lim = re.search(r"^CVD_ABSTRACT_LIMIT\s*=\s*(\d+)", _gp, re.M)
 assert _lim, "gate_package.py no longer defines CVD_ABSTRACT_LIMIT"
 ABSTRACT_LIMIT = int(_lim.group(1))
 
-PAGES_EXPECTED = {"tp": 1, "cl": 1}     # the title page and the cover letter are one page each
+# The cover letter is one page. The title page was one page until the authorship change of 2026-11-14 (seven authors, two notes
+# under the author line, a second corresponding-author block) took it to two, with Keywords on page 2; the author accepted two
+# pages that day ("Yes, re-pin to 2"). Trimming Fatumo's affiliation line and Tan's 'Additional affiliations' line, measured on a
+# copy, still left two pages. A pinned layout expectation, like RESEARCH_INSIGHTS_PAGE: W1a/W1b fail if the page count moves.
+PAGES_EXPECTED = {"tp": 2, "cl": 1}
 RESEARCH_INSIGHTS_PAGE = 4              # pinned layout expectation, see the module docstring
 TOLERANCE_WORDS = 5                     # Word vs the second reader (they agree exactly on v4.7: 349 / 349)
 
@@ -315,13 +319,13 @@ def judge(m, abstract_limit=None, ri_page=None, pages_expected=None, tol=None):
     err = m.get("error")
     nd = f"no Word measurement ({err})" if err or not w else ""     # detail used when a measure is missing
 
-    # W1 - the title page: one page, keywords on it, by Word's count AND on the printed page.
+    # W1 - the title page: its pinned page count, keywords on its last page, by Word's count AND on the printed page.
     tp_pdf = m.get("pdf", {}).get("tp")
     add("W1a", wk("tp", "pages") == pexp["tp"] and tp_pdf and tp_pdf["pages"] == pexp["tp"],
-        f"the title page is {pexp['tp']} page by Word's count and by the printed PDF",
+        f"the title page is {pexp['tp']} page(s) by Word's count and by the printed PDF",
         nd or f"word={wk('tp', 'pages')} pdf={tp_pdf and tp_pdf['pages']}")
-    add("W1b", wk("tp", "keywords_page") == 1 and tp_pdf and first_page(tp_pdf, "Keywords") == 1,
-        "the Keywords paragraph is on title-page page 1 by Word and on the printed PDF",
+    add("W1b", wk("tp", "keywords_page") == pexp["tp"] and tp_pdf and first_page(tp_pdf, "Keywords") == pexp["tp"],
+        f"the Keywords paragraph is on title-page page {pexp['tp']} (its last) by Word and on the printed PDF",
         nd or f"word={wk('tp', 'keywords_page')} pdf={tp_pdf and first_page(tp_pdf, 'Keywords')}")
     # W2 - the cover letter.
     cl_pdf = m.get("pdf", {}).get("cl")

@@ -1,0 +1,11 @@
+"model","quantity","value","lo","hi","nsnp"
+"(both)","alpha_A (c/a; mmHg per SD of BMI, A's offset scale)",3.20871803170232,2.77214341950867,3.66029959637649,315
+"(both)","lambda_hat (a)",0.846499646055036,NA,NA,315
+"(both)","alpha_B (B in place of A)",3.607597939512,NA,NA,315
+"(both)","lambda_hat_B",0.777385700263777,NA,NA,315
+"CAD_full","corrected BMI coefficient (model-based resampling interval; no coverage claimed)",0.157413879676529,-0.0334771310043103,0.277949488019652,286
+"CAD_full","prediction: corrected BMI minus b_BMI(C)",-0.00485123941910867,NA,NA,286
+"CAD_full","prediction: b_SBP(C) / (b_SBP(A) / lambda_hat)",0.907476851573867,NA,NA,286
+"Stroke_full","corrected BMI coefficient (model-based resampling interval; no coverage claimed)",0.0738341833570436,-0.00417920806832126,0.153753630336473,315
+"Stroke_full","prediction: corrected BMI minus b_BMI(C)",-0.00877463238171521,NA,NA,315
+"Stroke_full","prediction: b_SBP(C) / (b_SBP(A) / lambda_hat)",0.88083671584559,NA,NA,315

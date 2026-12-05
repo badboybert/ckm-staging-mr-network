@@ -33,6 +33,7 @@ USAGE
     python scripts/verify_all.py --discover   # re-derive the read-set (after adding a gate)
     python scripts/verify_all.py --self-test  # prove --fast actually notices a change
     python scripts/verify_all.py --history    # re-hash the sealed v4.7 letters/verifiers/inputs/package (v4.8 A1a)
+                                              # and the sealed v4.8 package and zip (H10-H12, 2026-11-11)
 
 2026-10-21 (v4.8 A1e): the history guard is no longer a command someone must remember. Every full pass runs
 check_history() FIRST and fails the pass on any H failure, and --fast runs it too (0.4 s of hashing) before it may
@@ -115,7 +116,11 @@ SEAL_DIR = os.path.join(BASE, "history", "v4.7_seal")
 # (the independent check's probe A6). md5 of history/v4.7_seal/SEAL_MANIFEST.json as sealed on 2026-10-20. Changing the
 # seal on purpose means changing this constant AND the same constant in reconcile_letters.py (H9 requires they agree).
 SEAL_MD5 = "e12ae7e19771a872685625d749c5792d"
-HISTORY_ROW = "history (H1-H9)"
+# 2026-11-11 (cut v4.8 -> v4.9, release v1.2.6): the shipped v4.8 record is sealed too (history/v4.8_seal, written
+# once by its make_seal.py). check_history() re-hashes it as H10-H12, and SEAL48_MD5 pins that seal manifest as SEAL_MD5
+# pins v4.7's. Changing the v4.8 seal on purpose means changing this constant.
+SEAL48_MD5 = "defeece54ceef661499cecfa5faad910"
+HISTORY_ROW = "history (H1-H12)"
 
 
 def sha(p):
@@ -351,10 +356,10 @@ def cmd_fast():
         hr = history_result()
         if not hr["ok"]:
             print(hr["out"])
-            print("fast: the HISTORY guard FAILED (the sealed v4.7 record changed); the tree is NOT reported as current")
+            print("fast: the HISTORY guard FAILED (a sealed record changed); the tree is NOT reported as current")
             return 1
         print(f"fast: UNCHANGED — none of the {len(m['hashes'])} files the suite reads has changed "
-              f"since the green run recorded {m['recorded']}. Full pass not re-run. History guard H1-H9 verified.")
+              f"since the green run recorded {m['recorded']}. Full pass not re-run. History guard {HISTORY_IDS[0]}-{HISTORY_IDS[-1]} verified.")
         return 0
     for p in (changed + gone)[:8]:
         print(f"  {'deleted' if p in gone else 'changed'}: {os.path.relpath(p, BASE)}")
@@ -435,14 +440,15 @@ def cmd_self_test():
 
 
 # ---------------------------------------------------------------- --history (2026-10-20, v4.8 A1a)
-def check_history(base=BASE, pkg_root=None, seal_dir=None, history=None, suite=None):
+def check_history(base=BASE, pkg_root=None, seal_dir=None, history=None, suite=None, seal48_dir=None):
     """Re-hash the v4.7 seal. Returns [(id, ok, detail)].
 
     The seal (history/v4.7_seal/SEAL_MANIFEST.json, written once by make_seal.py) records the md5 of every
     R1-R11 letter (.md and .docx), every verify_rebuttal_r*.py and *_mutations.py, six frozen inputs, and the v4.7
     package manifest. A sealed file that changed, vanished, or was replaced fails here, so a v4.8 edit can no longer
     quietly rewrite the history it was built on. Files that are NOT in the seal (the active v4.8 letter, its
-    check script) are listed but never failed: they are the live work.
+    check script) are listed but never failed: they are the live work. H10-H12 (2026-11-11) re-hash the sealed v4.8
+    record (history/v4.8_seal): its package manifest, the package against it, and its upload zip.
 
     Parameters exist so the mutation harness can run the real check against a temp mirror; defaults are the tree.
     """
@@ -506,26 +512,33 @@ def check_history(base=BASE, pkg_root=None, seal_dir=None, history=None, suite=N
     add("H4", not bad, f"{len(bad)} frozen input(s): {bad[:4]}")
 
     # H5 - the v4.7 package manifest; H6 - the package itself against that manifest (content AND the file set).
+    # 2026-11-11 (cut v4.8 -> v4.9): the body is pkg_record(), shared with H10/H11 (the sealed v4.8 record), so the two
+    # package checks cannot drift apart. H5/H6 test exactly what they tested before.
+    def pkg_record(pk):
+        """(manifest ok, differences, listed set) for one sealed package record."""
+        pdir = os.path.join(pkg_root, pk["dir"])
+        pm = os.path.join(pdir, "MANIFEST_checksums.txt")
+        man_ok = os.path.isfile(pm) and fmd5(pm) == pk["manifest_md5"]
+        bad, listed = [], set()
+        if os.path.isfile(pm):
+            for ln in io.open(pm, encoding="utf-8"):
+                if not ln.strip() or ln.startswith("#"):
+                    continue
+                h, sz, rel = ln.rstrip("\n").split(None, 2)
+                listed.add(rel)
+                f = os.path.join(pdir, rel)
+                if not os.path.isfile(f):
+                    bad.append(f"{rel}: MISSING")
+                elif fmd5(f) != h or os.path.getsize(f) != int(sz):
+                    bad.append(f"{rel}: differs from the manifest")
+            ondisk = {os.path.relpath(os.path.join(d, f), pdir).replace("\\", "/")
+                      for d, _, fs in os.walk(pdir) for f in fs} - {"MANIFEST_checksums.txt"}
+            bad += [f"{r}: NOT in the manifest" for r in sorted(ondisk - listed)]
+        return man_ok, bad, listed
+
     pk = seal["package"]
-    pdir = os.path.join(pkg_root, pk["dir"])
-    pm = os.path.join(pdir, "MANIFEST_checksums.txt")
-    add("H5", os.path.isfile(pm) and fmd5(pm) == pk["manifest_md5"],
-        "the v4.7 package's MANIFEST_checksums.txt is missing or changed")
-    bad, listed = [], set()
-    if os.path.isfile(pm):
-        for ln in io.open(pm, encoding="utf-8"):
-            if not ln.strip() or ln.startswith("#"):
-                continue
-            h, sz, rel = ln.rstrip("\n").split(None, 2)
-            listed.add(rel)
-            f = os.path.join(pdir, rel)
-            if not os.path.isfile(f):
-                bad.append(f"{rel}: MISSING")
-            elif fmd5(f) != h or os.path.getsize(f) != int(sz):
-                bad.append(f"{rel}: differs from the manifest")
-        ondisk = {os.path.relpath(os.path.join(d, f), pdir).replace("\\", "/")
-                  for d, _, fs in os.walk(pdir) for f in fs} - {"MANIFEST_checksums.txt"}
-        bad += [f"{r}: NOT in the manifest" for r in sorted(ondisk - listed)]
+    man_ok, bad, listed = pkg_record(pk)
+    add("H5", man_ok, "the v4.7 package's MANIFEST_checksums.txt is missing or changed")
     add("H6", not bad and len(listed) == pk["files_listed"],
         f"v4.7 package: {len(bad)} difference(s) {bad[:4]}; {len(listed)} listed vs {pk['files_listed']} sealed")
 
@@ -552,10 +565,33 @@ def check_history(base=BASE, pkg_root=None, seal_dir=None, history=None, suite=N
     except Exception as e:
         _pin = [f"unreadable: {type(e).__name__}"]
     add("H9", _pin == [SEAL_MD5], f"reconcile_letters.py pins {_pin}, verify_all.py pins {SEAL_MD5}")
+
+    # H10-H12 - 2026-11-11 (cut v4.8 -> v4.9). The shipped v4.8 record: H10 its package manifest, H11 the package folder
+    # against that manifest (content, the file set and the sealed count), H12 its upload zip. The seal manifest is pinned
+    # (SEAL48_MD5); a missing, unreadable or changed seal fails all three (fail closed), it is never skipped.
+    seal48_dir = seal48_dir or os.path.join(base, "history", "v4.8_seal")
+    _sp48 = os.path.join(seal48_dir, "SEAL_MANIFEST.json")
+    try:
+        pk48 = json.load(io.open(_sp48, encoding="utf-8"))["package"]
+        why48 = [] if fmd5(_sp48) == SEAL48_MD5 else [f"md5 {fmd5(_sp48)} is not the pinned SEAL48_MD5 {SEAL48_MD5}"]
+        why48 += [f"no {k}" for k in ("dir", "manifest_md5", "files_listed", "zip", "zip_md5") if not pk48.get(k)]
+    except Exception as e:                                                       # noqa: BLE001 - becomes H10-H12
+        pk48, why48 = None, [f"unreadable: {type(e).__name__}"]
+    if pk48 is None or why48:
+        for cid in ("H10", "H11", "H12"):
+            add(cid, False, f"v4.8 seal manifest missing/empty/changed: {why48}")
+        return out
+    man_ok, bad, listed = pkg_record(pk48)
+    add("H10", man_ok, "the v4.8 package's MANIFEST_checksums.txt is missing or changed")
+    add("H11", not bad and len(listed) == pk48["files_listed"],
+        f"v4.8 package: {len(bad)} difference(s) {bad[:4]}; {len(listed)} listed vs {pk48['files_listed']} sealed")
+    z48 = os.path.join(pkg_root, pk48["zip"])
+    add("H12", os.path.isfile(z48) and fmd5(z48) == pk48["zip_md5"], f"{pk48['zip']} is missing or changed")
     return out
 
 
-HISTORY_IDS = [f"H{i}" for i in range(1, 10)]
+HISTORY_IDS = [f"H{i}" for i in range(1, 13)]   # 2026-11-11: H10-H12, the sealed v4.8 record
+assert HISTORY_ROW == f"history ({HISTORY_IDS[0]}-{HISTORY_IDS[-1]})", HISTORY_ROW
 
 
 def cmd_history():

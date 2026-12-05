@@ -1,0 +1,13 @@
+"source","check","value","rule","pass"
+"B","md5 equals a75e984f... (verified by 93 before reading)","a75e984fe3772e470c47d387e331d664","(i) identity",TRUE
+"C","rows with n_complete_samples != 340,159","0","(i) identity: 0",TRUE
+"C","median ytx/AC over variants with AC > 1,000","138.083 (n 12990241)","(i) identity: 120-160 mmHg",TRUE
+"B","weighted through-origin slope on A over 70 of 70 genome-wide SBP instruments","1.0740 (SE 0.0169); expected about 1 (0.9-1.05)","(ii) stop outside 0.6-1.4",TRUE
+"B","sign agreement with A on the same SNPs","1.0000","(ii) stop below 0.90",TRUE
+"B","share of 595 joined instruments with |EAF - EAF_A| > 0.1","0.0000 (max 0.018)","(iii) stop above 0.05",TRUE
+"C","weighted through-origin slope on A over 70 of 70 genome-wide SBP instruments","0.8249 (SE 0.0206); expected about lambda (0.8-0.95)","(ii) stop outside 0.6-1.4",TRUE
+"C","sign agreement with A on the same SNPs","1.0000","(ii) stop below 0.90",TRUE
+"C","share of 595 joined instruments with |EAF - EAF_A| > 0.1","0.0000 (max 0.018)","(iii) stop above 0.05",TRUE
+"A","instruments found / union (rows lost: not found, allele mismatch rows, duplicate matches, low-confidence)","595 / 595 (not found 0; allele-mismatch rows 0; duplicates 0; low-confidence 0)","reported",TRUE
+"B","instruments found / union (rows lost: not found, allele mismatch rows, duplicate matches, low-confidence)","595 / 595 (not found 0; allele-mismatch rows 0; duplicates 0; low-confidence 0)","reported",TRUE
+"C","instruments found / union (rows lost: not found, allele mismatch rows, duplicate matches, low-confidence)","595 / 595 (not found 0; allele-mismatch rows 0; duplicates 0; low-confidence 0)","reported",TRUE

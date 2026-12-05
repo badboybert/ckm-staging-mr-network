@@ -22,6 +22,6 @@ c2b,running forward,typed words (second line of c2a),,
 c3,random stage labels,"typed words; placed at results/v48/staging_degree_null.csv spec S01, label_mean (the picture prints no number for it)",0.499883,
 c4,same trait degrees: 0.848–0.933,"results/v48/staging_degree_bounds.csv spec S01: C_min_dec, C_max_dec, three decimals",0.848485,0.933333
 c5,observed: 25/27 = 0.926,"results/v48/staging_degree_bounds.csv spec S01: obs_forward, obs_cross, obs_concordance (three decimals)",0.925926,
-c6a,Mostly reproduced by networks,typed words,,
-c6b,with the same trait degrees,typed words,,
+c6a,Most of the excess concordance was,typed words,,
+c6b,reproduced at fixed trait degrees,typed words,,
 cap,Genetically predicted body mass index (BMI) retained a heart failure association after accounting for coronary artery disease (CAD) and type 2 diabetes liability in European and East Asian analyses.,typed words; at most 30 (CVD),,

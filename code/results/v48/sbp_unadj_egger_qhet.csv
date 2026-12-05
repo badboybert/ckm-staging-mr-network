@@ -1,0 +1,57 @@
+"model","snp_set","nsnp","source","estimator","exposure","b","se","lo","hi","p"
+"CAD_full","full",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","(intercept)",-0.00267300549516266,0.00181027881815011,-0.00622115197873688,0.000875140988411555,0.139790627118497
+"CAD_full","full",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","BMI",0.386031791213564,0.130873187114768,0.129520344468619,0.642543237958509,0.00318120767035078
+"CAD_full","full",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","T2D",0.129831692878358,0.0365911503545524,0.0581130381834357,0.201550347573281,0.000387914904181728
+"CAD_full","full",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","LDL",0.301091415382188,0.113870507792423,0.0779052201090398,0.524277610655337,0.00818948411823163
+"CAD_full","full",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","SBP",0.0251998635229197,0.00680696642304417,0.0118582093337531,0.0385415177120862,0.000213847925050878
+"CAD_full","full",286,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","BMI",0.28185195501971,NA,NA,NA,NA
+"CAD_full","full",286,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","T2D",0.129149206217406,NA,NA,NA,NA
+"CAD_full","full",286,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","LDL",0.397456722388759,NA,NA,NA,NA
+"CAD_full","full",286,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","SBP",0.027033769211964,NA,NA,NA,NA
+"CAD_full","AC",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","(intercept)",-0.00267300549516266,0.00181027881815011,-0.00622115197873688,0.000875140988411555,0.139790627118497
+"CAD_full","AC",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","BMI",0.386031791213564,0.130873187114768,0.129520344468619,0.642543237958509,0.00318120767035078
+"CAD_full","AC",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","T2D",0.129831692878358,0.0365911503545524,0.0581130381834357,0.201550347573281,0.000387914904181728
+"CAD_full","AC",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","LDL",0.301091415382188,0.113870507792423,0.0779052201090398,0.524277610655337,0.00818948411823163
+"CAD_full","AC",286,"A","MVMR-Egger (oriented on BMI, the shipped orientation)","SBP",0.0251998635229197,0.00680696642304417,0.0118582093337531,0.0385415177120862,0.000213847925050878
+"CAD_full","AC",286,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","BMI",0.28185195501971,NA,NA,NA,NA
+"CAD_full","AC",286,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","T2D",0.129149206217406,NA,NA,NA,NA
+"CAD_full","AC",286,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","LDL",0.397456722388759,NA,NA,NA,NA
+"CAD_full","AC",286,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","SBP",0.027033769211964,NA,NA,NA,NA
+"CAD_full","AC",286,"C","MVMR-Egger (oriented on BMI, the shipped orientation)","(intercept)",-0.00277343039494282,0.00181150827743751,-0.00632398661872034,0.000777125828834694,0.125767861596763
+"CAD_full","AC",286,"C","MVMR-Egger (oriented on BMI, the shipped orientation)","BMI",0.315301819604689,0.131586331844993,0.0573926091885024,0.573211030020876,0.0165678856923412
+"CAD_full","AC",286,"C","MVMR-Egger (oriented on BMI, the shipped orientation)","T2D",0.13213721002665,0.0365639615064,0.0604718454741063,0.203802574579194,0.000301666517581567
+"CAD_full","AC",286,"C","MVMR-Egger (oriented on BMI, the shipped orientation)","LDL",0.30206714998693,0.114026257066285,0.0785756861370116,0.525558613836849,0.00807060441695156
+"CAD_full","AC",286,"C","MVMR-Egger (oriented on BMI, the shipped orientation)","SBP",0.0271263589205016,0.00755631805299877,0.012315975536624,0.0419367423043792,0.000330816140117959
+"CAD_full","AC",286,"C","Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)","BMI",0.194809103143708,NA,NA,NA,NA
+"CAD_full","AC",286,"C","Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)","T2D",0.129015705975456,NA,NA,NA,NA
+"CAD_full","AC",286,"C","Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)","LDL",0.394845681762094,NA,NA,NA,NA
+"CAD_full","AC",286,"C","Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)","SBP",0.031424034199911,NA,NA,NA,NA
+"Stroke_full","full",315,"A","MVMR-Egger (oriented on BMI)","(intercept)",-0.000960519448517581,0.000899769160531324,-0.00272406700315898,0.000803028106123814,0.28573815350452
+"Stroke_full","full",315,"A","MVMR-Egger (oriented on BMI)","SBP",0.0273686098699479,0.00327783483650914,0.02094405359039,0.0337931661495058,6.84945126516209e-17
+"Stroke_full","full",315,"A","MVMR-Egger (oriented on BMI)","BMI",0.213235148134788,0.0623300189413117,0.0910683110098174,0.335401985259759,0.000623760473067322
+"Stroke_full","full",315,"A","MVMR-Egger (oriented on BMI)","LDL",0.0520537031501587,0.0560279630313331,-0.0577611043912543,0.161868510691572,0.352854627644898
+"Stroke_full","full",315,"A","MVMR-Egger (oriented on SBP, the shipped orientation)","(intercept)",0.000319334638213135,0.000774653675832933,-0.00119898656641941,0.00183765584284568,0.680171651219993
+"Stroke_full","full",315,"A","MVMR-Egger (oriented on SBP, the shipped orientation)","SBP",0.0263620247830221,0.00436167685862938,0.0178131381401085,0.0349109114259357,1.50328855540193e-09
+"Stroke_full","full",315,"A","MVMR-Egger (oriented on SBP, the shipped orientation)","BMI",0.162983831357156,0.0401286442301232,0.0843316886661143,0.241635974048197,4.87514285677331e-05
+"Stroke_full","full",315,"A","MVMR-Egger (oriented on SBP, the shipped orientation)","LDL",0.0512466037637,0.0565923099817851,-0.0596743238005989,0.162167531327999,0.365179347221043
+"Stroke_full","full",315,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","SBP",0.0269925465140722,NA,NA,NA,NA
+"Stroke_full","full",315,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","BMI",0.172304466183362,NA,NA,NA,NA
+"Stroke_full","full",315,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","LDL",0.0228624360807739,NA,NA,NA,NA
+"Stroke_full","AC",315,"A","MVMR-Egger (oriented on BMI)","(intercept)",-0.000960519448517581,0.000899769160531324,-0.00272406700315898,0.000803028106123814,0.28573815350452
+"Stroke_full","AC",315,"A","MVMR-Egger (oriented on BMI)","SBP",0.0273686098699479,0.00327783483650914,0.02094405359039,0.0337931661495058,6.84945126516209e-17
+"Stroke_full","AC",315,"A","MVMR-Egger (oriented on BMI)","BMI",0.213235148134788,0.0623300189413117,0.0910683110098174,0.335401985259759,0.000623760473067322
+"Stroke_full","AC",315,"A","MVMR-Egger (oriented on BMI)","LDL",0.0520537031501587,0.0560279630313331,-0.0577611043912543,0.161868510691572,0.352854627644898
+"Stroke_full","AC",315,"A","MVMR-Egger (oriented on SBP, the shipped orientation)","(intercept)",0.000319334638213135,0.000774653675832933,-0.00119898656641941,0.00183765584284568,0.680171651219993
+"Stroke_full","AC",315,"A","MVMR-Egger (oriented on SBP, the shipped orientation)","SBP",0.0263620247830221,0.00436167685862938,0.0178131381401085,0.0349109114259357,1.50328855540193e-09
+"Stroke_full","AC",315,"A","MVMR-Egger (oriented on SBP, the shipped orientation)","BMI",0.162983831357156,0.0401286442301232,0.0843316886661143,0.241635974048197,4.87514285677331e-05
+"Stroke_full","AC",315,"A","MVMR-Egger (oriented on SBP, the shipped orientation)","LDL",0.0512466037637,0.0565923099817851,-0.0596743238005989,0.162167531327999,0.365179347221043
+"Stroke_full","AC",315,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","SBP",0.0269925465140722,NA,NA,NA,NA
+"Stroke_full","AC",315,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","BMI",0.172304466183362,NA,NA,NA,NA
+"Stroke_full","AC",315,"A","Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)","LDL",0.0228624360807739,NA,NA,NA,NA
+"Stroke_full","AC",315,"C","MVMR-Egger (oriented on BMI)","(intercept)",-0.00103362195461667,0.000914212087115481,-0.00282547764536301,0.000758233736129677,0.258217145618102
+"Stroke_full","AC",315,"C","MVMR-Egger (oriented on BMI)","SBP",0.028474573717776,0.00375320942028746,0.0211182832540126,0.0358308641815394,3.28088356682411e-14
+"Stroke_full","AC",315,"C","MVMR-Egger (oriented on BMI)","BMI",0.138034926185837,0.0641516006000924,0.0122977890096563,0.263772063362018,0.031421079617818
+"Stroke_full","AC",315,"C","MVMR-Egger (oriented on BMI)","LDL",0.0551801575739665,0.056937289074561,-0.0564169290121729,0.166777244160106,0.332475752183194
+"Stroke_full","AC",315,"C","Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)","SBP",0.0292997141061141,NA,NA,NA,NA
+"Stroke_full","AC",315,"C","Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)","BMI",0.088391926514193,NA,NA,NA,NA
+"Stroke_full","AC",315,"C","Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)","LDL",0.0256116116245431,NA,NA,NA,NA

@@ -1,0 +1,419 @@
+SBP-source sensitivity analysis: CAD and stroke models (95_sbp_unadj_models.R)
+Spec results/v48/sbp_unadj_PRESPEC.txt (frozen 2026-11-10). A = Evangelou (BMI-adjusted), B = Xu 2024 (BMI-adjusted),
+C = Neale field 4080 raw (no BMI adjustment). CI = b +/- 1.96 SE; P = 2 Phi(-|b/SE|).
+
+== Screen ==
+   source
+1  B     
+2  C     
+3  C     
+4  B     
+5  B     
+6  B     
+7  C     
+8  C     
+9  C     
+10 A     
+11 B     
+12 C     
+   check                                                                                                    
+1  md5 equals a75e984f... (verified by 93 before reading)                                                   
+2  rows with n_complete_samples != 340,159                                                                  
+3  median ytx/AC over variants with AC > 1,000                                                              
+4  weighted through-origin slope on A over 70 of 70 genome-wide SBP instruments                             
+5  sign agreement with A on the same SNPs                                                                   
+6  share of 595 joined instruments with |EAF - EAF_A| > 0.1                                                 
+7  weighted through-origin slope on A over 70 of 70 genome-wide SBP instruments                             
+8  sign agreement with A on the same SNPs                                                                   
+9  share of 595 joined instruments with |EAF - EAF_A| > 0.1                                                 
+10 instruments found / union (rows lost: not found, allele mismatch rows, duplicate matches, low-confidence)
+11 instruments found / union (rows lost: not found, allele mismatch rows, duplicate matches, low-confidence)
+12 instruments found / union (rows lost: not found, allele mismatch rows, duplicate matches, low-confidence)
+   value                                                                          
+1  a75e984fe3772e470c47d387e331d664                                               
+2  0                                                                              
+3  138.083 (n 12990241)                                                           
+4  1.0740 (SE 0.0169); expected about 1 (0.9-1.05)                                
+5  1.0000                                                                         
+6  0.0000 (max 0.018)                                                             
+7  0.8249 (SE 0.0206); expected about lambda (0.8-0.95)                           
+8  1.0000                                                                         
+9  0.0000 (max 0.018)                                                             
+10 595 / 595 (not found 0; allele-mismatch rows 0; duplicates 0; low-confidence 0)
+11 595 / 595 (not found 0; allele-mismatch rows 0; duplicates 0; low-confidence 0)
+12 595 / 595 (not found 0; allele-mismatch rows 0; duplicates 0; low-confidence 0)
+   rule                       pass
+1  (i) identity               TRUE
+2  (i) identity: 0            TRUE
+3  (i) identity: 120-160 mmHg TRUE
+4  (ii) stop outside 0.6-1.4  TRUE
+5  (ii) stop below 0.90       TRUE
+6  (iii) stop above 0.05      TRUE
+7  (ii) stop outside 0.6-1.4  TRUE
+8  (ii) stop below 0.90       TRUE
+9  (iii) stop above 0.05      TRUE
+10 reported                   TRUE
+11 reported                   TRUE
+12 reported                   TRUE
+
+== Sets ==
+       model set   n n_model coverage
+    CAD_full  AC 286     286        1
+    CAD_full  AB 286     286        1
+    CAD_full  BC 286     286        1
+    CAD_full ABC 286     286        1
+ Stroke_full  AC 315     315        1
+ Stroke_full  AB 315     315        1
+ Stroke_full  BC 315     315        1
+ Stroke_full ABC 315     315        1
+
+== R1/R2/R3/R5 fits ==
+       model        snp_set nsnp source exposure       b        lo      hi
+    CAD_full full (shipped)  286      A      BMI 0.24017  0.071561 0.40878
+    CAD_full full (shipped)  286      A      T2D 0.13631  0.064961 0.20766
+    CAD_full full (shipped)  286      A      LDL 0.31728  0.094668 0.53990
+    CAD_full full (shipped)  286      A      SBP 0.02579  0.012444 0.03914
+    CAD_full            A&C  286      A      BMI 0.24017  0.071561 0.40878
+    CAD_full            A&C  286      A      T2D 0.13631  0.064961 0.20766
+    CAD_full            A&C  286      A      LDL 0.31728  0.094668 0.53990
+    CAD_full            A&C  286      A      SBP 0.02579  0.012444 0.03914
+    CAD_full            A&C  286      C      BMI 0.16227 -0.005864 0.33039
+    CAD_full            A&C  286      C      T2D 0.13904  0.067752 0.21033
+    CAD_full            A&C  286      C      LDL 0.31893  0.095960 0.54191
+    CAD_full            A&C  286      C      SBP 0.02765  0.012818 0.04248
+    CAD_full            A&B  286      A      BMI 0.24017  0.071561 0.40878
+    CAD_full            A&B  286      A      T2D 0.13631  0.064961 0.20766
+    CAD_full            A&B  286      A      LDL 0.31728  0.094668 0.53990
+    CAD_full            A&B  286      A      SBP 0.02579  0.012444 0.03914
+    CAD_full            A&B  286      B      BMI 0.24930  0.081088 0.41751
+    CAD_full            A&B  286      B      T2D 0.13157  0.060308 0.20283
+    CAD_full            A&B  286      B      LDL 0.32104  0.099460 0.54261
+    CAD_full            A&B  286      B      SBP 0.02489  0.013076 0.03671
+    CAD_full  B&C (= A&B&C)  286      A      BMI 0.24017  0.071561 0.40878
+    CAD_full  B&C (= A&B&C)  286      A      T2D 0.13631  0.064961 0.20766
+    CAD_full  B&C (= A&B&C)  286      A      LDL 0.31728  0.094668 0.53990
+    CAD_full  B&C (= A&B&C)  286      A      SBP 0.02579  0.012444 0.03914
+    CAD_full  B&C (= A&B&C)  286      B      BMI 0.24930  0.081088 0.41751
+    CAD_full  B&C (= A&B&C)  286      B      T2D 0.13157  0.060308 0.20283
+    CAD_full  B&C (= A&B&C)  286      B      LDL 0.32104  0.099460 0.54261
+    CAD_full  B&C (= A&B&C)  286      B      SBP 0.02489  0.013076 0.03671
+    CAD_full  B&C (= A&B&C)  286      C      BMI 0.16227 -0.005864 0.33039
+    CAD_full  B&C (= A&B&C)  286      C      T2D 0.13904  0.067752 0.21033
+    CAD_full  B&C (= A&B&C)  286      C      LDL 0.31893  0.095960 0.54191
+    CAD_full  B&C (= A&B&C)  286      C      SBP 0.02765  0.012818 0.04248
+ Stroke_full full (shipped)  315      A      SBP 0.02755  0.021130 0.03397
+ Stroke_full full (shipped)  315      A      BMI 0.16223  0.083762 0.24069
+ Stroke_full full (shipped)  315      A      LDL 0.05440 -0.055351 0.16416
+ Stroke_full            A&C  315      A      SBP 0.02755  0.021130 0.03397
+ Stroke_full            A&C  315      A      BMI 0.16223  0.083762 0.24069
+ Stroke_full            A&C  315      A      LDL 0.05440 -0.055351 0.16416
+ Stroke_full            A&C  315      C      SBP 0.02867  0.021313 0.03602
+ Stroke_full            A&C  315      C      BMI 0.08261  0.001471 0.16375
+ Stroke_full            A&C  315      C      LDL 0.05774 -0.053823 0.16929
+ Stroke_full            A&B  315      A      SBP 0.02755  0.021130 0.03397
+ Stroke_full            A&B  315      A      BMI 0.16223  0.083762 0.24069
+ Stroke_full            A&B  315      A      LDL 0.05440 -0.055351 0.16416
+ Stroke_full            A&B  315      B      SBP 0.02433  0.018574 0.03009
+ Stroke_full            A&B  315      B      BMI 0.16410  0.085381 0.24282
+ Stroke_full            A&B  315      B      LDL 0.05833 -0.051713 0.16838
+ Stroke_full  B&C (= A&B&C)  315      A      SBP 0.02755  0.021130 0.03397
+ Stroke_full  B&C (= A&B&C)  315      A      BMI 0.16223  0.083762 0.24069
+ Stroke_full  B&C (= A&B&C)  315      A      LDL 0.05440 -0.055351 0.16416
+ Stroke_full  B&C (= A&B&C)  315      B      SBP 0.02433  0.018574 0.03009
+ Stroke_full  B&C (= A&B&C)  315      B      BMI 0.16410  0.085381 0.24282
+ Stroke_full  B&C (= A&B&C)  315      B      LDL 0.05833 -0.051713 0.16838
+ Stroke_full  B&C (= A&B&C)  315      C      SBP 0.02867  0.021313 0.03602
+ Stroke_full  B&C (= A&B&C)  315      C      BMI 0.08261  0.001471 0.16375
+ Stroke_full  B&C (= A&B&C)  315      C      LDL 0.05774 -0.053823 0.16929
+         p F_gencov0  F_est  F_min
+ 5.240e-03    29.821 34.730 29.821
+ 1.808e-04    13.918 14.943 13.918
+ 5.214e-03    40.465 40.336 40.336
+ 1.522e-04    22.389 23.364 22.389
+ 5.240e-03    29.821 34.730 29.821
+ 1.808e-04    13.918 14.943 13.918
+ 5.214e-03    40.465 40.336 40.336
+ 1.522e-04    22.389 23.364 22.389
+ 5.854e-02    32.646 37.488 32.646
+ 1.319e-04    13.840 14.425 13.840
+ 5.055e-03    40.402 40.356 40.356
+ 2.582e-04     9.813  9.811  9.811
+ 5.240e-03    29.821 34.730 29.821
+ 1.808e-04    13.918 14.943 13.918
+ 5.214e-03    40.465 40.336 40.336
+ 1.522e-04    22.389 23.364 22.389
+ 3.674e-03    28.608 32.734 28.608
+ 2.961e-04    13.599 14.590 13.599
+ 4.514e-03    40.546 40.410 40.410
+ 3.642e-05    13.504 13.806 13.504
+ 5.240e-03    29.821 34.730 29.821
+ 1.808e-04    13.918 14.943 13.918
+ 5.214e-03    40.465 40.336 40.336
+ 1.522e-04    22.389 23.364 22.389
+ 3.674e-03    28.608 32.734 28.608
+ 2.961e-04    13.599 14.590 13.599
+ 4.514e-03    40.546 40.410 40.410
+ 3.642e-05    13.504 13.806 13.504
+ 5.854e-02    32.646 37.488 32.646
+ 1.319e-04    13.840 14.425 13.840
+ 5.055e-03    40.402 40.356 40.356
+ 2.582e-04     9.813  9.811  9.811
+ 3.981e-17    26.529 26.662 26.529
+ 5.071e-05    55.999 56.509 55.999
+ 3.313e-01    43.242 42.852 42.852
+ 3.981e-17    26.529 26.662 26.529
+ 5.071e-05    55.999 56.509 55.999
+ 3.313e-01    43.242 42.852 42.852
+ 2.141e-14    10.739 10.814 10.739
+ 4.598e-02    52.056 53.186 52.056
+ 3.104e-01    42.965 43.017 42.965
+ 3.981e-17    26.529 26.662 26.529
+ 5.071e-05    55.999 56.509 55.999
+ 3.313e-01    43.242 42.852 42.852
+ 1.201e-16    15.491 15.477 15.477
+ 4.391e-05    54.644 54.250 54.250
+ 2.988e-01    43.281 43.068 43.068
+ 3.981e-17    26.529 26.662 26.529
+ 5.071e-05    55.999 56.509 55.999
+ 3.313e-01    43.242 42.852 42.852
+ 1.201e-16    15.491 15.477 15.477
+ 4.391e-05    54.644 54.250 54.250
+ 2.988e-01    43.281 43.068 43.068
+ 2.141e-14    10.739 10.814 10.739
+ 4.598e-02    52.056 53.186 52.056
+ 3.104e-01    42.965 43.017 42.965
+
+== Shift in BMI's coefficient ==
+       model contrast       snp_set nsnp b_BMI_1 b_BMI_2     shift  boot_lo
+    CAD_full      A-C           A&C  286  0.2402 0.16227  0.077903  0.01696
+    CAD_full      A-B           A&B  286  0.2402 0.24930 -0.009129 -0.02230
+    CAD_full      B-C B&C (= A&B&C)  286  0.2493 0.16227  0.087032  0.02434
+ Stroke_full      A-C           A&C  315  0.1622 0.08261  0.079619  0.05451
+ Stroke_full      A-B           A&B  315  0.1622 0.16410 -0.001873 -0.01136
+ Stroke_full      B-C B&C (= A&B&C)  315  0.1641 0.08261  0.081491  0.05680
+  boot_hi  boot_sd
+ 0.131854 0.028754
+ 0.003180 0.006431
+ 0.142924 0.029776
+ 0.104912 0.012830
+ 0.007479 0.004783
+ 0.106426 0.012730
+
+== Slope-alpha diagnostic (Supplementary Results only) ==
+       model
+      (both)
+      (both)
+      (both)
+      (both)
+    CAD_full
+    CAD_full
+    CAD_full
+ Stroke_full
+ Stroke_full
+ Stroke_full
+                                                                         quantity
+                              alpha_A (c/a; mmHg per SD of BMI, A's offset scale)
+                                                                   lambda_hat (a)
+                                                        alpha_B (B in place of A)
+                                                                     lambda_hat_B
+ corrected BMI coefficient (model-based resampling interval; no coverage claimed)
+                                         prediction: corrected BMI minus b_BMI(C)
+                                   prediction: b_SBP(C) / (b_SBP(A) / lambda_hat)
+ corrected BMI coefficient (model-based resampling interval; no coverage claimed)
+                                         prediction: corrected BMI minus b_BMI(C)
+                                   prediction: b_SBP(C) / (b_SBP(A) / lambda_hat)
+     value        lo     hi nsnp
+  3.208718  2.772143 3.6603  315
+  0.846500        NA     NA  315
+  3.607598        NA     NA  315
+  0.777386        NA     NA  315
+  0.157414 -0.033477 0.2779  286
+ -0.004851        NA     NA  286
+  0.907477        NA     NA  286
+  0.073834 -0.004179 0.1538  315
+ -0.008775        NA     NA  315
+  0.880837        NA     NA  315
+
+== MVMR-Egger and Q-minimisation ==
+       model snp_set source
+    CAD_full    full      A
+    CAD_full    full      A
+    CAD_full    full      A
+    CAD_full    full      A
+    CAD_full    full      A
+    CAD_full    full      A
+    CAD_full    full      A
+    CAD_full    full      A
+    CAD_full    full      A
+    CAD_full      AC      A
+    CAD_full      AC      A
+    CAD_full      AC      A
+    CAD_full      AC      A
+    CAD_full      AC      A
+    CAD_full      AC      A
+    CAD_full      AC      A
+    CAD_full      AC      A
+    CAD_full      AC      A
+    CAD_full      AC      C
+    CAD_full      AC      C
+    CAD_full      AC      C
+    CAD_full      AC      C
+    CAD_full      AC      C
+    CAD_full      AC      C
+    CAD_full      AC      C
+    CAD_full      AC      C
+    CAD_full      AC      C
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full    full      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      A
+ Stroke_full      AC      C
+ Stroke_full      AC      C
+ Stroke_full      AC      C
+ Stroke_full      AC      C
+ Stroke_full      AC      C
+ Stroke_full      AC      C
+ Stroke_full      AC      C
+                                                                          estimator
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+                              MVMR-Egger (oriented on BMI, the shipped orientation)
+ Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)
+                                                       MVMR-Egger (oriented on BMI)
+                                                       MVMR-Egger (oriented on BMI)
+                                                       MVMR-Egger (oriented on BMI)
+                                                       MVMR-Egger (oriented on BMI)
+                              MVMR-Egger (oriented on SBP, the shipped orientation)
+                              MVMR-Egger (oriented on SBP, the shipped orientation)
+                              MVMR-Egger (oriented on SBP, the shipped orientation)
+                              MVMR-Egger (oriented on SBP, the shipped orientation)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+                                                       MVMR-Egger (oriented on BMI)
+                                                       MVMR-Egger (oriented on BMI)
+                                                       MVMR-Egger (oriented on BMI)
+                                                       MVMR-Egger (oriented on BMI)
+                              MVMR-Egger (oriented on SBP, the shipped orientation)
+                              MVMR-Egger (oriented on SBP, the shipped orientation)
+                              MVMR-Egger (oriented on SBP, the shipped orientation)
+                              MVMR-Egger (oriented on SBP, the shipped orientation)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source A null-SNP R; point only; optim convergence 0)
+                                                       MVMR-Egger (oriented on BMI)
+                                                       MVMR-Egger (oriented on BMI)
+                                                       MVMR-Egger (oriented on BMI)
+                                                       MVMR-Egger (oriented on BMI)
+ Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)
+ Q-minimisation (qhet, pcor = source C null-SNP R; point only; optim convergence 0)
+    exposure          b        lo        hi         p
+ (intercept) -0.0026730 -0.006221 0.0008751 1.398e-01
+         BMI  0.3860318  0.129520 0.6425432 3.181e-03
+         T2D  0.1298317  0.058113 0.2015503 3.879e-04
+         LDL  0.3010914  0.077905 0.5242776 8.189e-03
+         SBP  0.0251999  0.011858 0.0385415 2.138e-04
+         BMI  0.2818520        NA        NA        NA
+         T2D  0.1291492        NA        NA        NA
+         LDL  0.3974567        NA        NA        NA
+         SBP  0.0270338        NA        NA        NA
+ (intercept) -0.0026730 -0.006221 0.0008751 1.398e-01
+         BMI  0.3860318  0.129520 0.6425432 3.181e-03
+         T2D  0.1298317  0.058113 0.2015503 3.879e-04
+         LDL  0.3010914  0.077905 0.5242776 8.189e-03
+         SBP  0.0251999  0.011858 0.0385415 2.138e-04
+         BMI  0.2818520        NA        NA        NA
+         T2D  0.1291492        NA        NA        NA
+         LDL  0.3974567        NA        NA        NA
+         SBP  0.0270338        NA        NA        NA
+ (intercept) -0.0027734 -0.006324 0.0007771 1.258e-01
+         BMI  0.3153018  0.057393 0.5732110 1.657e-02
+         T2D  0.1321372  0.060472 0.2038026 3.017e-04
+         LDL  0.3020671  0.078576 0.5255586 8.071e-03
+         SBP  0.0271264  0.012316 0.0419367 3.308e-04
+         BMI  0.1948091        NA        NA        NA
+         T2D  0.1290157        NA        NA        NA
+         LDL  0.3948457        NA        NA        NA
+         SBP  0.0314240        NA        NA        NA
+ (intercept) -0.0009605 -0.002724 0.0008030 2.857e-01
+         SBP  0.0273686  0.020944 0.0337932 6.849e-17
+         BMI  0.2132351  0.091068 0.3354020 6.238e-04
+         LDL  0.0520537 -0.057761 0.1618685 3.529e-01
+ (intercept)  0.0003193 -0.001199 0.0018377 6.802e-01
+         SBP  0.0263620  0.017813 0.0349109 1.503e-09
+         BMI  0.1629838  0.084332 0.2416360 4.875e-05
+         LDL  0.0512466 -0.059674 0.1621675 3.652e-01
+         SBP  0.0269925        NA        NA        NA
+         BMI  0.1723045        NA        NA        NA
+         LDL  0.0228624        NA        NA        NA
+ (intercept) -0.0009605 -0.002724 0.0008030 2.857e-01
+         SBP  0.0273686  0.020944 0.0337932 6.849e-17
+         BMI  0.2132351  0.091068 0.3354020 6.238e-04
+         LDL  0.0520537 -0.057761 0.1618685 3.529e-01
+ (intercept)  0.0003193 -0.001199 0.0018377 6.802e-01
+         SBP  0.0263620  0.017813 0.0349109 1.503e-09
+         BMI  0.1629838  0.084332 0.2416360 4.875e-05
+         LDL  0.0512466 -0.059674 0.1621675 3.652e-01
+         SBP  0.0269925        NA        NA        NA
+         BMI  0.1723045        NA        NA        NA
+         LDL  0.0228624        NA        NA        NA
+ (intercept) -0.0010336 -0.002825 0.0007582 2.582e-01
+         SBP  0.0284746  0.021118 0.0358309 3.281e-14
+         BMI  0.1380349  0.012298 0.2637721 3.142e-02
+         LDL  0.0551802 -0.056417 0.1667772 3.325e-01
+         SBP  0.0292997        NA        NA        NA
+         BMI  0.0883919        NA        NA        NA
+         LDL  0.0256116        NA        NA        NA
+
+== Case per outcome ==
+       model outcome case   weak_exposures
+    CAD_full     CAD    a SBP (F_min 9.81)
+ Stroke_full  Stroke    b                 
+                                 F_min_all b_BMI_C  lo_BMI_C hi_BMI_C
+ BMI 32.65; T2D 13.84; LDL 40.36; SBP 9.81 0.16227 -0.005864   0.3304
+           SBP 10.74; BMI 52.06; LDL 42.96 0.08261  0.001471   0.1637
+ R5_b_SBP_C   R5_lo   R5_hi R5_datacheck_trigger
+    0.02765 0.01282 0.04248                FALSE
+    0.02867 0.02131 0.03602                FALSE

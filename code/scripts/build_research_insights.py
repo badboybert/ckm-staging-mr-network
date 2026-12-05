@@ -69,15 +69,19 @@ with open(os.path.join(FIG, "data", "fig2_c_share.csv"), encoding="utf-8") as _f
 if not (len(_f2c) == 1 and (SHARE, SHARE_LO, SHARE_HI) == tuple(f"{float(_f2c[0][k]):.0f}" for k in ("point", "lo", "hi"))):
     sys.exit("RESEARCH INSIGHTS: the CAD share and its interval differ from Figure 2c's")
 
+# 2026-11-20 (co-author comments): the known-evidence bullet takes the corresponding author's approved wording; the key question
+# is aligned with the abstract aim, with 'contribution' for 'share'; the exploratory bullet says 'contribution to'. The clinical-practice highlight
+# is unchanged. 'HF' is not spelled out in the known-evidence bullet because the longer form wraps it to three lines and pushes
+# the box's last row onto the next page.
 SECTIONS = [
     ("What is currently known about this topic?", 3, [
-        "European genetic studies link higher BMI to heart failure (HF), largely beyond CAD.",
+        "European MR studies link higher BMI to HF after accounting for CAD liability.",
         "East Asians: weaker genetic CAD–HF link; univariable BMI–HF MR reported.",
         "AHA CKM staging places adiposity before CVD, largely on observational evidence.",
     ]),
     ("What is the key research question?", 1, [
         # A5.2r (author review 2026-10-28, section 6B): the clinical question replaces the staging clause.
-        "Does BMI retain an HF association beyond CAD and T2D, and does CAD's share vary by HF phenotype?",
+        "Does BMI remain linked to HF beyond CAD and T2D, and does CAD's contribution vary by HF phenotype?",
     ]),
     ("What is new?", 3, [
         # A4f (C-03, D6): the European OR is a confirmation, the new quantity is the interval on the CAD share; the East Asian bullet prints its interval; the staging bullet is the calibration finding
@@ -86,13 +90,16 @@ SECTIONS = [
         f"East Asia: BMI remained associated with HF after accounting for CAD and T2D, OR {OR_EAS} ({OR_EAS_LO}–{OR_EAS_HI}).",
         f"Europe: CAD accounted for {SHARE}% ({SHARE_LO}–{SHARE_HI}%) of the total BMI–HF association in the primary model.",
         # A5.1 (author default 5): the staging calibration leaves this slot; it is told in Table 1 and the Results. Exploratory, as the first word says.
-        f"Exploratory: CAD's share of BMI-associated HF was larger for HFrEF ({SH_HFREF}%) than HFpEF ({SH_HFPEF}%).",
+        f"Exploratory: CAD's contribution to BMI-associated HF was larger for HFrEF ({SH_HFREF}%) than HFpEF ({SH_HFPEF}%).",
     ]),
     ("How might this study influence clinical practice?", 1, [
-        # A4f (D7): the author's sentence is "Prioritizes BMI-related HF pathways beyond coronary disease for prevention research."; the one change is the spelling of the verb (gate F19 fails one American variant in this British-spelled package)
-        "Prioritises BMI-related HF pathways beyond coronary disease for prevention research.",
+        # 2026-12-04 (fix1204): a practice implication of the CAD share replaces the research-priority sentence of A4f (D7).
+        # 'a fifth' is guarded below SECTIONS against the derived share.
+        "CAD carried a fifth of BMI's HF association, so prevention may need targets beyond CAD.",
     ]),
 ]
+if SHARE != "20":
+    sys.exit(f"RESEARCH INSIGHTS: the clinical-practice highlight says 'a fifth' but the CAD share rounds to {SHARE}%")
 
 problems = []
 for question, maxn, highlights in SECTIONS:

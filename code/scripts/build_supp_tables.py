@@ -405,12 +405,12 @@ TOC = [
     ("S1_data_sources", "S1", "GWAS data sources (accessions, ancestry, sample size, reference)",
      "compiled from the cited GWAS releases; each row gives the accession or distribution route"),
     ("S2_EUR_network", "S2", "Full European bidirectional MR network (132 directed edges), with Benjamini-Hochberg FDR", "forward_local_edges.csv / sbp_strict_pleiotropy.csv / steiger_sbp_strict.csv"),
-    ("S3_MVMR_cascade", "S3", "Multivariable MR: cascade-vs-common-driver direct effects, with conditional F under seven covariance settings", "mvmr_cascade.csv / condF_v48.csv"),
+    ("S3_MVMR_cascade", "S3", "Multivariable MR: direct and total effects of each upstream exposure, conditional F under seven covariance settings, and SBP-source sensitivity blocks (Supplementary Methods 13)", "mvmr_cascade.csv / condF_v48.csv / sbp_unadj_fits.csv / sbp_unadj_shift.csv / sbp_unadj_alpha.csv / sbp_unadj_bmi_sbp.csv"),      # 2026-11-12 (review1112 1b, V4/V7)
     ("S3b_MVMR_robust", "S3b", "Multivariable MR robustness (orientation-based multivariable Egger; Q-minimisation with bootstrap intervals)", "mvmr_robust.csv / mvmr_robust_v48.csv"),
     ("S4_CAUSE", "S4", "CAUSE: correlated-pleiotropy vs causation (10 headline edges)", "cause_headline.csv"),
     ("S4b_CAUSE_negcontrol", "S4b", "CAUSE correlated-marker negative control (confounded lipid pairs)", "cause_negcontrol_pairs.csv"),
-    ("S5_staging_ledger", "S5", "Falsifiable staging ledger, native-scale (15 AHA transitions)", "staging_ledger_native.csv"),
-    ("S5b_ledger_bound_sensitivity", "S5b", "Staging-ledger bound sensitivity (verdicts across negligibility bounds)", "staging_ledger_bound_sensitivity.csv"),
+    ("S5_staging_ledger", "S5", "Reverse associations across stages, native scale (15 AHA transitions)", "staging_ledger_native.csv"),
+    ("S5b_ledger_bound_sensitivity", "S5b", "Reverse-association classifications across negligibility thresholds", "staging_ledger_bound_sensitivity.csv"),
     ("S6_crossanc_edges", "S6", "Cross-ancestry EUR-vs-EAS edge comparison", "eur_vs_eas_comparison.csv"),
     ("S7_EAS_BBJ", "S7", "East Asian MR network, Biobank Japan", "network_eas_edges.csv"),
     ("S7_EAS_TPMI", "S7 (cont.)", "East Asian MR network, Taiwan Precision Medicine Initiative", "network_tpmi_full.csv"),
@@ -420,7 +420,7 @@ TOC = [
     ("S9_ApoB_MVMR", "S9", "Atherogenic-axis / ApoB multivariable MR", "mvmr_apob.csv / mvmr_lipid_fulldensity.csv"),
     ("S10_standardised", "S10", "Cross-ancestry scale standardisation", "edges_standardised.csv"),
     ("S11_Steiger", "S11", "Liability-scale Steiger directionality for headline edges", "steiger_lor.csv"),
-    ("S11b_PRESSO", "S11b", "MR-PRESSO across every Bonferroni-significant edge (tiered battery)", "mrpresso_all_edges.csv"),
+    ("S11b_PRESSO", "S11b", "MR-PRESSO across every Bonferroni-significant edge (tiered tests)", "mrpresso_all_edges.csv"),
     ("S12_UKBfree_sensitivity", "S12", "UK-Biobank-free outcome sensitivity analysis, with the refitted headline heart-failure model", "sensitivity_noukb_edges.csv / mvmr_hf_noukb.csv / mediation_noukb.csv"),
     ("S13_CKD_node", "S13", "Binary chronic-kidney-disease node (Wuttke 2019)", "network_ckd.csv"),
     ("S13b_kidney_crossancestry", "S13b", "Cross-ancestry kidney comparison: SBP and BMI to CKD in four designs, with the ancestry-interaction tests and the comparison with earlier East Asian estimates",
@@ -1171,27 +1171,108 @@ def _d9_p(model, exposure, b, se):
     return p
 
 
+# ---------- S3 blocks: the SBP-source sensitivity analysis (2026-11-12, final presubmission review item 1; user D1, "Block under S3")
+# The CAD and stroke models of this sheet refitted with three sources of SNP-SBP associations (scripts 95/96; results/v48/sbp_unadj_*.csv),
+# the change in BMI's coefficient between sources, the model-based diagnostic and BMI->SBP under sources A and C. Every number is read
+# from the result files; the asserts tie the source-A fits to the main table above and the changes to the fits.
+_SBPF = [r for r in read_csv("v48/sbp_unadj_fits.csv") if r["snp_set"] == "B&C (= A&B&C)"]
+_SBP_MODELS = ["CAD_full", "Stroke_full"]
+_SBP_SRC = {"A": "A, primary European statistics (adjusted for BMI)", "B": "B, UK Biobank (adjusted for BMI; 15 mmHg added if treated)",
+            "C": "C, UK Biobank (no BMI adjustment)"}
+_SBP_ROWS1 = []
+for _m in _SBP_MODELS:
+    _exp = [r["exposure"] for r in _CASC if r["model"] == _m]
+    assert _exp and _m in _EUR_MODEL, f"S3 SBP block: model {_m} is not in the cascade table"
+    for _s in ("A", "B", "C"):
+        for _e in _exp:
+            _h = [r for r in _SBPF if r["model"] == _m and r["source"] == _s and r["exposure"] == _e]
+            assert len(_h) == 1, f"S3 SBP block: {len(_h)} fits for {_m} {_s} {_e}"
+            _r = _h[0]
+            _c = [r for r in _CASC if r["model"] == _m and r["exposure"] == _e][0]
+            assert int(_r["nsnp"]) == int(_c["nsnp"]), f"S3 SBP block: nSNP of {_m} differs from the main table"
+            if _s == "A":
+                assert abs(float(_r["b"]) - float(_c["direct_b"])) < 1e-9, f"S3 SBP block: source-A {_m} {_e} differs from the main table"
+            _SBP_ROWS1.append([_EUR_MODEL[_m], _SBP_SRC[_s], _e, int(_r["nsnp"]), float(_r["b"]), float(_r["lo"]), float(_r["hi"]),
+                               float(_r["p"]), float(_r["F_gencov0"]), float(_r["F_est"])])
+assert len(_SBP_ROWS1) == len([r for r in _SBPF if r["model"] in _SBP_MODELS]), "S3 SBP block: the fits file holds rows the block does not show"
+_low = {(r["model"], r["source"], r["exposure"]) for r in _SBPF if min(float(r["F_gencov0"]), float(r["F_est"])) < 10}
+assert _low == {("CAD_full", "C", "SBP")}, f"S3 caption says only SBP in the CAD model with source C has conditional F below 10; the fits say {sorted(_low)}"
+_SBPS = read_csv("v48/sbp_unadj_shift.csv")
+assert {r["model"] for r in _SBPS} == set(_SBP_MODELS) and len(_SBPS) == 6, "S3 SBP block: the shift file is not 2 models x 3 contrasts"
+_SBPB = {int(float(r["B"])) for r in _SBPS}
+assert _SBPB == {2000}, f"S3 SBP block: the shift file's bootstrap count is {_SBPB}, the block title says 2,000"
+_SBP_ROWS2 = []
+for _m in _SBP_MODELS:
+    for _r in [r for r in _SBPS if r["model"] == _m]:
+        _s1, _s2 = _r["contrast"].split("-")
+        for _s, _k in ((_s1, "b_BMI_1"), (_s2, "b_BMI_2")):
+            _f = [r for r in _SBPF if r["model"] == _m and r["source"] == _s and r["exposure"] == "BMI"][0]
+            assert abs(float(_f["b"]) - float(_r[_k])) < 1e-9, f"S3 SBP block: {_m} {_r['contrast']} {_k} differs from the fits"
+        assert abs(float(_r["b_BMI_1"]) - float(_r["b_BMI_2"]) - float(_r["shift"])) < 1e-9
+        _SBP_ROWS2.append([_EUR_MODEL[_m], f"{_s1} \u2212 {_s2}", int(_r["nsnp"]), float(_r["b_BMI_1"]), float(_r["b_BMI_2"]),
+                           float(_r["shift"]), float(_r["boot_lo"]), float(_r["boot_hi"])])
+_SBP_QLAB = {
+    "alpha_A (c/a; mmHg per SD of BMI, A's offset scale)": "BMI coefficient divided by the slope on source A (mmHg per SD of BMI, source A's scale)",
+    "lambda_hat (a)": "Slope on source A",
+    "alpha_B (B in place of A)": "BMI coefficient divided by the slope, with source B in place of source A",
+    "lambda_hat_B": "Slope on source B",
+    "corrected BMI coefficient (model-based resampling interval; no coverage claimed)": "BMI's source-A coefficient minus the first row times SBP's",
+    "prediction: corrected BMI minus b_BMI(C)": "That value minus BMI's source-C coefficient",
+    "prediction: b_SBP(C) / (b_SBP(A) / lambda_hat)": "SBP's source-C coefficient divided by (SBP's source-A coefficient / slope on source A)"}
+_SBPA = read_csv("v48/sbp_unadj_alpha.csv")
+assert {r["quantity"] for r in _SBPA} == set(_SBP_QLAB), f"S3 SBP block: unlabelled diagnostic quantities {sorted({r['quantity'] for r in _SBPA} - set(_SBP_QLAB))}"
+_num = lambda v: None if v in ("", "NA") else float(v)
+_SBP_ROWS3 = [[("CAD and stroke" if r["model"] == "(both)" else _EUR_MODEL[r["model"]]), _SBP_QLAB[r["quantity"]], _num(r["value"]),
+               _num(r["lo"]), _num(r["hi"]), int(r["nsnp"])] for r in _SBPA]
+_SBPM = read_csv("v48/sbp_unadj_bmi_sbp.csv")
+_SBP_ROWS4 = []
+for _src, _lab in (("A (on the SNPs C covers)", _SBP_SRC["A"]), ("C (no BMI adjustment)", _SBP_SRC["C"])):
+    for _meth in ("Inverse variance weighted", "MR Egger", "Weighted median"):
+        _h = [r for r in _SBPM if r["source"] == _src and r["method"] == _meth]
+        assert len(_h) == 1, f"S3 SBP block: {len(_h)} BMI->SBP rows for {_src} {_meth}"
+        _r = _h[0]
+        _SBP_ROWS4.append([_lab, _meth, int(_r["nsnp"]), float(_r["b"]), float(_r["lo"]), float(_r["hi"]), float(_r["p"])])
+_SBP_BLOCKS = [
+    ("SBP-source sensitivity (Supplementary Methods 13): the CAD and stroke models refitted with SNP\u2013SBP associations from source A, B or C; "
+     "same instruments, on the variants all three sources cover",
+     [("Model", "str"), ("SBP source", "str"), ("Exposure", "str"), ("nSNP", "int"), ("\u03b2", "b"), ("95% CI, low", "b"), ("95% CI, high", "b"),
+      ("P", "p"), ("Conditional F, no sampling correlation", "b"), ("Conditional F, correlation from null variants", "b")], _SBP_ROWS1),
+    ("Change in BMI's coefficient between SBP sources (first source minus second), with the 95%% interval of %s bootstrap resamples of variants"
+     % format(_SBPB.pop(), ","),
+     [("Model", "str"), ("Sources", "str"), ("nSNP", "int"), ("BMI \u03b2, first source", "b"), ("BMI \u03b2, second source", "b"),
+      ("Change", "b"), ("95% interval, low", "b"), ("95% interval, high", "b")], _SBP_ROWS2),
+    ("Model-based diagnostic (Supplementary Results 2): source C's SBP associations regressed on source A's and on the BMI associations, "
+     "assuming one slope across variants. The intervals describe variation across variant resamples under the assumed model",
+     [("Model", "str"), ("Quantity", "str"), ("Value", "b"), ("Resampling interval, low", "b"), ("Resampling interval, high", "b"),
+      ("nSNP", "int")], _SBP_ROWS3),
+    ("BMI\u2192SBP (mmHg per SD of BMI) with SBP associations from source A and from source C. P values are two-sided normal-theory values (\u03b2/SE); for the same source-A estimates, Supplementary Table S2 gives TwoSampleMR's P, t-based for MR Egger, and a weighted-median P from its own bootstrap standard error",
+     [("SBP source", "str"), ("Method", "str"), ("nSNP", "int"), ("\u03b2", "b"), ("95% CI, low", "b"), ("95% CI, high", "b"), ("P", "p")],
+     _SBP_ROWS4)]
+
 _CASC_D9 = [dict(_r, direct_p=repr(_d9_p(_r["model"], _r["exposure"], _r["direct_b"], _r["direct_se"]))) for _r in _CASC]
 write_sheet(wb, "S3_MVMR_cascade",
-    "Table S3 | Multivariable MR adjudicating cascade versus common-driver mechanism. Each disease outcome is "
+    "Table S3 | Multivariable MR: direct and total effects of each upstream exposure. Each disease outcome is "
     "conditioned jointly on its candidate upstream exposures; the direct effect is the MVMR-IVW estimate and the "
     "total effect is the univariable estimate. Conditional instrument strength is judged against the conventional "
-    "threshold of 10 (Sanderson et al. 2019); every model here clears it, the smallest observed value being "
-    "%.1f (%s) under zero covariance. Conditional F is also given under seven settings for the sampling covariance between exposures (block below): "
+    "threshold of 10 (Sanderson et al. 2019); every model in the main table clears it, the smallest observed value being "
+    "%.1f (%s) under zero covariance. Conditional F is also given under seven settings for the sampling covariance between exposures (first block below): "
     "zero, as in the column above; the correlation estimated from null variants (primary); two alternative null-variant estimators "
     "(the Pearson correlation on variants null for all five traits, and a unit-variance correction); an identity correlation matrix, "
-    "which reproduces zero covariance by construction; and common correlations of −0.3 and +0.3. Every exposure clears 10 under every setting; "
+    "which reproduces zero covariance by construction; and common correlations of −0.3 and +0.3. Every exposure in these models clears 10 under every setting; "
     "the smallest value is %.1f, for %s in the heart-failure model at a common correlation of −0.3. "
-    "Direct P values are two-sided normal-theory values of the multivariable IVW estimate (β/SE), the convention of its β ± 1.96 SE interval."
+    "Direct P values are two-sided normal-theory values of the multivariable IVW estimate (β/SE), the convention of its β ± 1.96 SE interval. "
+    "The CAD and stroke models use BMI-adjusted SNP–SBP associations. The subsequent SBP-source sensitivity blocks refit them with SBP associations from two UK Biobank "
+    "GWAS, one without BMI adjustment (source C), and give the change in BMI's coefficient; with source C, SBP's conditional F in the CAD "
+    "model is below 10 (Supplementary Methods 13; Supplementary Results 2)."
     % (_CASC_F[0][0], _CASC_F[0][1], float(_CF_MIN["cond_F"]), _CF_MIN["exposure"]),
     [("model","Model","str"),("outcome","Outcome","str"),("exposure","Exposure","str"),("nsnp","nSNP","int"),
      ("direct_b","Direct β","b"),("direct_se","Direct SE","se"),("direct_p","Direct P","p"),
      ("total_b","Total β","b"),("total_p","Total P","p"),("cond_F","Conditional F","b")],
     [dict(_r, model=_EUR_MODEL[_r["model"]]) for _r in _CASC_D9],
     blocks=[("Conditional F of each exposure under seven settings for the sampling covariance between exposures",
-             [("Model", "str"), ("Outcome", "str"), ("Exposure", "str")] + [(lab, "b") for _, lab in _CF_SET], _CF_ROWS)],
-    note="Key contrasts: BMI remains associated with both CAD and HF after accounting for the other modelled traits. For T2D liability, no conditional association was detected after accounting for BMI and CAD, and the CAD-mediated fraction of its total association is unstable across covariance assumptions and is not summarised by a single proportion (main Figure 2c). The marginal LDL→stroke association is no longer detected. "
-         "In the block, the sampling covariance is the covariance between the exposures' estimation errors; an identity matrix means no sampling correlation, which gives the same F as zero covariance.")
+             [("Model", "str"), ("Outcome", "str"), ("Exposure", "str")] + [(lab, "b") for _, lab in _CF_SET], _CF_ROWS)] + _SBP_BLOCKS,
+    note="Key contrasts: BMI remains associated with HF after accounting for the other modelled traits. In the CAD model that includes SBP, BMI's coefficient was estimated with BMI-adjusted SBP associations; with SBP from a source without BMI adjustment the comparison is inconclusive, because SBP's conditional F was below 10 (SBP-source blocks above; Supplementary Results 2). For T2D liability, no conditional association was detected after accounting for BMI and CAD, and the CAD-mediated fraction of its total association is unstable across covariance assumptions and is not summarised by a single proportion (main Figure 2c). The marginal LDL→stroke association is no longer detected. "
+         "In the conditional-F block, the sampling covariance is the covariance between the exposures' estimation errors; an identity matrix means no sampling correlation, which gives the same F as zero covariance.")
 
 # ---------- S3b: MVMR robust ----------
 # A3.7 (2026-10-24). The Q-minimisation column was v4.7's estimate, made with cor(BX) (the correlation of the variant-exposure ASSOCIATIONS) as the sampling correlation. It is replaced by the
@@ -1275,19 +1356,19 @@ write_sheet(wb, "S4_CAUSE",
     [("exposure","Exposure","str"),("outcome","Outcome","str"),("n_merged","N variants","int"),
      ("z_sharing_vs_causal","Δ-ELPD z","b"),("p","P","p"),
      ("gamma_med","γ (median)","b"),("gamma_lo","γ low","b"),("gamma_hi","γ high","b"),
-     ("eta_med","η (median)","b"),("q_med","q (median)","b"),("verdict","Verdict","str")],
+     ("eta_med","η (median)","b"),("q_med","q (median)","b"),("verdict","Model comparison","str")],
     read_csv("cause_headline.csv"),
     note="For CAD→HF the causal model is strongly favoured; for CAD→T2D and HF→T2D it is favoured (reciprocal feedback); T2D→HF and HbA1c→T2D return as sharing.")
 
 # ---------- S4b: CAUSE neg control ----------
 write_sheet(wb, "S4b_CAUSE_negcontrol",
     "Table S4b | CAUSE correlated-marker negative control on confounded-not-causal lipid pairs. CAUSE misclassifies HDL→CAD as "
-    "causal — a documented failure mode for correlated-marker exposures — so every lipid CAUSE verdict is read "
+    "causal — a documented failure mode for correlated-marker exposures — so every lipid CAUSE result is read "
     "alongside multivariable MR (Table S9).",
     [("exposure","Exposure","str"),("outcome","Outcome","str"),("n_merged","N variants","int"),
      ("z_sharing_vs_causal","Δ-ELPD z","b"),("p","P","p"),
      ("gamma_med","γ (median)","b"),("gamma_lo","γ low","b"),("gamma_hi","γ high","b"),
-     ("q_med","q (median)","b"),("expected","Expected","str"),("verdict","CAUSE verdict","str")],
+     ("q_med","q (median)","b"),("expected","Expected","str"),("verdict","CAUSE model comparison","str")],
     read_csv("cause_negcontrol_pairs.csv"))
 
 # ---------- S5: staging ledger ----------
@@ -1351,28 +1432,28 @@ for _r in _LEDGER:
 assert set(_LEDGER_VC) <= {"concordant", "indeterminate", "reverse-supported", "reverse-caveated"}, \
     "S5 verdict vocabulary is not the documented one: %s" % sorted(_LEDGER_VC)
 write_sheet(wb, "S5_staging_ledger",
-    "Table S5 | Falsifiable staging ledger, adjudicated on NATIVE effect-size scales. "
+    "Table S5 | Assessment of reverse associations across stages, on NATIVE effect-size scales. "
     "Each of 15 AHA stage transitions is tested against its reverse edge by comparing the reverse 95% confidence "
-    "interval, in that edge's own units, with a negligibility bound set for the outcome's scale (log(1.05) = 0.049 "
+    "interval, in that edge's own units, with a negligibility threshold set for the outcome's scale (log(1.05) = 0.049 "
     "log-odds for binary outcomes; 1 mmHg for SBP; 0.05 SD otherwise). Cross-direction power comparisons are avoided "
     "because forward and reverse estimands are measured on different scales; a power-based minimum detectable "
     "effect and a fixed-bound equivalence statistic are retained in the last two columns for reference only. "
-    "The bounds are clinical judgements, and Table S5b reports every verdict across a sweep of them.",
+    "The thresholds are clinical judgements, and Table S5b reports the sensitivity of each classification to the choice of thresholds.",
     [("transition","Transition","str"),("stage_X","Stage X","int"),("stage_Y","Stage Y","int"),
      ("b_fwd","Forward β","b"),("p_fwd","Forward P","p"),
      ("rev_edge","Reverse edge","str"),("b_rev","Reverse β","b"),("p_rev","Reverse P","p"),("n_rev","Reverse nSNP","int"),
      ("rev_ci_lo","Rev. CI low","b"),("rev_ci_hi","Rev. CI high","b"),
-     ("rev_units","Rev. units","str"),("rev_bound","Negligibility bound","b"),
+     ("rev_units","Rev. units","str"),("rev_bound","Negligibility threshold","b"),
      ("rev_steiger_correct","Rev. Steiger","str"),("rev_egger_int_p","Rev. Egger int. P","b"),
-     ("evidence_label","Evidence label","str"),("verdict","Verdict","str"),("knife_edge","Borderline","str"),
+     ("evidence_label","Evidence label","str"),("verdict","Classification","str"),("knife_edge","Borderline","str"),
      ("legacy_mde","80% MDE (reference only)","b"),("legacy_tost_p","Fixed-bound TOST P (reference only)","b")],
     _LEDGER,
-    note="Verdict vocabulary. Concordant: the reverse 95%% confidence interval lies entirely inside the "
-         "negligibility bound, or the reverse edge is Steiger-wrong-direction, so it is not treated as "
+    note="Classification vocabulary. Concordant: the reverse 95%% confidence interval lies entirely within plus or minus the "
+         "negligibility threshold, or the reverse edge is Steiger-wrong-direction, so it is not treated as "
          "directionally supported evidence of a reverse effect (confounding, index-event bias and other "
-         "pleiotropic mechanisms remain possible). Indeterminate: the interval spans both zero and the bound, so a "
+         "pleiotropic mechanisms remain possible). Indeterminate: the interval spans both zero and the threshold, so a "
          "null and a material reverse effect cannot be separated. Reverse-supported: a directionally "
-         "supported reverse association: the reverse edge excludes zero, exceeds the bound, is "
+         "supported reverse association: the reverse edge excludes zero, exceeds the threshold, is "
          "Steiger-correct and carries no directional pleiotropy. Reverse-caveated: statistically supported "
          "but pleiotropy-caveated: as reverse-supported, except that the reverse edge's MR-Egger intercept "
          "is non-zero (P < 0.05), so the estimate is statistically non-null but pleiotropy-caveated; its causal "
@@ -1383,9 +1464,9 @@ write_sheet(wb, "S5_staging_ledger",
          "data, not an independent replication). All four reverse effects point into a lower-stage trait as "
          "compatible with feedback, index-event bias and/or residual pleiotropy rather than reverse stage "
           "progression. BMI→Stroke is flagged "
-         "borderline: its reverse CI limit (+0.0505) sits 0.0005 from the 0.05 SD bound, so that verdict "
+         "borderline: its reverse CI limit (+0.0505) sits 0.0005 from the 0.05 SD threshold, so that classification "
          "would flip under trivial re-rounding. The last two columns are retained for reference only and "
-         "are not used to adjudicate any verdict."
+         "are not used for any classification."
          % (_LEDGER_VC.get("concordant", 0), _LEDGER_VC.get("indeterminate", 0),
             _LEDGER_VC.get("reverse-supported", 0), _LEDGER_VC.get("reverse-caveated", 0)))
 
@@ -1395,10 +1476,10 @@ write_sheet(wb, "S5_staging_ledger",
 _bs = rename_verdicts(read_csv("staging_ledger_bound_sensitivity.csv"),
                       ["very tight", "tight", "PRIMARY", "loose", "very loose"])
 write_sheet(wb, "S5b_ledger_bound_sensitivity",
-    "Table S5b | Bound sensitivity of the staging ledger. Each transition's verdict under five negligibility-bound "
+    "Table S5b | Sensitivity of the reverse-association classifications to the choice of thresholds. Each transition's classification under five negligibility-threshold "
     "scenarios, from very tight (odds ratio 1.01 / 0.5 mmHg / 0.02 SD) to very loose (odds ratio 1.20 / 5 mmHg / "
-    "0.20 SD); the PRIMARY column is the rule reported in Table S5. The concordant/indeterminate split is "
-    "bound-conditional, but the falsification claim is not: under every scenario each reverse effect in the "
+    "0.20 SD); the PRIMARY column is the rule reported in Table S5. In the Stability column, stable means a transition's classification is the same in all five scenarios, and bound-sensitive means it changes. The concordant/indeterminate split is "
+    "threshold-dependent, but the main conclusion is not: under every scenario each reverse effect in the "
     "reverse-supported and reverse-caveated family runs from a stage-4 disease into a stage-2 trait — compatible "
     "with feedback, index-event bias and/or residual pleiotropy — and none reverses the staging order.",
     [("transition","Transition","str"),
@@ -1406,7 +1487,7 @@ write_sheet(wb, "S5b_ledger_bound_sensitivity",
      ("loose","Loose","str"),("very loose","Very loose","str"),
      ("stability","Stability","str")],
     _bs,
-    note="Verdict vocabulary is defined in the footnote to Table S5; the same four labels are used here.")
+    note="Classification vocabulary is defined in the footnote to Table S5; the same four classifications are used here.")
 
 # ---------- S6: cross-ancestry comparison ----------
 write_sheet(wb, "S6_crossanc_edges",
@@ -1427,7 +1508,7 @@ write_sheet(wb, "S7_EAS_BBJ",
     read_csv("network_eas_edges.csv"))
 
 write_sheet(wb, "S7_EAS_TPMI",
-    "Table S7 (cont.) | East Asian MR network, Taiwan Precision Medicine Initiative (TPMI). Full battery.",
+    "Table S7 (cont.) | East Asian MR network, Taiwan Precision Medicine Initiative (TPMI). Full results.",
     [("exposure","Exposure","str"),("outcome","Outcome","str"),("nsnp","nSNP","int"),
      ("ivw_b","IVW β","b"),("ivw_se","IVW SE","se"),("ivw_p","IVW P","p"),
      ("egger_b","Egger β","b"),("egger_intercept","Egger int.","bsci"),("egger_intercept_p","Egger int. P","p"),
@@ -1584,7 +1665,7 @@ write_sheet(wb, "S8_triangulation",
             ("Leave-one-locus-out: IVW re-estimated dropping each KoGES DM instrument in turn",
              _S8_LOO_COLS, _S8_LOO_ROWS)],
     note="In the population-based KoGES cohort the DM→BMI IVW estimate (−0.043) is close to the hospital TPMI edge (−0.046) "
-         "but imprecise (IVW-random null); the pleiotropy-robust estimators in the block above agree in sign but not in "
+         "but imprecise (IVW-random null); the pleiotropy-robust estimators in the robust-estimator block agree in sign but not in "
          "significance, and no directional pleiotropy was detected by the Egger-intercept test. The population cohort therefore "
          "neither confirmed nor excluded hospital ascertainment, and a causal effect of diabetes on BMI is not established. "
          "The conservative two-cohort Hartung–Knapp meta-analysis is non-significant "
@@ -1701,11 +1782,11 @@ for _r in _PRESSO:
             _k[0], _k[1], _r["nsnp_harmonised"], _n2, _r["raw_b"], _b2)
 
 write_sheet(wb, "S11b_PRESSO",
-    "Table S11b | MR-PRESSO across EVERY Bonferroni-significant edge (tiered: full global, outlier-corrected and "
-    "distortion battery for edges with at most 130 harmonised instruments; global test alone above that, since the "
-    "outlier and distortion tests scale with resampling count times squared instrument count). The global test is "
-    "significant for every edge, which is expected at these instrument counts and indicates heterogeneity rather "
-    "than bias; the interpretable quantity is the distortion test. Among the ten fully-tested edges it is "
+    "Table S11b | MR-PRESSO across all Bonferroni-significant edges (tiered: full global, outlier-corrected and "
+    "distortion tests for edges with at most 130 harmonised instruments; global test alone above that, since the "
+    "outlier and distortion tests scale with resampling count times squared instrument count). The global test was "
+    "significant for every edge, indicating residual heterogeneity consistent with horizontal pleiotropy. The distortion "
+    "test assesses whether removing detected outliers changes the estimate; among the ten fully tested edges it was "
     "significant for five (HF→CAD, HF→Stroke, T2D→HbA1c, T2D→HDL, T2D→SBP); the largest distortion, and "
     "the only one among the headline edges, is HF→CAD (raw 0.807 → corrected 0.509; 13 outliers; "
     "distortion P < 0.001).",
@@ -1715,7 +1796,7 @@ write_sheet(wb, "S11b_PRESSO",
      ("corrected_b","Corrected β","b"),("corrected_p","Corrected P","p"),
      ("n_outliers","N outliers","int"),("global_p","Global P","str"),("distortion_p","Distortion P","str")],
     read_csv("mrpresso_all_edges.csv"),
-    note="Tier column records which edges received the full battery. Five edges are distortion-significant: HF→CAD, HF→Stroke, T2D→HbA1c, T2D→HDL and T2D→SBP; HF→CAD is the reverse edge the manuscript already flags.")
+    note="Tier column records which edges received the full set of tests. Five edges are distortion-significant: HF→CAD, HF→Stroke, T2D→HbA1c, T2D→HDL and T2D→SBP; HF→CAD is the reverse edge the manuscript already flags.")
 
 # ---------- S12: UKB-free sensitivity ----------
 # The staging numbers in this legend are PARSED from the analysis output, never typed: the sheet
@@ -1746,7 +1827,7 @@ _S12B_COLS = [("Heart-failure outcome GWAS", "str"), ("Exposure", "str"), ("nSNP
               ("Direct β (MVMR-IVW)", "b"), ("SE", "se"), ("P", "p"), ("95% CI (direct)", "str"),
               ("MVMR-Egger β", "b"), ("MVMR-Egger P", "p"), ("MVMR-Egger intercept P", "p"),
               ("Conditional F", "b"), ("Model Q (P)", "str"), ("Total β (univariable, same outcome)", "b"),
-              ("Mediated via CAD, product, % (95% CI)", "str"), ("Covariance sweep, product (%)", "str"),
+              ("Mediated via CAD, product, % (95% CI)", "str"), ("Across assumed covariances, product (%)", "str"),
               ("Mediated, difference, % (95% CI)", "str"),
               ("Product with a UK-Biobank-free CAD path, % (95% CI)", "str")]
 # percentages are printed as the manuscript prints them (whole per cent, from the 2-decimal source value),
@@ -1839,8 +1920,8 @@ write_sheet(wb, "S12_UKBfree_sensitivity",
              "for CAD and T2D whose 95% CI excludes zero; no detectable T2D association after accounting for BMI and CAD (95% CI "
              "includes zero); a product-method point estimate below half for the BMI association mediated through "
              "CAD. Mediation: a = exposure→CAD (primary), b = CAD→HF | BMI, T2D (refit), total = exposure→HF "
-             "against the same outcome, Monte-Carlo 95% CI; the covariance-sweep column gives the range of the "
-             "product-method interval over the correlations swept in the covariance sensitivity analysis; the last "
+             "against the same outcome, Monte-Carlo 95% CI; the covariance column gives the range of the "
+             "product-method interval over the correlations assumed in the covariance sensitivity analysis; the last "
              "column takes a from the UK-Biobank-free CAD source of the same family (CARDIoGRAM, FinnGen). For T2D "
              "the mediated fractions are given as intervals only (—), as in the Results. HERMES without UK Biobank "
              "is the 2020 release (Shah 2020), so it differs from the primary (Henry 2025) in release and size as "
@@ -1981,7 +2062,7 @@ write_sheet(wb, "S13b_kidney_crossancestry",
     blocks=[("Earlier East Asian estimates of genetically predicted SBP against kidney outcomes, and the difference between each and the zero-overlap estimate of this study (this study minus the earlier estimate; the standard error of the difference combines the two)",
              [("Earlier estimate", "str"), ("Scale", "str"), ("β", "b"), ("SE", "se"), ("Difference, β", "b"), ("Difference, SE", "se"), ("Difference, z", "b")], _S13B_PRIOR_ROWS)],
     note="The East Asian outcomes differ: Biobank Japan (Sakaue 2021) and TPMI (hospital-coded, PheCode 585.3) against estimated glomerular filtration rate below 60 mL/min/1.73 m² in Europeans. "
-         "The Biobank Japan and TPMI designs are one-sample (overlap-prone); the zero-overlap design shares no participants. Interaction tests are on the common per-SD scale. "
+         "The Biobank Japan and TPMI designs draw exposure and outcome from overlapping samples; the zero-overlap design shares no participants. Interaction tests are on the common per-SD scale. "
          "The J-Kidney-Biobank/ToMMo estimate is shown as published and converted to log-odds; this study's estimate is larger under either reading "
          "(z = %.2f as published; %.2f to %.2f after conversion, across the three divisors tried)." % (float(_Z13["tommo"]["z"]), min(_DIVZ), max(_DIVZ)))
 
@@ -2004,9 +2085,9 @@ S14_ROWS = [
  dict(item="Stroke (GIGASTROKE)", role=NET_ROLE, anc="EUR", overlap="Yes", note="UKB-free provider = MEGASTROKE (S12)."),
  dict(item="eGFR (Stanzick 2021)", role=NET_ROLE, anc="EUR", overlap="Yes (~36% UKB)", note="UKB-free eGFR = Pattaro 2016 (S1)."),
  dict(item="CKD (Wuttke 2019)", role="Exposure / Outcome", anc="EUR", overlap="Mostly non-UKB", note="Closest to non-overlapping of the EUR outcomes."),
- dict(item="BBJ exposure → BBJ outcome", role="Design", anc="EAS", overlap="Complete (one-sample)", note="Within-cohort MR; flagged as overlapping-sample."),
- dict(item="TPMI exposure → TPMI outcome", role="Design", anc="EAS", overlap="Complete (one-sample)", note="Within-cohort MR."),
- dict(item="KoGES DM → KoGES BMI", role="Design", anc="EAS", overlap="Complete (within-cohort)", note="Explicitly one-sample triangulation edge."),
+ dict(item="BBJ exposure → BBJ outcome", role="Design", anc="EAS", overlap="Within-cohort overlap (proportion not quantified)", note="Within-cohort MR; flagged as overlapping-sample."),
+ dict(item="TPMI exposure → TPMI outcome", role="Design", anc="EAS", overlap="Within-cohort overlap (proportion not quantified)", note="Within-cohort MR."),
+ dict(item="KoGES DM → KoGES BMI", role="Design", anc="EAS", overlap="Within-cohort overlap (proportion not quantified)", note="Triangulation edge with overlapping exposure and outcome samples."),
  dict(item="BBJ exposure → TPMI outcome", role="Design", anc="EAS", overlap="None (zero-overlap two-sample)", note="Japanese instruments vs Taiwanese outcomes; no shared participants (Table S19)."),
 ]
 # S1 and S14 must give each European GWAS the same role (m-12).
@@ -2029,7 +2110,7 @@ write_sheet(wb, "S14_overlap",
     "into the risk-factor nodes and in the four Stroke-as-exposure directions, which have no UK-Biobank-free "
     "counterpart, and through any cohort other than UK "
     "Biobank shared by an exposure and an outcome GWAS; all three are described in the Methods. In East Asians the "
-    "within-cohort networks are one-sample; the zero-overlap BBJ→TPMI design (Table S19) provides the clean check. "
+    "within-cohort networks draw exposure and outcome from overlapping samples; the zero-overlap BBJ→TPMI design (Table S19) provides the clean check. "
     # the extension nodes other than CKD are not rows here; the sentence gives the overlap statements that exist for them
     # and says what was not assessed (2026-09-28; A5.3 step 3e, V20 F1: CKD has a row above, and S13 uses it as an exposure)
     "Of the extension nodes, only CKD has a row here: Table S18 notes that WHRadjBMI shares UK Biobank "
@@ -2129,9 +2210,8 @@ _HET_ROWS = [[r["exposure"], r["b_hfpef"], r["se_hfpef"], r["b_hfref"], r["se_hf
              + [r[k] for k in _RHOS] + [r["Q"]] for r in _HET]
 write_sheet(wb, "S17_HF_subtypes",
     "Table S17 | All-aetiology heart-failure subtypes (Enzan 2025, PMID 41184235; HFpEF GCST90654629, HFrEF "
-    "GCST90654628). All-aetiology subtype outcomes are used because definitions excluding ischaemic "
-    "cases condition directly on CAD, which would make coronary disease null against non-ischaemic HF "
-    "by case definition. With ischaemic cases retained, CAD reaches both subtypes "
+    "GCST90654628). We used all-aetiology HF subtype outcomes to retain cases with ischaemic disease "
+    "when estimating CAD's contribution. With ischaemic cases retained, CAD reaches both subtypes "
     "(HFpEF P = 6e-13; HFrEF P = 6e-42), BMI reaches both, and T2D reaches HFrEF but not HFpEF (P = 0.55). "
     "Between-subtype differences are TESTED, not inferred from significance patterns: CAD differs strongly (HFrEF > HFpEF, "
     "P = 2.2e-09, surviving Bonferroni over 8 exposures), T2D only nominally (P = 7.5e-03), and BMI shows no detected "
@@ -2236,7 +2316,7 @@ STEIGER_MARGIN_COLS = [
     ("margin", "Margin (liability scale for binary traits)", "b"),
     ("margin_lo", "Margin, minimum over prevalence grid", "b"),
     ("margin_hi", "Margin, maximum over prevalence grid", "b"),
-    ("margin_gate", "Margin of the quantitative call (as gated)", "b"),
+    ("margin_gate", "Margin of the quantitative call (as used for the graph)", "b"),
     ("fragile2", "Fragile (either margin < 1.5)", "str"),
 ]
 _S20_COL = {k: get_column_letter(i) for i, (k, _, _) in enumerate(STEIGER_MARGIN_COLS, 1)}
@@ -2352,9 +2432,9 @@ assert _mvals[-1][1] == _gvals[-1][1], "S20: the largest margin is no longer the
 write_sheet(wb, "S20_Steiger_margins",
     "Table S20 | Steiger direction margins for every edge in the staging graph. The margin is "
     "r²exposure / r²outcome; Steiger calls the direction correct when it exceeds 1, so the margin, not a "
-    "prevalence sweep, is what shows whether a direction call is fragile. The direction calls that admitted "
+    "range of prevalences, is what shows whether a direction call is fragile. The direction calls that admitted "
     "these edges were made with the quantitative-trait approximation on both sides; column "
-    f"{_S20_COL['margin_gate']} gives the margin of each call as gated. Columns {_S20_COL['r2_exp']}–"
+    f"{_S20_COL['margin_gate']} gives the margin of each call as used for the graph. Columns {_S20_COL['r2_exp']}–"
     f"{_S20_COL['margin']} recompute the margin with binary traits on the liability scale at the base "
     f"prevalence, and columns {_S20_COL['margin_lo']}–{_S20_COL['margin_hi']} give its minimum and maximum over "
     "the prevalence grid; the two computations agree to within 0.1% on edges without a binary trait. The "
@@ -2376,11 +2456,11 @@ write_sheet(wb, "S20_Steiger_margins",
     "floor-free liability-scale margins are summarised in Supplementary Methods 11.",
     STEIGER_MARGIN_COLS, _marg,
     note=f"The minimum and maximum over the prevalence grid are the smallest and largest liability-scale margins "
-         f"across the prevalences swept for each binary trait (a two-dimensional grid where both traits are "
+         f"across the prevalences assumed for each binary trait (a two-dimensional grid where both traits are "
          f"binary); the {len(_mcont)} continuous-to-continuous edges are computed without a prevalence "
          "parameter, so minimum = margin = maximum and they are prevalence-invariant. This analysis is "
-         "one-sided: it covers edges the quantitative Steiger gate already admitted and cannot recover an edge "
-         "the gate wrongly rejected.")
+         "one-sided: it covers edges the quantitative Steiger criterion already admitted and cannot recover an edge "
+         "the criterion wrongly rejected.")
 
 # ---------- S21: strict allele-compatible X->SBP promoted to primary (round-3 blocker 2) ----------
 SBP_STRICT_COLS = [
@@ -2495,7 +2575,7 @@ _S23_NOTE = (
     f"and the BMI→CAD interval does not. For completeness, the share is {_MM(float(_MED23['prod_point']))}% ({_MM(float(_MED23['prod_lo']))} to {_MM(float(_MED23['prod_hi']))}%).")
 write_sheet(wb, _S23_SHEET,
     f"Table S{EAS_MVMR_TABLE} | Prespecified East Asian multivariable MR of heart failure on BMI, conditional on CAD and T2D liability, with sensitivity models. "
-    "The analysis plan, gates and interpretation rules were pinned before the model's conditional estimates were computed, after the univariable East Asian estimates and the conditional instrument strengths under candidate clumping rules were known; the estimator of the sampling correlation between exposures "
+    "The analysis plan, criteria and interpretation rules were fixed before the model's conditional estimates were computed, after the univariable East Asian estimates and the conditional instrument strengths under candidate clumping rules were known; the estimator of the sampling correlation between exposures "
     "was chosen afterwards, and every correlation setting is reported. "
     f"Primary model: Biobank Japan BMI and CAD instruments and AGEN T2D instruments, clumped jointly (r² < 0.01 within 10 Mb on a 1000 Genomes East Asian panel; {_NSNP23} variants), "
     "against hospital-coded heart failure in TPMI (PheCode 428). TPMI shares no participants with Biobank Japan; AGEN includes two small Taiwanese studies, so the T2D coefficient may share a few participants with the outcome. "

@@ -9,6 +9,11 @@
       "orcid": "0009-0009-7546-7143"
     },
     {
+      "name": "Nguyen, Nhan",
+      "affiliation": "Precision Healthcare University Research Institute, Queen Mary University of London, London, UK",
+      "orcid": "0000-0001-8720-1195"
+    },
+    {
       "name": "Nguyen, Trang Huyen",
       "affiliation": "Department of Biomedical Sciences, College of Medicine, Chang Gung University, Taoyuan City 33302, Taiwan",
       "orcid": "0000-0002-4079-7486"
@@ -17,6 +22,16 @@
       "name": "Chen, Ko-Ting",
       "affiliation": "Department of Neurosurgery, Lin-Kou Medical Center, Chang Gung Memorial Hospital, Taoyuan, Taiwan",
       "orcid": "0000-0002-6795-5974"
+    },
+    {
+      "name": "Wang, Chao-Yung",
+      "affiliation": "School of Medicine, Chang Gung University, Taoyuan, Taiwan",
+      "orcid": "0000-0003-1546-7298"
+    },
+    {
+      "name": "Fatumo, Segun",
+      "affiliation": "Precision Healthcare University Research Institute, Queen Mary University of London, London, UK",
+      "orcid": "0000-0003-4525-3362"
     },
     {
       "name": "Tan, Bertrand Chin-Ming",
@@ -38,5 +53,5 @@
     "coronary artery disease"
   ],
   "access_right": "open",
-  "notes": "Funded by the National Science and Technology Council (Taiwan) and Chang Gung Memorial Hospital. Licences: the code is released under the MIT licence; the derived data files in source_data/, code/results/, code/figures/data/, code/figures/suppfig_data/ and supplementary_tables/ are released under the Creative Commons Attribution 4.0 International licence (CC BY 4.0). See LICENSE."
+  "notes": "Funded by the National Science and Technology Council (Taiwan) and Chang Gung Memorial Hospital. Segun Fatumo is supported by the UKRI/MRC grant MR/Z504853/1. Licences: the code is released under the MIT licence; the derived data files in source_data/, code/results/, code/figures/data/, code/figures/suppfig_data/ and supplementary_tables/ are released under the Creative Commons Attribution 4.0 International licence (CC BY 4.0). See LICENSE."
 }

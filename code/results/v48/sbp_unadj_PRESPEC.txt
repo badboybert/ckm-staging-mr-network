@@ -1,0 +1,323 @@
+# Pre-specification: SBP GWAS without BMI adjustment (Paper 4, v4.8)
+
+Status: v3, FROZEN 2026-11-10. v1 applied the plan audit (`AUDIT_PLAN.md`). v2 applied the check of v1
+(`CHECK_AMENDED_PLAN.md` section 7). v3 applies the author's independent review (Review 3: `REVIEW3_pasted.md` and
+its PDF) and folds in the five manuscript gaps listed in `TEXT_CHANGES.md`. Earlier
+versions: `PRESPEC_DRAFT_v0_preaudit.md` (md5 7c335729…), `PRESPEC_DRAFT_v2.md` (md5 bb0328ef…).
+
+What v3 changes, one line each:
+- The reported result is how much BMI's coefficient changes when the SBP source changes, fitted on common SNPs; A–C is the
+  primary contrast, B supporting.
+- No share of any change is attributed to BMI adjustment. Before the run, the text says the BMI coefficients "may be affected"
+  by the adjustment. The 0.191→0.240 rise is no longer cited as evidence.
+- Conditional F is reported for every exposure in every refit; a weak instrument makes the comparison "inconclusive". P4 is no
+  longer a gate. BMI→SBP is reported as a result in its own right. An unexpected sign prompts a data check, never a conclusion.
+- The alpha correction moves to Supplementary Results as a model-based diagnostic, with a jointly bootstrapped interval.
+- Manuscript wording for Methods, Supplementary Methods 13, the Figure 2f and Figure S1 legends, Supplementary Results 2,
+  the references, the Availability statement and STROBE is drafted below, before the run.
+
+Written before any association at an instrument SNP was read. The three files were fetched and checked for size, md5 and gzip
+integrity. The plan check read the header line of each GWAS file and the whole phenotype manifest (metadata). The plan audit
+read the header and the first rows of the first 64 KB of each remote file, which ended at chr1:829,471 (B) and
+chr1:1,050,999 (C) [VA: AUDIT_PLAN.md line 7]. The lowest instrument in the three instrument sets is chr1:1,708,801
+[V: 595 of 595 instruments resolved in the 1000G EUR bim, 2026-11-10]. At freezing, the sha256 of the frozen copy is recorded
+in SUMMARY.md, because lib_spec's SPEC-EDITED check can fire only after a script's first ledger record.
+By the author's decision (2026-11-10), this version was frozen without a further check; Review 3 was its last independent
+review. It is copied unchanged to `independent_build/results/v48/sbp_unadj_PRESPEC.txt` and registered through
+`scripts/lib_spec.py` (`start()` refuses SPEC-MISSING, SPEC-EDITED and SPEC-NEWER). From then on it is
+append-only, and departures go to `results/v48/sbp_unadj_DEVIATIONS.txt`. Its mtime must predate every output.
+Requested by a co-author's comment; decision to run taken by the author 2026-11-10.
+
+Claim tags: [V: where I checked], [VA: checked by the plan audit only, AUDIT_PLAN.md section], [U: unresolved].
+
+## Question
+
+The European SBP GWAS (Evangelou 2018, GCST006624) was adjusted for BMI in UK Biobank and in the 54 original ICBP studies
+[V: PMC6284793; VA: Q1]. When the adjusting covariate is also an exposure in a multivariable MR, the other exposure's coefficient
+is recovered but the covariate's own coefficient is biased (Gilbody et al. 2025, PMID 39812504 [V: abstract]). Two-sample MR
+with covariable-adjusted summary associations can be biased more generally (Hartwig et al. 2021, PMID 33619569 [V: abstract]).
+Under the working model used here, the adjusted SNP–SBP association equals g_S − κ·g_B. BMI's coefficient then shifts by
+κ × θ_S, upward when BMI raises SBP and SBP raises the outcome. This is a hypothesis about direction, not a measured size.
+
+Two observations are consistent with that hypothesis but cannot diagnose it:
+- BMI's CAD coefficient rose from 0.191 (CAD on BMI and T2D, 287 SNPs) to 0.240 (CAD on BMI, T2D, LDL and SBP, 286 SNPs).
+  That change adds two exposures and alters the SNP set [V: results/mvmr_cascade.csv; data/mvmr row counts].
+- BMI's direct stroke estimate (0.162) exceeds its total (0.151) [V: results/mvmr_cascade.csv].
+
+1. How much do BMI's coefficients change when SBP comes from a GWAS without BMI adjustment, fitted on common SNPs? The shipped
+   coefficients are 0.24 (95% CI 0.07–0.41) in the CAD model and 0.16 (0.08–0.24) in the stroke model
+   [V: results/mvmr_cascade.csv].
+2. What is BMI→SBP with that SBP source, beside the shipped −0.52 mmHg per SD (P = 0.041) [V: Table S2]?
+
+The heart-failure MVMR (exposures BMI, T2D, CAD) and the CAD share (0.387 × 0.278 / 0.525 = 0.205) contain no SBP
+[V: scripts/13a MODELS; results/mvmr_cascade.csv]; they are not re-run.
+
+## SBP sources
+
+| Label | Source | Cohort, N | BMI adjusted | Treated offset | Scale | Effect allele | File |
+|---|---|---|---|---|---|---|---|
+| A primary | Evangelou 2018 (on disk) | UKB + ICBP, 757,601 [V: S1] | UKB and ICBP-54 yes; ICBP-23 (N 148,890) [U] [VA: Q1] | +15 mmHg (UKB, ICBP-54) [VA: Q1] | mmHg [V: S15] | `Allele1` (as 13a) [VA: Q1] | `data/raw/SBP_Evangelou2018_EUR.txt.gz` |
+| B supporting | Xu et al. 2024 (Nat Commun 15:2359, PMID 38504097); dataset doi 10.48420/24851436.v2, a supplement to that paper [V: DataCite, PubMed] | UKB, 337,422 unrelated [VA: Q1] | yes: age, age², sex, BMI, array, 10 PCs [V: record] | +15 mmHg [V: record] | mmHg [VA: Q1] | `ALLELE1`; `A1FREQ` its frequency [VA: Q1] | `data/raw/sbp_unadj/xu2024/bolt_sbp.bgen.stats.gz`, 831,925,629 bytes, md5 a75e984f… verified [V: fetch.log] |
+| C target | Neale Lab UKB round 2 (imputed v3), field 4080 raw, both sexes; no DOI | UKB, 340,159 unrelated [VA: Q1; checked against the manifest at the identity screen] | no: age, age², sex, age×sex, age²×sex, PCs 1–20 [VA: Neale Lab UK_Biobank_GWAS README, imputed-v3 association model] | none [VA: Q1] | mmHg [VA: Q1] | alt allele of `variant` (chr:pos:ref:alt) [VA: Q1] | `data/raw/sbp_unadj/neale4080/4080_raw.gwas.imputed_v3.both_sexes.tsv.bgz`, 532,940,975 bytes, gzip OK, md5 290f2829… recorded [V: fetch.log] |
+
+All three are GRCh37 [VA: Q1].
+
+No contrast isolates the BMI adjustment:
+- A and C differ in cohort composition (UK Biobank plus ICBP against UK Biobank only), treated offset, BMI adjustment,
+  covariates and sample size.
+- B and C share a cohort and both use unrelated participants [VA: Q1], so they are the closest available approach to a
+  same-cohort comparison. They still differ in BMI adjustment, medication handling (offset), other covariates, ancestry QC,
+  imputation filters and software (BOLT-LMM 2.4.1 against Hail linear regression).
+
+A UK Biobank GWAS with the offset and no BMI adjustment would be better. None was reachable: Loh's `bp_SYSTOLICadjMEDz` failed
+at four paths, and OpenGWAS `ukb-a-360` and `ukb-b-20175` at the paths tried (2026-11-10).
+
+## Design (fixed before running)
+
+- Instruments: EXACTLY the shipped matrices `data/mvmr/model_CAD_full.tsv` (286 SNPs) and `model_Stroke_full.tsv` (315 SNPs),
+  and the 452 BMI instruments of `data/harmonised/BMI__SBP.strict.outcome.tsv` [V: row counts]. Only the SBP columns change.
+- SNP sets: each contrast is fitted on the SNPs both of its sources cover. The primary contrast A–C uses A∩C; the supporting
+  contrasts A–B and B–C use A∩B and B∩C. Any A→B→C sequence that is presented is fitted on the three-way intersection A∩B∩C.
+  Every set is written out with its count.
+- Coverage: if C covers fewer than 90% of the SNPs of any model or of the 452 BMI instruments, the run stops and the join is
+  checked for an error. If none is found, the run proceeds on the covered SNPs and the coverage is reported. If only B falls
+  short, the A–C analysis proceeds and B's contrasts are reported on the SNPs B covers. Rows lost and the per-column null rate
+  are reported.
+- Join: chromosome:position from the 1000G EUR panel bim, as 13a and 80 do, plus the allele pair; alleles aligned to the PLINK
+  A1 allele of the panel (bim column 5). A row whose alleles do not match the panel pair is dropped, not flipped, as in script 80.
+  Palindromic SNPs: 13a dropped them, and none remain in the instrument sets [VA: Q6]; this is asserted, not assumed.
+- Effect alleles:
+  - A: `Allele1`.
+  - B: `ALLELE1`. A1FREQ is its frequency; BETA and SE give P = 2Φ(−|β/SE|).
+  - C: the alt allele of `variant`. EAF = AC / (2·n_complete_samples). Rows with low_confidence_variant = true are dropped. At
+    multi-allelic positions only the row whose allele pair is the panel pair is kept, as in script 80.
+- Identity and scale screen, before any model.
+  (i) Identity: B's md5 equals a75e984f…; every C row has n_complete_samples = 340,159, the manifest's n_non_missing for
+  `4080_raw` (4079_raw, DBP, is 340,162; 93_raw, manual SBP, is 31,281) [V: manifest]; and the median of ytx/AC over C variants
+  with AC > 1,000 lies within 120–160 mmHg. ytx/AC is the alt-dosage-weighted mean phenotype, which equals the population mean
+  plus β(1 − p).
+  (ii) Over the union of model SNPs with P_A < 5 × 10⁻⁸ (70), report the weighted (1/se² of the regressand) through-origin
+  slopes of B on A and of C on A, with SEs, and the share of SNPs whose sign agrees with A. Expected: B about 1 (0.9–1.05);
+  C about λ, below 1 because C has no treated offset (about 0.8–0.95).
+  (iii) After alignment, the effect-allele frequency of each joined SNP is compared with A's Freq1.
+  The run stops for any failed identity check in (i), or for a gross error: a slope outside 0.6–1.4, sign agreement below 90%,
+  or more than 5% of joined SNPs with a frequency difference above 0.1. On a stop, the cause is logged in DEVIATIONS. A unit,
+  allele or file error is fixed and the screen re-run. If no error is found, the run proceeds with the slope reported, and no
+  rescaling is applied.
+- Estimators:
+  - BMI→SBP: IVW, MR-Egger and weighted median (engines of scripts 63 and 75).
+  - MVMR-IVW and Q: engine of 13b.
+  - MVMR-Egger and Q-minimisation: engine of 17b, with the same R as the F statistic below. MVMR-Egger is oriented on BMI in
+    both models. The shipped Stroke_full orients on its first column, SBP, whose signs change with the source, so the shipped
+    orientation is also reported for source A.
+- Conditional F is reported for EVERY exposure in every refit: BMI, T2D, LDL and SBP in the CAD model; SBP, BMI and LDL in the
+  stroke model. It is computed twice: at gencov = 0, and with phenocov_mvmr(R, seBX), where R is the 17n null-SNP correlation
+  estimated with each source's SBP column (as script 17b does for A). F_min, the smaller of the two, is the value compared with
+  10. Shipped F_min for source A is at least 10 for every exposure; the lowest is T2D in the CAD model, 13.9 at gencov = 0
+  [V: results/mvmr_cascade.csv].
+- Shift intervals: for each contrast, the shift in BMI's coefficient carries a 95% interval from 2,000 bootstrap resamples of the
+  contrast's common SNPs (one resample shared by both fits; seed 12345). It is labelled a resampling interval. Simulation puts
+  the weak-instrument bias of β_BMI(C) at 0.7–0.9 bootstrap SD for stroke (coverage of the true shift 0.81–0.93), which the
+  interval does not include [VA: CHECK_AMENDED_PLAN.md section 1].
+- Slope alpha: a model-based diagnostic, reported in Supplementary Results only.
+  - It assumes the adjustment identity A = γ* − κγ_B with one slope across SNPs, and it shares source C with the refit, so it is
+    not independent of the refit.
+  - Fit: weighted least squares without intercept (weights 1/se_C²), over the union of the CAD and stroke model SNPs that C
+    covers: C_j = a·A_j + c·BMI_j, where BMI_j is the `bx_BMI` column.
+  - Then α_A = c/a (mmHg per SD of BMI, on A's offset scale) and λ̂ = a. α_A estimates κ_A − Δτ_B/λ, which equals κ_A only
+    when BMI does not affect treatment except through SBP.
+  - Repeat with B in place of A to give α_B and λ̂_B.
+  - Corrected BMI coefficient of each model = β_BMI(A) − α_A × β_SBP(A), with β from source A refitted on A∩C.
+  - Interval: 2,000 bootstrap resamples of the union SNP set (seed 12345). Within each resample, α_A is re-estimated, and so are
+    β_BMI(A) and β_SBP(A) of each model, from the resampled SNPs that belong to that model's A∩C (with multiplicity). The 2.5th
+    and 97.5th percentiles of the corrected value form a "model-based resampling interval". The v2 simulation checked a
+    different, Monte-Carlo interval, so no coverage is claimed for this one.
+  - Predictions, reported as diagnostics: corrected BMI ≈ β_BMI(C), and β_SBP(C) ≈ β_SBP(A)/λ̂. At F_C ≈ 8–10, β_SBP(C) is
+    expected about 7–11% below θ_S/λ while β_SBP(A)/λ̂ is within 4%, and β_BMI(C) is expected 0.001–0.010 above the corrected
+    value [VA: CHECK_AMENDED_PLAN.md section 1, simulation]. Noise in A or B moves a and c by a few percent; the direction
+    depends on how strongly their sampling errors correlate with C's through shared UK Biobank participants (simulation:
+    λ̂ −3.6% and α̂_B +5.2% with independent errors; between −0.6% and +2.1% with the expected overlap).
+
+## Reported quantities and interpretation (each reported either way; none changed after the run)
+
+Estimators:
+- For R1 and R2: MVMR-IVW (lm with weights 1/se_Y², residual-scaled SE, no floor).
+- For R4: univariable IVW as in script 63 (TwoSampleMR mr_ivw, SE / min(1, σ)).
+- Every CI is the normal-theory 95% CI (β ± 1.96 SE), as shipped, and every printed P is 2Φ(−|β/SE|), as the manuscript's MVMR
+  P values are.
+
+- R1 (primary): for each outcome, β_BMI(A) and β_BMI(C) on A∩C, each with CI and P, and the shift Δ_AC = β_BMI(A) − β_BMI(C)
+  with its resampling interval.
+- R2 (supporting): β_BMI(B), with Δ_AB on A∩B and Δ_BC on B∩C. If the sequence A→B→C is presented, all three are fitted on
+  A∩B∩C.
+- R3: F_min for every exposure in every refit.
+- R4: BMI→SBP under C (IVW, MR-Egger, weighted median over the 452 instruments C covers), beside A refitted on the same SNPs
+  and beside −0.52, reported as a result.
+- R5: the SBP coefficient of each source-C model, with CI.
+
+Data checks; these are never gates on the conclusions:
+- Triggers: an R4 IVW estimate below zero with a CI excluding zero, or an R5 CI wholly below zero.
+- Either prompts a search for an allele, unit or file error, logged in DEVIATIONS.
+- If an error is found, it is fixed and the run restarts from the screen.
+- If none is found, the estimate is reported as is and the rules below are unchanged.
+
+Interpretation per outcome (CAD; stroke), applied to the source-C model:
+- (a) Any exposure has F_min < 10. Results reports β_BMI(A), β_BMI(C), their CIs and Δ_AC. It names the weak exposure(s) and
+  states that the comparison is inconclusive because the conditional instruments are weak with SBP from a GWAS without BMI
+  adjustment.
+- (b) Every F_min ≥ 10 and β_BMI(C)'s CI lies above zero: Results states that BMI's association with [outcome] remained when SBP
+  came from a GWAS without BMI adjustment, printing both estimates and Δ_AC.
+- (c) Every F_min ≥ 10 and β_BMI(C)'s CI includes zero: Results states that, with SBP from a GWAS without BMI adjustment, BMI's
+  association with [outcome] conditional on SBP was not detected, printing both estimates and Δ_AC.
+- (d) Every F_min ≥ 10 and β_BMI(C)'s CI lies below zero: as (c), with "was inverse" in place of "was not detected".
+
+In every case:
+- The text reports how much BMI's estimate changed when the SBP source changed.
+- It names how the sources differ (BMI adjustment, treated offset, cohort, other covariates) and does not apportion the change
+  among them.
+- No share is attributed to BMI adjustment.
+- The words "inflated", "similar" and "largely" are not used for the results.
+- The alpha-corrected value appears only in Supplementary Results.
+
+The audit's unmeasured expectation [VA: Q5] is that SBP's F_min under C falls to about 8–9, so (a) is the likeliest case.
+
+## What the manuscript says
+
+Author's decision (2026-11-10): Figure 2f and Table S3 stay as shipped. Table S3's caption is in the frozen workbook, so its
+caveat joins the v1.2.6 list. All paths below are under `independent_build/figures/`; line numbers are as of 2026-11-10 [V].
+
+Drafted now, fixed before the run:
+1. `METHODS.md:57`, after "…through the other modelled traits.": "The secondary CAD and stroke models used SNP–SBP associations
+   from a GWAS adjusted for BMI, which may affect the estimated BMI coefficients." After the run, append a pointer to
+   Supplementary Methods 13. `METHODS.md:27`, which already states the BMI adjustment for the BMI→SBP edge, is unchanged.
+2. `SUPPL_METHODS.md`, Supplementary Methods 13 ("The multivariable MR estimators"): a new closing paragraph, so nothing is
+   renumbered:
+   "SBP-source sensitivity analysis. The European SBP statistics were adjusted for BMI (Evangelou et al. 2018), and using
+   summary statistics adjusted for a covariate that is also a multivariable MR exposure can bias that covariate's coefficient
+   (Hartwig et al. 2021; Gilbody et al. 2025). The CAD and stroke models were therefore refitted with SNP–SBP associations from
+   two UK Biobank GWAS of automated SBP readings in unrelated participants. One had no BMI adjustment and no correction for
+   antihypertensive treatment (Neale Lab round 2, field 4080; 340,159 participants; adjusted for age, age², sex, their
+   interactions and 20 principal components). The other was adjusted for BMI and added 15 mmHg for treated participants
+   (Xu et al. 2024; 337,422 participants). The instruments were those of the primary models (286 for CAD, 315 for stroke) and the
+   452 BMI instruments of the BMI→SBP estimate; only the SBP associations changed. Variants were matched on chromosome, position
+   and allele pair to the 1000 Genomes European reference panel and aligned to its A1 allele, and rows whose alleles did not
+   match were dropped. Each comparison of two sources was fitted on the variants both covered, and any comparison across all three
+   on the variants all three covered. Before any model was fitted, each file's identity (sample size and phenotype mean), scale
+   (weighted slopes against the primary SBP associations at genome-wide significant instruments) and allele frequencies were
+   checked. The estimators were those of the primary models. Conditional F statistics were computed for every exposure, with and
+   without the correlation estimated from null variants, and an F below 10 for any exposure was prespecified to make a comparison
+   inconclusive. The reported quantity is the change in BMI's coefficient between SBP sources, with a 95% interval from 2,000
+   bootstrap resamples of variants. A model-based diagnostic estimates the SBP–BMI slope removed by the adjustment, assuming one
+   slope across variants, and gives a model-based resampling interval (Supplementary Results 2). The analysis followed a dated
+   post hoc sensitivity plan finalized before examining associations at the target SNPs or fitting the sensitivity models."
+   (The plan's archive location is added once the v1.2.6 decision is made.)
+3. `FIGURE_LEGENDS.md:8`, Figure 2 panel f, appended once the refits are complete: "The CAD and stroke models used SNP–SBP
+   associations from a GWAS adjusted for BMI. Supplementary Results 2 reports sensitivity analyses using alternative SBP GWAS
+   summary statistics, including a source without BMI adjustment."
+4. `SUPPL_FIGURES.md:4`, Figure S1 legend, appended: "Every cell in the SBP row and in the SBP column uses SBP statistics adjusted
+   for BMI (Evangelou et al. 2018); the BMI→SBP cell is therefore not interpreted (Methods)."
+5. `SUPPL_RESULTS.md:29`, the first sentence: "SBP was the dominant direct contributor (0.028 per mmHg; …)" becomes "SBP was
+   positively associated with stroke (0.028 per mmHg; …)". The predictors are on different scales. The review's "in this model"
+   is dropped because the sentence already opens "In the multivariable model of stroke on SBP, BMI and LDL". The phrase occurs
+   nowhere else in the manuscript sources [V: search 2026-11-10].
+6. References (`REFERENCES_MASTER.md`, then the numbered list): Gilbody 2025, Hartwig 2021 and Xu 2024, plus data citations for
+   the Xu figshare release and the Neale Lab round 2 field 4080 dataset; entries in `REFS_DRAFT.md`.
+   - `refcheck.py --check` on 2026-11-10: entries 1–4 resolved with no mismatch (PubMed for the three papers; DataCite for the
+     figshare DOI).
+   - The Neale Lab entry is UNVERIFIABLE because no PMID or DOI exists for it. It is adjudicated: its identity is fixed by the
+     download URL, the exact byte size and the md5 in fetch.log.
+   - A mutation test confirmed the check is live: a changed author and a changed year were both flagged.
+7. `FRONT_MATTER.md:92`, Availability, after the European statement: "The SBP summary statistics of the sensitivity analysis are
+   the Neale Lab UK Biobank round 2 file 4080_raw.gwas.imputed_v3.both_sexes.tsv.bgz (http://www.nealelab.is/uk-biobank) and the
+   file bolt_sbp.bgen.stats.gz of Xu (2024), https://doi.org/10.48420/24851436.v2." The location of the new code and result
+   tables is stated in a separate sentence once the v1.2.6 decision is made. The v1.2.5 sentence is unchanged and continues to
+   list only what v1.2.5 contains.
+8. `STROBE_MR_CHECKLIST.md`, one clause each:
+   - 4a (line 40): "; the SBP-source sensitivity analysis adds two UK Biobank SBP sources (Neale Lab round 2 field 4080; Xu
+     et al. 2024), described in Supplementary Methods 13".
+   - 13b (line 72): "; the SBP-source sensitivity analysis of the CAD and stroke models (Supplementary Methods 13;
+     Supplementary Results 2)".
+   - 19 (line 84): "; the two SBP files of the sensitivity analysis are named in the same statement".
+   - 11b (line 64): after the example "BMI direct on CAD +0.24 (0.07–0.41, P = 5.2 × 10⁻³)", add "(its sensitivity to the SBP
+     source in Supplementary Results 2)".
+9. `SUPPL_RESULTS.md:25`, Supplementary Results 2 heading: "Diabetes liability's coronary-mediated fraction and the stroke model"
+   becomes "Diabetes liability's coronary-mediated fraction, the stroke model and the SBP source". Any gate that pins the old
+   heading is updated with it.
+
+Written after the run, following the interpretation rules:
+10. `RESULTS.md:34`. Sentence 1 (CAD conditional on T2D, LDL and SBP, 0.24, 0.07–0.41) keeps the shipped estimate, says the SBP
+    associations were adjusted for BMI, which may affect it, and gives the CAD case text with the directly fitted A and C estimates
+    on A∩C and Δ_AC. Sentence 2's CAD half follows the CAD case; its HF half is unchanged.
+11. `SUPPL_RESULTS.md`, Supplementary Results 2:
+    - Line 29 (stroke) gets the stroke case text.
+    - A new paragraph reports R1–R5 for both outcomes, the B contrasts, the screen, and the alpha diagnostic with its model-based
+      resampling interval.
+12. `DISCUSSION.md`: no sentence, unless the CAD case is (c) or (d), which changes what the CAD result means. Then one sentence is
+    added to the limitations paragraph (line 25).
+
+After editing, a search of the files the package builder reads (backups, `_v4_source_backup/` and retired files such as
+`RESULTS_DRAFT.md` excluded) for "0.07–0.41", "0.08–0.24", "persisted after joint conditioning" and "dominant direct contributor"
+returns only sentences that carry the case text or the adjustment caveat (none, for the last phrase).
+
+Checked, no change: Abstract, Conclusions, cover letter, Research insights and TABLES.md do not state BMI's CAD or stroke
+coefficient conditional on SBP. `graphical_abstract.R` and `prep_graphical_abstract.py` do not read the CAD or stroke MVMR
+results [V: search 2026-11-10].
+
+## Out of scope, stated in advance
+
+The other 21 SBP edges; the staging ledger and the 54-edge graph; reselecting SBP instruments from B or C; East Asian SBP.
+An X→SBP edge with BMI-adjusted SBP as outcome is biased by −κ × β(X→BMI). This is stated and not computed: the audit's m7
+proposed a descriptive table, which was narrowed under the author's standing rule not to reopen analyses.
+Biobank Japan SBP (Kanai 2018) was not adjusted for BMI (Supplementary Table 2: sex, age, top 10 PCs, 47 disease statuses, age²,
+smoking; +15 mmHg drug correction; Z-score) [VA: Q2], so the Biobank Japan estimate in Table 1's SBP→CKD row is unaffected. The
+row's European comparator uses Evangelou (BMI-adjusted) betas and is out of scope here. The repo's "rank-inverse-normal" label for
+Biobank Japan SBP should read "Z-score" [VA: Q2] (v1.2.6 list).
+
+## Limits stated in advance
+
+Δ_AC measures the change on switching the SBP source, not the effect of BMI adjustment alone: A and C differ in cohort, treated
+offset, BMI adjustment, covariates and sample size. B narrows the cohort difference but not the others.
+
+Source C has no treated offset. Its SNP–SBP associations are attenuated by a factor λ < 1, so its SBP coefficient per mmHg is
+larger than source A's by about 1/λ. BMI's coefficient gains only a small upward term through BMI's effect on treatment. Without
+the offset, treatment prompted by prevalent CAD, stroke or T2D also enters the SBP column. Sources B and C use automated readings
+only, so they miss the 5.8% of participants measured manually [VA: Q1], a group plausibly related to arm size and BMI; source A
+included them.
+
+B and C are UK Biobank only:
+- The exposure-side UK Biobank share rises from 60.5% (A) to 100%.
+- Every other exposure (BMI 67%, T2D 69%, LDL) and both outcome GWAS (CAD, stroke) also contain UK Biobank [VA: Q7; LDL from
+  the repo record, primary table not reached].
+- Overlap with weak instruments biases estimates toward the observational associations.
+- Weak-instrument dilution of the unadjusted SBP column, which co-varies with BMI, shifts part of SBP's contribution onto BMI's
+  coefficient, upward.
+- Both biases favour "remained", so that reading requires F_min ≥ 10 for every exposure.
+- Because B and C share the same participants, the B–C contrast holds sample overlap fixed. The bias the overlap induces is not
+  identical, because B's SBP is BMI-adjusted and its sampling error is nearly uncorrelated with BMI's.
+
+SBP instruments were selected in a BMI-adjusted GWAS. N is 44.9% (C) and 44.5% (B) of source A, so SBP's conditional F is
+expected to fall to about 10 or below. B and C also differ in covariates other than BMI (genotyping array; 10 against 20 PCs;
+sex-by-age terms), ancestry QC, imputation filters and software (BOLT-LMM against linear regression). Both are restricted to
+unrelated participants.
+
+## Run requirements
+
+Resumable per source and per model; exact byte size and md5 (B) or gzip integrity (C) verified before use; flushed progress log;
+no existing file is overwritten.
+
+13b, 17b, 63 and 75 are not run as shipped, because each would overwrite or assert shipped outputs [VA: m4]:
+- 13b writes results/mvmr_cascade.csv and fails on new model names.
+- 63 and 75 write results/sbp_strict_*.csv.
+- 17b asserts reproduction of the shipped tables.
+
+Their code is copied into new numbered scripts with new outputs under `results/v48/sbp_unadj_*`. Every new script calls
+`lib_spec.start()` with this spec before reading data.
+
+Known-answer gate: before any B or C fit, each new script refits source A on the full shipped inputs and asserts equality with
+the shipped tables:
+- `results/mvmr_cascade.csv` direct_b, direct_se and cond_F, and the `results/v48/condF_v48.csv` 'est' rows, to 1e-8;
+- `results/sbp_strict_mr.csv` strict_b and strict_se, to 1e-10.
+
+The screen asserts 70 union SNPs (58 CAD) with P_A < 5 × 10⁻⁸. The SNP sets A∩C, A∩B, B∩C and A∩B∩C are written per model with
+counts. The shift and alpha bootstraps each use 2,000 resamples, seed 12345, and record their resample indices.
+Scripts are numbered after the existing series and added to the deposit only at release v1.2.6.
