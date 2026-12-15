@@ -53,7 +53,8 @@ RES = os.path.join(BASE, "results")
 # analysis and an added co-author. The v4.8 folder is the shipped record again (re-extracted from its upload zip)
 # and is sealed by history/v4.8_seal (verify_all.py H10-H12).
 # 2026-11-21: PKG_VERSION v4.9 -> v4.10, a revision of v4.9; the v4.9 folder and its zip stay on disk unchanged.
-PKG_VERSION = "v4.10"   # revision of v4.9
+# 2026-12-15 (review1215, release v1.2.7): PKG_VERSION v4.10 -> v4.11.
+PKG_VERSION = "v4.11"   # revision of v4.10
 PREV_PKG = "v4.9"
 # 2026-10-21 (v4.8 A1d): the CKM Collection's submission deadline, read from the live collection page
 # (https://link.springer.com/collections/gjhehbfaah). On 2026-10-21 it showed 23 February 2027; on 2026-11-23 it showed 21 May 2027,
@@ -852,7 +853,8 @@ if not _released:
         f"- [ ] **Deposit release.** Release {DEP['version']} archives the code of package "
         # 2026-10-21 (v4.8 A1d): was the typed "package v4.6 was not released". The clause is derived from PREV_PKG and is
         # omitted when the archived package IS the previous one (no unreleased package then lies between the two).
-        f"{DEP['version_archives_package']}{_unreleased_clause}. The Methods, the Declarations,\n"
+        # 2026-12-13 (v126/nhan1213, release v1.2.7): the Methods no longer name the release (the author removed that sentence, second Methods map).
+        f"{DEP['version_archives_package']}{_unreleased_clause}. The Declarations,\n"
         f"      STROBE-MR item 19 and the cover letter name release {CITED_RELEASE} under concept DOI "
         f"{DEP['concept_doi']}.\n"
         f"      After the final revision, and before committing: from `paper 4/independent_build/` run\n"
@@ -1146,7 +1148,8 @@ except Exception as _e:                                                       # 
     _not_in_release = []
 if _released:
     _excl_note += LP.scripts_not_in_release(_not_in_release)
-_deposit_line = (f"The Declarations, the Methods, STROBE-MR item 19 and the cover letter name release {CITED_RELEASE} "
+# 2026-12-13 (v126/nhan1213, release v1.2.7): the Methods no longer name the release (the author removed that sentence, second Methods map).
+_deposit_line = (f"The Declarations, STROBE-MR item 19 and the cover letter name release {CITED_RELEASE} "
                  f"under concept DOI {DEP['concept_doi']}; "
                  + ("publishing that release is the open deposit item above." if not _released
                     else "that release is published."))

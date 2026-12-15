@@ -19,7 +19,7 @@ r <- readRDS(file.path(MV,"cause_obj_CAD_HF.rds")); s <- summary(r)
 z <- as.numeric(s$z); pcz <- as.numeric(s$p); qc <- s$quants[[2]]
 gamma_med<-qc[1,"gamma"]; gamma_lo<-qc[2,"gamma"]; gamma_hi<-qc[3,"gamma"]; eta_med<-qc[1,"eta"]; q_med<-qc[1,"q"]
 gamma_sig <- !is.na(gamma_lo) && ((gamma_lo>0)==(gamma_hi>0))
-verdict <- if(!is.na(pcz)&&pcz<0.05&&z<0&&gamma_sig) "CAUSAL" else "SHARING/PLEIOTROPY"
+verdict <- if(!is.na(pcz)&&pcz<0.05&&z<0&&gamma_sig) "CAUSAL" else if(!is.na(pcz) && pcz>0.95) "SHARING/PLEIOTROPY" else "NEITHER FAVOURED"  # 2026-12-15 review1215: a z that favours neither model is no longer labelled sharing
 row <- data.table(exposure="CAD", outcome="HF", n_merged=7435154L, n_pruned=1147L,
   z_sharing_vs_causal=z, p=pcz, gamma_med=gamma_med, gamma_lo=gamma_lo, gamma_hi=gamma_hi,
   eta_med=eta_med, q_med=q_med, verdict=verdict)

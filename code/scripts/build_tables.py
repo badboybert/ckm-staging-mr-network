@@ -190,13 +190,18 @@ def build_rows():
     check(len(f2d) == 3 and sum(1 for r in f2d if r["ukb_overlap"] == "no") == 2, "Figure 2d no longer holds three outcome sources, two without UK Biobank")
     check(or_rng == (f"{min(math.exp(float(r['b'])) for r in f2d):.2f}", f"{max(math.exp(float(r['b'])) for r in f2d):.2f}")
           and sh_rng == (f"{min(float(r['share']) for r in f2d):.0f}", f"{max(float(r['share']) for r in f2d):.0f}"), "outcome-source ranges differ from Figure 2d's")
+    # 2026-12-15 (review1215): the instrument-pool refit (scripts/98_hf_instrument_pool_refit.R), read from its output.
+    pool = {(r["model"], r["exposure"]): r for r in rows(os.path.join(RES, "v48", "mvmr_hf_pool_refit.csv"))}
+    check(abs(float(pool[("primary", "BMI")]["or"]) - der("Q1", "or")) < 5e-3, "the refit's primary BMI OR differs from Q1")
+    nsl = int(pool[("primary", "BMI")]["n_snps"]) - int(pool[("core_only", "BMI")]["n_snps"])
+    pc = tuple(f"{float(pool[('core_only', 'BMI')][k]):.2f}" for k in ("or", "or_lci", "or_uci"))
     row1 = ("Higher confidence",
             "Genetically predicted BMI's association with heart failure persisted after accounting for CAD and T2D liability in Europeans; "
-            "about four-fifths of it was not attributed to CAD in this model",
+            "about four-fifths of it lay beyond CAD in this model",
             f"Conditional OR {o} per SD of BMI (95% CI {lo}\u2013{hi}); CAD share {share[0]}% (95% interval {share[1]}\u2013{share[2]}%) (Figure 2b,c)",
             f"The share is a product-method estimate with a binary mediator: {env[0]}\u2013{env[1]}% across assumed covariances. "
-            f"The OR ranged {or_rng[0]}\u2013{or_rng[1]} and, with the primary BMI→CAD path, the share {sh_rng[0]}\u2013{sh_rng[1]}% across three heart-failure outcome sources, two of them without UK Biobank (Figure 2d). "
-            f"Agrees with earlier European CAD-adjusted estimates (Figure 4a)")
+            f"The OR ranged {or_rng[0]}\u2013{or_rng[1]} and the share {sh_rng[0]}\u2013{sh_rng[1]}%, with the univariable BMI→CAD estimate of the primary analysis, across three heart-failure outcome sources, two of them without UK Biobank (Figure 2d). "
+            f"Post hoc: without the {nsl} instruments whose index variants were selected only for SBP or LDL cholesterol, OR {pc[0]} ({pc[1]}\u2013{pc[2]}) (Supplementary Table S3c)")
 
     # ---------------------------------------------------------------- ROW 2: East Asia (Q3, Q4, Q5, v48 files)
     o3, lo3, hi3 = orci("Q3")
@@ -241,7 +246,8 @@ def build_rows():
             # 2026-10-25 (v4.8 A5.1r, R1; author decision D2: the boundary sentence is given ONCE, in the Results): the limits cell keeps only the short unresolved-proportion fact. The numbers are the
             # Biobank Japan BMI->CAD estimate read above (network_eas_edges.csv, equal to the mediation file's a-leg); the four limits the old cell carried (the 0.11 vs 0.28 bound, the one hospital-coded
             # outcome, the overlapping Biobank Japan outcome in two fits, the magnitudes not compared) are printed in the Results and the Supplementary Results.
-            f"CAD-mediated proportion unresolved: not interpreted under the analysis plan because the Biobank Japan BMI→CAD estimate was imprecise (log-odds {a_ea:.2f}, 95% CI {fmin(a_lo)} to {a_hi:.2f})")
+            # 2026-12-13 (v126/nhan1213, release v1.2.7; the author's choice A' of 13 December): the cell says 'CAD share', the label Table 1 uses (decision D2's cell, renamed with the D2 sentence).
+            f"CAD share unresolved: not interpreted under the analysis plan because the Biobank Japan BMI→CAD estimate was imprecise (log-odds {a_ea:.2f}, 95% CI {fmin(a_lo)} to {a_hi:.2f})")
 
     # ---------------------------------------------------------------- ROW 3 (A4f, D5): the European T2D null, in the model that gives BMI its conditional OR
     # Conditional: results/v48/mvmr_robust_v48.csv, model HF_via_CAD, exposure T2D, MVMR-IVW (b, lo, hi -> exp, 3 d.p.), equal to Figure 2b's data (fig2_b_components.csv T2D Conditional).
@@ -303,7 +309,7 @@ def build_rows():
     row3 = ("Supportive",
             "In this CKM map, most of the excess stage concordance was reproduced by networks preserving each trait's incoming and outgoing connections; stage alignment alone therefore provided limited additional evidence about pathway ordering",
             f"{fw} of {cr} cross-stage edges ran from lower to higher AHA stages ({conc:.3f}; label-permutation *P* = {lab_p}). "
-            f"Networks with the same trait degrees span {cmin:.3f}\u2013{cmax:.3f}, and degree alone reproduces {min(shares):.0f}\u2013{max(shares):.0f}% of the excess over random labels "
+            f"Randomised networks with the same number of connections per trait span {cmin:.3f}\u2013{cmax:.3f}, and degree alone reproduces {min(shares):.0f}\u2013{max(shares):.0f}% of the excess over random labels "
             f"across three stage mappings (Figure 1c) and {min10:.1f}\u2013{max10:.1f}% across all ten specifications (Figure 1d)",
             # 2026-10-25 (v4.8 A5.1, author default 5): the cell states the limits of the CALIBRATION claim (D6), no longer the limits of a staging finding: the k = 3 floor of the degree-preserving null,
             # the mapping that leaves room, the three mappings and ten specifications behind the reading, and the named coverage gaps. The tier stays Supportive.
@@ -372,8 +378,7 @@ def build_rows():
     row6 = ("Supportive",
             "Genetically predicted SBP was associated with hospital-coded CKD in a Taiwanese cohort that shares no participants with the instrument source",
             f"OR {o8} per SD of SBP (95% CI {lo8}\u2013{hi8}; *P* = {p2(val('Q8', 'ivw_p'))}; {int(val('Q8', 'nsnp'))} Biobank Japan instruments, TPMI CKD). "
-            f"It did not differ detectably from earlier estimates in Biobank Japan (z = {fz(zb)}) or China Kadoorie Biobank (z = {fz(zc)}) "
-            f"but exceeded the J-Kidney-Biobank/ToMMo estimate (z = {fz(z_pub)}; {fz(z_conv)} after conversion from the risk-difference scale that estimate appears to use). "
+            f"It did not differ detectably from earlier estimates in Biobank Japan (z = {fz(zb)}) or China Kadoorie Biobank (z = {fz(zc)}). "
             f"Europe: {eur[0]} ({eur[1]}\u2013{eur[2]}; Supplementary Table S13b), and {o9} ({lo9}\u2013{hi9}) for a published European instrument set re-derived on the same scale (Figure 4c)",  # 2026-11-23 (panel1123 T2): S13b holds the CKDGen estimate, not the re-derived 1.20
             "Hospital-coded outcome (PheCode 585.3), so creatinine testing prompted by a hypertension diagnosis could contribute. "
             f"Passes false-discovery-rate control but not Bonferroni across {len(net)} zero-overlap edges. "
@@ -397,7 +402,7 @@ def main():
     # 2026-09-28: the journal wants the table TITLE above the table and its LEGEND underneath. The bold
     # title line stays first (the .docx keeps it with the table); the legend paragraph follows the rows.
     TITLE1 = "**Table 1. Graded synthesis of the study's claims.**"
-    HEAD = "| Tier | Claim | Key evidence | What bounds it |"
+    HEAD = "| Tier | Finding | Key evidence | Limitations |"
     L.append(TITLE1)
     L.append("")
     L.append(HEAD)
@@ -405,7 +410,7 @@ def main():
     for tier, claim, ev, bound in T:
         L.append(f"| **{tier}** | {claim} | {ev} | {bound} |")
     L.append("")
-    LEGEND_START = "Each row states one claim, the statistics and figure that show it, and what bounds it."
+    LEGEND_START = "Each row states one claim, the statistics and figure that show it, and its limitations."
     L.append(LEGEND_START + " Rows follow the paper's argument, and the tier states how far each claim reaches. Tiers are: "
              + "; ".join(TIER_DEF[t] for t in used)
              + ". Odds ratios (OR) are per standard deviation (SD) of each population's exposure, except the T2D odds ratios, which are per unit increase in log-odds of T2D liability. CAD\u2192HF estimates are per unit increase in log-odds of CAD liability. "
@@ -456,13 +461,14 @@ def main():
         # 2026-10-25 (v4.8 A5.1r, R1): RE-POINTED. The old requirement (the boundary sentence and the 0.11 vs 0.28 'two-fifths' bound in the limits cell) is retired by the author's decision D2 (the boundary is given
         # once, in the Results; Table 1 row 2 keeps the unresolved-proportion fact in its limits cell). The cell must still state the unresolved proportion with the Biobank Japan BMI->CAD estimate
         # (imprecise: the printed interval is the file's and spans zero, asserted above) and must NOT repeat the boundary sentence. The data tripwire on the 0.4 ratio (above) is kept.
-        ("row 2's limits cell states the unresolved CAD-mediated proportion and why (the Biobank Japan BMI->CAD estimate was imprecise, with its estimate and interval) and does not repeat the boundary sentence",
-         "CAD-mediated proportion unresolved: not interpreted under the analysis plan because the Biobank Japan BMI→CAD estimate was imprecise (log-odds " in R2
-         and "did not resolve the CAD-mediated proportion" not in R2 and "rather than equivalence of the underlying pathway contributions" not in R2),
+        ("row 2's limits cell states the unresolved CAD share and why (the Biobank Japan BMI->CAD estimate was imprecise, with its estimate and interval) and does not repeat the boundary sentence",
+         "CAD share unresolved: not interpreted under the analysis plan because the Biobank Japan BMI→CAD estimate was imprecise (log-odds " in R2
+         and "did not resolve CAD's contribution" not in R2 and "rather than equivalence of the underlying pathway contributions" not in R2),
         ("the T2D row is a Bounded null, its interval spans 1, and it names the European model",
          R3.startswith("| **Bounded null**") and "European model" in R3 and _t2d_spans_one(R3)),
-        ("row 6 names the J-Kidney-Biobank/ToMMo estimate with its risk-difference-scale caveat, as z only (no odds ratio for it)",
-         "J-Kidney-Biobank/ToMMo" in R6 and "risk-difference scale" in R6 and "0.953" not in R6 and "OR 0.95" not in R6),
+        # 2026-12-15 (review1215): the ToMMo comparison mixed a risk-difference and a log-odds estimate; the author removed it from Table 1 (it stays in Supplementary Results).
+        ("row 6 makes no comparison with the J-Kidney-Biobank/ToMMo estimate",
+         "J-Kidney-Biobank/ToMMo" not in R6 and "0.953" not in R6 and "OR 0.95" not in R6),
         ("no row refers to itself ('this row')", "this row" not in body),
     ]:
         print(f"  [{'PASS' if cond else 'FAIL'}] {name}")

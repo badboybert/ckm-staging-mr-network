@@ -307,7 +307,8 @@ KEY = {
   "CAD->HF 0.285":        (["RESULTS"], "0.285"),
   "CAD->HF P 1e-119":     (["RESULTS"], "10⁻¹¹⁹"),
   "staging conc 0.926":   (["RESULTS","FIGURE_LEGENDS"], "0.926"),
-  "staging P 1.0e-3 (exact)":(["RESULTS","FIGURE_LEGENDS","METHODS"], "1.0 × 10⁻³"),
+  # 2026-12-13 (v126/nhan1213, release v1.2.7): the third Methods pass moved the exact staging P out of the Methods; it stands in the Results and the Figure 1 legend.
+  "staging P 1.0e-3 (exact)":(["RESULTS","FIGURE_LEGENDS"], "1.0 × 10⁻³"),
   # Scope narrowed to RESULTS on 2026-07-25: the Cardiovascular Diabetology 350-word abstract limit
   # cannot carry the reverse-edge Steiger P. What mattered about it in the abstract was the CALIBRATION
   # -- that CAD->HF must not read as a resolved direction -- so the number check is replaced there by
@@ -328,6 +329,8 @@ KEY = {
   # 2026-10-27 (v4.8 A5.2, B14a): ONE form on every surface that prints the P beside the interval (RESULTS, DISCUSSION, ABSTRACT full block): '0.985–1.038; *P* = 0.40', DERIVED from mvmr_robust_v48.csv. The 0.41 tolerance
   # for the Discussion and Abstract is dropped. Surface completeness (the cover letter and the unshipped CAP variant print the P without the interval) is asserted by the sweep after section 7 below.
   "T2D->HF direct P (D9 single form, normal theory, 2 d.p.)": (["RESULTS","DISCUSSION","ABSTRACT"], f"{_T2D_CI}; *P* = {_P_T2D_N:.2f}"),
+  # 2026-12-13 (v126/nhan1213, release v1.2.7; the author's choice F2 of 13 December): the Abstract prints CAD's contribution to the two HF subtypes as integers; both are DERIVED here from CANONICAL_FACTS v48 Q6 (rho = 0, the reported convention), never typed.
+  "Abstract HF-subtype CAD contribution (Q6 rho=0, integer %)": (["ABSTRACT"], f"reduced ({_F48['Q6']['values']['rho_0.HFrEF.point']['v']:.0f}%) than preserved ({_F48['Q6']['values']['rho_0.HFpEF.point']['v']:.0f}%)"),
   "132 edges":            (["RESULTS","DISCUSSION","METHODS","ABSTRACT","INTRODUCTION"], "132"),
   # UKB-free staging was re-run under EXACT enumeration on 2026-07-24. 3 × 10⁻⁴ was a 10,000-draw
   # Monte-Carlo estimate and is not attainable on the exact support (min non-zero 1/1980 = 5.1 × 10⁻⁴).
@@ -457,22 +460,30 @@ check(f"published β {_mn(_bz)} (SE {_mn(_sz).replace(chr(0x2212), '')}" in _leg
 # ---------- 6b. CALIBRATION CLAIMS, not just numbers ----------
 # A number can survive while the hedge that makes it honest is trimmed away. These assert the hedge.
 CLAIMS = {
-    "abstract hedges the CAD->HF direction as unresolved":
-        ("ABSTRACT_FULL", r"reverse direction unresolved|reverse .{0,40}(unresolved|not supported|directionally suspect)"),
+    # 2026-12-13 (v126/nhan1213, release v1.2.7; the author's decision of 13 December, the Abstract carries the subtype result in place of
+    # the CAD->HF direction sentence): the hedge is asserted where the direction is now reported, the Results.
+    "results hedge the CAD->HF direction as unresolved":
+        ("RESULTS", r"reverse direction unresolved|reverse .{0,40}(unresolved|not supported|directionally suspect)"),
     # 2026-10-27 (v4.8 A5.2, B14a): three abstract claims DELETED. 'degree-preserving ... not exceeded' and 'portability suggestive' asserted wording the author-decided D6 sentence replaces (the D6 byte-identity check below
     # carries the staging calibration; the A5.2 Abstract makes no portability claim). 'T2D mediated proportion imprecise' enforced the T2D framing V13 retired (the T2D result is a bounded null, D5; lib_retired
     # key 'compatible_substantial' now refuses the old framing).
     "results reports the node-level interval as the primary one":
-        ("RESULTS", r"dependence-robust interval as the primary"),
+        # 2026-12-13 (v126/nhan1213, release v1.2.7): the Results now word it "the primary interval comes from resampling traits".
+        ("RESULTS", r"primary interval comes from resampling traits"),
 }
 for label, (sec, pat) in CLAIMS.items():
     check(bool(re.search(pat, _SEC_SHIPPED[sec], re.I)), f"calibration claim -- {label}")
 # 2026-10-27 (v4.8 A5.2, B14a): byte-identity of the author-decided sentences (G0_LOG 'AUTHOR DECISIONS on the midpoint report', 2026-10-24: D6 and the D7 Discussion pair). The strings are copied from that entry (whitespace-normalised
 # there); the shipped text reads them with no-break spaces read as plain ones (rd). Exactly once: D6 in the shipped (FULL) abstract, the D7 pair in DISCUSSION.md.
 _D6 = "In this CKM map, most of the excess stage concordance was reproduced by networks preserving each trait's incoming and outgoing connections; stage alignment alone therefore provided limited additional evidence about pathway ordering."
-_D7 = ("These findings support investigating BMI-related heart-failure pathways alongside coronary disease, with attention to differences between HF phenotypes. "
-       "The genetic estimates do not quantify the benefit of weight reduction or the proportion of HF preventable through coronary treatment.")
-check(_SEC_SHIPPED["ABSTRACT"].count(_D6) == 1, f"author-decided D6 sentence is byte-identical, once, in the FULL abstract (found {_SEC_SHIPPED['ABSTRACT'].count(_D6)})")
+# 2026-12-13 (v126/nhan1213, release v1.2.7): the author decided on 12 December (decision 3) that D6 stands once in full in the RESULTS and the FULL abstract carries
+# its short form; the D7 pair swapped its two sentences (decision 8, so the paragraph ends on the implication) and says "HF" for
+# "heart-failure" (decision 4, the abbreviation pass).
+_D6_SHORT = "In the CKM map, stage alignment was largely reproduced by randomised networks preserving each trait's connections."
+_D7 = ("The genetic estimates do not quantify the benefit of weight reduction or the proportion of HF preventable through coronary treatment. "
+       "These findings support investigating BMI-related HF pathways alongside coronary disease, with attention to differences between HF phenotypes.")
+check(_SEC_SHIPPED["RESULTS"].count(_D6) == 1, f"author-decided D6 sentence is byte-identical, once, in the RESULTS (found {_SEC_SHIPPED['RESULTS'].count(_D6)})")
+check(_SEC_SHIPPED["ABSTRACT"].count(_D6) == 0 and _SEC_SHIPPED["ABSTRACT"].count(_D6_SHORT) == 1, f"the FULL abstract carries the short form of D6 once and not the full sentence (short {_SEC_SHIPPED['ABSTRACT'].count(_D6_SHORT)}, full {_SEC_SHIPPED['ABSTRACT'].count(_D6)})")
 check(_SEC_SHIPPED["DISCUSSION"].count(_D7) == 1, f"author-decided D7 Discussion pair is byte-identical, once, in DISCUSSION.md (found {_SEC_SHIPPED['DISCUSSION'].count(_D7)})")
 
 # ---------- 7. RETIRED WORDING outside the Results (v4.8 A5.1rf, M4, 2026-10-26) ----------
@@ -551,6 +562,13 @@ check(not _pre_bad and not _pre_found and not _pre_part and len(_pre_read) == le
 # one pool shared by the five studies and Figure 4a, so attribution is checked for the printed claims only (A5.3 step 3, 2026-10-29: this comment used to say every number equals its own study's source).
 import lib_prior_work as _PW
 for _ok, _msg in _PW.check_prior_work(_ret_texts, FIG):
+    check(_ok, _msg)
+
+# ---------- 8b. NUMBERS ADDED 2026-12-15 (review1215; independent check V7, MAJOR 3) ----------
+# Every new number of the instrument-pool refit, the covariance sweep, Steiger and the Lumbers attenuation is derived by
+# scripts/lib_refit_numbers.py from the file that produces it and must appear exactly once, as printed, on its surface.
+import lib_refit_numbers as _RN
+for _ok, _msg in _RN.check_refit_numbers(FIG):
     check(_ok, _msg)
 
 # 2026-10-27 (v4.8 A5.2, B14a): SURFACE-COMPLETE sweep of the T2D conditional P (author decision D9, single form). Every shipped prose surface of the retired-phrase scan set (14 markdown files plus RESEARCH_INSIGHTS, the unshipped CAP abstract

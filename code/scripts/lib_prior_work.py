@@ -6,7 +6,7 @@ nothing compared any of those numbers with the source they were read from, so a 
 
 SOURCES (two kinds, kept apart so the report can say which is which).
   1. DATA FILES the figure is built from: figures/data/fig4_comparators.csv holds the read value and 95% CI of Lumbers (CAD-only 1.52 [1.45, 1.59]), Shah (CAD-conditioned BMI 1.5 [1.39, 1.62]) and Mordi (full model 1.50
-     [1.37, 1.65]); its Lumbers `location` cell also carries two further Lumbers numbers, parsed out of the cell here: 1.38 [1.31, 1.45] for AF + CAD + T2D + SBP (the Discussion prints 1.52 to 1.38) and 1.64 unadjusted, which no prose surface prints (the source data's two copies of the comparator file do; its interval, 1.58-1.70, is not pooled). figures/data/fig4_a_conditional.csv is
+     [1.37, 1.65]); its Lumbers `location` cell also carries two further Lumbers numbers, parsed out of the cell here: 1.38 [1.31, 1.45] for AF + CAD + T2D + SBP (the Discussion prints 1.52 to 1.38) and 1.64 unadjusted, which the Discussion prints since review1215 with the CAD-only attenuation derived from it (lib_refit_numbers.py; the source data's two copies of the comparator file also hold it; its interval, 1.58-1.70, is not pooled). figures/data/fig4_a_conditional.csv is
      what Figure 4a plots: its three comparator rows must equal the comparator file (or_, or_lo, or_hi; b, lo, hi as their logs; the printed or_txt).
   2. RECORDED CONSTANTS (RECORDED below) for the numbers that no data file of the build tree holds: the T2D values attributed to Shah and Mordi, Liao's CAD share and Sharma and Levin's share and interval. Each carries the
      document it was read from. They are typed, so ladder group AA (rung AA.3d) re-reads them from the downloaded source files (Shah Supplementary Data 10, the Sharma abstract, the Liao abstract) and fails if one differs.
@@ -98,7 +98,7 @@ def claims(src, a_rows):
     out = []
     if len(about) == 1:
         out.append(("P1", "RESULTS.md", "Lumbers, Shah and Mordi CAD-adjusted estimates 'about X'",
-                    f"Earlier European CAD-adjusted estimates of about {about.copy().pop():.1f} (Lumbers et al. 2020; Shah et al. 2020; Mordi et al. 2021) sit beside our European {eur:.2f} in Figure 4a"))
+                    f"Figure 4a also shows earlier European CAD-adjusted estimates of about {about.copy().pop():.1f} (Lumbers et al. 2020; Shah et al. 2020; Mordi et al. 2021) beside our European estimate of {eur:.2f}"))
     else:
         out.append(("P1", "RESULTS.md", "Lumbers, Shah and Mordi CAD-adjusted estimates 'about X'", None))
     out += [
@@ -109,7 +109,7 @@ def claims(src, a_rows):
         ("P4", "DISCUSSION.md", "Mordi 2021 T2D odds ratio after joint adjustment",
          f"after joint adjustment (odds ratio {R['mordi_t2d_full']:.2f})"),
         ("P5", "DISCUSSION.md", "Liao 2026 CAD share of the VAT-HF association",
-         f"attributed about {R['liao_vat_cad_share_pct']:.0f}% of the heart-failure association to CAD (Liao et al. 2026)"),
+         f"attributed about {R['liao_vat_cad_share_pct']:.0f}% of the HF association to CAD (Liao et al. 2026)"),
         ("P6", "DISCUSSION.md", "Sharma and Levin 2026 mediated share and interval",
          f"jointly accounted for {R['sharma_share_pct']:.1f}% of the BMI–HF association, with substantial uncertainty (95% CI {R['sharma_lo']:.1f} to {R['sharma_hi']:.1f}%; Sharma and Levin 2026)"),
     ]
@@ -126,6 +126,9 @@ def explained(num, src, a_rows):
     pool = [src["Lumbers"]["value"], src["Lumbers"]["lower"], src["Lumbers"]["upper"], src["Lumbers"]["unadjusted"], src["Lumbers"]["all_adjusted"], *src["Lumbers"]["all_adjusted_ci"],
             src["Shah"]["value"], src["Shah"]["lower"], src["Shah"]["upper"], src["Mordi"]["value"], src["Mordi"]["lower"], src["Mordi"]["upper"], *src["recorded"].values()]
     pool += [float(r[c]) for r in a_rows.values() for c in ("or_", "or_lo", "or_hi")]
+    # 2026-12-15 (review1215): Lumbers' CAD-only attenuation restated on this paper's log-odds scale, DERIVED from the two recorded
+    # source values (1 - ln(CAD-adjusted OR) / ln(unadjusted OR), in per cent; the Discussion prints 'about 15%'), never typed.
+    pool += [100 * (1 - math.log(src["Lumbers"]["value"]) / math.log(src["Lumbers"]["unadjusted"]))]
     if pct and _close(x, 95):
         return True                                                   # the confidence level of '95% CI'
     return any(_close(round(v, d), x) for v in pool)

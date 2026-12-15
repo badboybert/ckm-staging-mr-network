@@ -45,6 +45,8 @@ PATTERNS = [
     # round-2 showed", inside a WORKBOOK caption -- a surface no prose gate had ever read. The
     # ban is on the actor, not on a particular sentence, so paraphrases cannot slip through.
     ("R", "names the internal review", r"\breviewers?\b(?!\s|$)|\breviewer (round|comment|item|report)|round[- ]?[12] (review|response)|rebuttal|response to (the )?review"),
+    # 2026-12-15 (review1215): the rule above bans the actor; this one bans the phrase, and any claim that the paper was submitted.
+    ("R", "internal review / submitted state", r"(?i)\binternal(?:ly)?[- ]review|\bsubmitted package\b"),
     ("R", "revision round", r"\b(round[- ]1|first round|this revision|during revision)\b"),
     # ---- C: retracted claims -------------------------------------------------------------------
     ("C", "reproduces the staging order", r"reproduce[sd]? the AHA staging order|reproduces the order"),

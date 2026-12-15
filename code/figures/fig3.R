@@ -78,19 +78,26 @@ pa <- ggplot(asym, aes(b, edge, colour=method, shape=method)) +
 
 # ---------- 3b. CAUSE across 10 edges ----------
 ca$edge <- paste0(ca$exposure,"→",ca$outcome)
-ca$verd <- ifelse(ca$verdict=="CAUSAL","causal model favoured","sharing model favoured")
+# 2026-12-15 (review1215): three-way verdict (scripts/99_cause_verdict_threeway.py); an edge that favours neither model is grey, not "sharing"
+ca$verd <- c(CAUSAL="causal model favoured", "SHARING/PLEIOTROPY"="sharing model favoured", "NEITHER FAVOURED"="neither model favoured")[ca$verdict]
+stopifnot(!anyNA(ca$verd))
 ca <- ca[order(ca$z_sharing_vs_causal), ]
 ca$edge <- factor(ca$edge, levels=ca$edge)
-pb <- ggplot(ca, aes(z_sharing_vs_causal, edge, colour=verd)) +
+pb <- ggplot(ca, aes(z_sharing_vs_causal, edge, colour=verd, shape=verd)) +
   geom_vline(xintercept=0, linewidth=0.3, colour="grey70") +
   annotate("rect", xmin=-Inf, xmax=-1.96, ymin=-Inf, ymax=Inf, fill=CAUSAL_COL, alpha=0.05) +
   geom_point(size=2.2) +
 # 2026-07-26 (round-4 Tier 1): the bottom legends of the SIDE-BY-SIDE panels ran into each
 # other ("Weighted medi[ar]causal model favoured", "sharing model favou[red]VW"). The legend
 # labels are shortened and the canvas is taller; the full wording stays in the legend text.
-  scale_colour_manual(values=c("causal model favoured"=CAUSAL_COL, "sharing model favoured"=SHARING_COL),
-                      breaks=c("causal model favoured","sharing model favoured"),
-                      labels=c("causal favoured","sharing favoured"), name=NULL) +
+  scale_colour_manual(values=c("causal model favoured"=CAUSAL_COL, "sharing model favoured"=SHARING_COL,
+                               "neither model favoured"="grey35"),
+                      breaks=intersect(c("causal model favoured","sharing model favoured","neither model favoured"), ca$verd),
+                      labels=function(b) sub(" model favoured", " favoured", b), name=NULL) +
+  # 2026-12-15 (review1215 V7): "neither" is a dark-grey DIAMOND: grey circles mean "robust" (panel c) and open circles "n.s." elsewhere.
+  scale_shape_manual(values=c("causal model favoured"=16, "sharing model favoured"=16, "neither model favoured"=18),
+                     breaks=intersect(c("causal model favoured","sharing model favoured","neither model favoured"), ca$verd),
+                     labels=function(b) sub(" model favoured", " favoured", b), name=NULL) +
   labs(x="CAUSE Δ-ELPD z", y=NULL,
        title="CAUSE model preference, on a continuous scale") +
   scale_x_continuous(breaks=c(-8,-4,0)) +

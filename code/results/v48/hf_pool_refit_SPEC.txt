@@ -1,0 +1,12 @@
+SPEC NOTE: European heart-failure model, instrument-pool refit (scripts/98_hf_instrument_pool_refit.R)
+Written 2026-12-15, AFTER the analysis was first run (post hoc).
+It records what the analysis is, not a plan made before it.
+
+Question: the primary HF model (HF ~ BMI + T2D liability + CAD liability; 285 instruments from a joint clump of the BMI, T2D,
+SBP, LDL and CAD instrument lists) models three exposures but draws instruments from five traits. Do instruments selected only
+for SBP or LDL move BMI's conditional estimate or CAD's share?
+Models: primary (all 285); core_only (index SNP in the BMI, T2D or CAD lists); plus_sbp and plus_sbp_ldl (all instruments with
+SBP, or SBP and LDL, added as exposures; associations from data/mvmr/model_CAD_full.tsv).
+Estimator: multivariable IVW as script 17b; conditional F by MVMR::strength_mvmr (gencov = 0); orientation-based MVMR-Egger
+intercept; CAD share by the product and difference methods with the univariable BMI->CAD and BMI->HF estimates.
+Reported as a post hoc sensitivity analysis; the primary model is unchanged.

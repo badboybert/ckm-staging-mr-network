@@ -1,0 +1,5 @@
+SPEC NOTE: three-way CAUSE verdict (scripts/99_cause_verdict_threeway.py; same rule now in scripts/15_cause.R)
+Written 2026-12-15 (post hoc), because two edges whose sharing-vs-causal test
+favoured neither model were labelled "SHARING/PLEIOTROPY". Rule: CAUSAL if one-sided P < 0.05, z < 0 and the gamma interval
+excludes zero (unchanged); SHARING/PLEIOTROPY if one-sided P > 0.95; otherwise NEITHER FAVOURED. CAUSE is not re-run; only
+the verdict column of results/cause_headline.csv is rewritten, and the script asserts that no CAUSAL call moves.

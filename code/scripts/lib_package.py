@@ -767,7 +767,9 @@ JOURNAL_FACING = ("01_manuscript/", "02_cover_declarations/", "03_main_figures/"
 BIBLIOGRAPHY = ("01_manuscript/REFERENCES_NUMBERED.md",)
 # The surfaces that state code availability. Each must cite the concept DOI (and therefore, by the
 # rule below, name the cited release).
-DOI_SURFACES = ("01_manuscript/METHODS.md", "01_manuscript/CKM_Paper4_manuscript.docx",
+# 2026-12-13 (v126/nhan1213, release v1.2.7): 01_manuscript/METHODS.md left this tuple. The author removed the Methods
+# code-availability sentence (second Methods map, section 5: the Declarations give the archive and its DOI in full).
+DOI_SURFACES = ("01_manuscript/CKM_Paper4_manuscript.docx",
                 "02_cover_declarations/DECLARATIONS.md", "02_cover_declarations/DECLARATIONS.docx",
                 "02_cover_declarations/STROBE_MR_CHECKLIST.md", "02_cover_declarations/STROBE_MR_CHECKLIST.docx",
                 "02_cover_declarations/COVER_LETTER.md", "02_cover_declarations/COVER_LETTER.docx")
@@ -1717,7 +1719,7 @@ def ga_required(base):
     pt, lo, hi = (val("Q2", k) for k in ("point", "lo95", "hi95"))
     return {"a4": "OR " + orci("Q1"), "a5": f"{pt:.0f}% ({lo:.0f}{_GA_EN}{hi:.0f}%) attributed to CAD", "a6": f"about {100 - pt:.0f}% not attributed to CAD", "a6b": "in this model",
             "b4": "OR " + orci("Q3"), "b5": orci("Q4"),
-            "c4": f"same trait degrees: {val('Q7', 'primary.C_min_dec'):.3f}{_GA_EN}{val('Q7', 'primary.C_max_dec'):.3f}",
+            "c4": f"same connections per trait: {val('Q7', 'primary.C_min_dec'):.3f}{_GA_EN}{val('Q7', 'primary.C_max_dec'):.3f}",
             "c5": f"observed: {int(val('Q7', 'primary.obs_forward'))}/{int(val('Q7', 'primary.obs_cross'))} = {val('Q7', 'primary.obs_concordance'):.3f}"}
 
 

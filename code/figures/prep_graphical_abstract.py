@@ -153,7 +153,8 @@ add("b5a", "CAD-adjusted only, no shared participants:", "typed words (the zero-
 add("b5b", or_zero, "results/v48/mvmr_eas_hf.csv (model S1_bmi_cad, exposure BMI, estimator MVMR-IVW): exp(b), exp(lo), exp(hi), two decimals; equals figures/data/fig4_a_conditional.csv key EAS_zero")
 check("NOT ESTIMABLE" in open(os.path.join(V48D, "mvmr_eas_hf_mediation.txt"), encoding="utf-8").read(), "mvmr_eas_hf_mediation.txt no longer says NOT ESTIMABLE")
 # A5.2 (2026-10-27, B14b): wording equals Table 1 row 2's limits cell and the D2 boundary in Results; the data check above (NOT ESTIMABLE) is unchanged.
-add("b6", "CAD-mediated proportion unresolved", "results/v48/mvmr_eas_hf_mediation.txt records that, under the analysis plan, the East Asian CAD-mediated proportion is not interpreted (NOT ESTIMABLE: the BMI->CAD path was imprecise)")
+# 2026-12-13 (v126/nhan1213, release v1.2.7; the author's decision of 13 December): b6 says 'CAD share', the label Table 1 uses.
+add("b6", "CAD share unresolved", "results/v48/mvmr_eas_hf_mediation.txt records that, under the analysis plan, the East Asian CAD-mediated proportion is not interpreted (NOT ESTIMABLE: the BMI->CAD path was imprecise)")
 add("ab_note", "Odds ratios per SD of each population's BMI", "typed words (a scale fact)")
 
 # ---- panel c
@@ -168,10 +169,10 @@ add("c1", "CKM stage order, European map", "typed words")
 add("c2a", "share of cross-stage edges", "typed words (the denominator differs between random-label and degree-matched networks, so no count is printed)")
 add("c2b", "running forward", "typed words (second line of c2a)")
 add("c3", "random stage labels", "typed words; placed at results/v48/staging_degree_null.csv spec S01, label_mean (the picture prints no number for it)", f"{float(nul['S01']['label_mean']):.6f}")
-add("c4", f"same trait degrees: {cmin:.3f}{EN}{cmax:.3f}", "results/v48/staging_degree_bounds.csv spec S01: C_min_dec, C_max_dec, three decimals", f"{cmin:.6f}", f"{cmax:.6f}")
+add("c4", f"same connections per trait: {cmin:.3f}{EN}{cmax:.3f}", "results/v48/staging_degree_bounds.csv spec S01: C_min_dec, C_max_dec, three decimals", f"{cmin:.6f}", f"{cmax:.6f}")
 add("c5", f"observed: {fw}/{cr} = {conc:.3f}", "results/v48/staging_degree_bounds.csv spec S01: obs_forward, obs_cross, obs_concordance (three decimals)", f"{conc:.6f}")
 add("c6a", "Most of the excess concordance was", "typed words")
-add("c6b", "reproduced at fixed trait degrees", "typed words")
+add("c6b", "reproduced by trait connectivity", "typed words")
 CAPTION = ("Genetically predicted body mass index (BMI) retained a heart failure association after accounting for coronary artery disease (CAD) and type 2 diabetes liability "
            "in European and East Asian analyses.")
 check(len(CAPTION.split()) <= 30, "the caption exceeds the 30 words CVD allows")

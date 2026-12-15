@@ -487,6 +487,16 @@ if os.path.isfile(os.path.join(BASE, "scripts", "build_repo.py")):
             chk(f"the deposited {_cp_name} is its source with exactly build_repo.py's {len(_cp_subs)} substitutions and nothing else",
                 _cp_once == 0 and _cp_dep == _cp_exp and _cp_dep != _cp_src,
                 f"{_cp_once} substitution source(s) not found exactly once; copy {'equals' if _cp_dep == _cp_exp else 'differs from'} the derivation")
+        # 2026-12-16: the two post hoc spec notes are deposited the same way (POSTHOC_SUBS).
+        _ph_subs = _build_repo_names({"POSTHOC_SUBS"}).get("POSTHOC_SUBS", {})
+        chk("build_repo.py records the substitutions of the two post hoc spec notes", len(_ph_subs) == 2, sorted(_ph_subs))
+        for _cp_name, _cp_subs in sorted(_ph_subs.items()):
+            _cp_src = open(os.path.join(BASE, "results", "v48", _cp_name), "rb").read()
+            _cp_exp = _cp_src
+            for _o, _n in _cp_subs:
+                _cp_exp = _cp_exp.replace(_o.encode("utf-8"), _n.encode("utf-8"))
+            chk(f"the deposited {_cp_name} is its source with exactly the recorded substitution(s)",
+                _cp_exp != _cp_src and open(os.path.join(REPO, "code", "results", "v48", _cp_name), "rb").read() == _cp_exp)
         # third fix round: a corrected path in the deposited deviations log must name a file in THIS deposit, not the build tree.
         _dp_miss = [_n.split()[-1] for _, _n in _BR["SBP_DEV_PATHS"]
                     if not os.path.isfile(os.path.join(REPO, "code", *_n.split()[-1].split("/")))]

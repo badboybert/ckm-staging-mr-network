@@ -89,3 +89,11 @@ original texts; every printed number was re-derived from the result tables by a 
    model-based BMI-associated component of the difference between SBP sources, not the slope "removed by the adjustment"
    (note 19), and Supplementary Results 2 no longer quotes a simulated range that no deposited script computes. The
    analysis, the code and every estimate are unchanged.
+21. Deviation from item 10 (2026-12-13, release v1.2.7; the authors' decision of 12 December
+   on the wording). Item 10 kept the heart-failure half of the Results sentence after the CAD estimate unchanged.
+   That sentence, "BMI remained associated with HF after accounting for the other traits in its model, supporting a
+   cardiovascular relationship that is not fully explained by the measured intermediates.", is deleted. It followed the CAD
+   model's estimates in the paragraph on the secondary model whose outcome is CAD, so that model read as a heart-failure
+   model, and it repeated what the section heading and the paragraphs on the heart-failure model say. The paragraph's first
+   sentence now names the CAD model's outcome and exposures. No estimate, table or figure changes; the comparison with source
+   C, its conditional F of 9.8 and its reading as inconclusive are unchanged.

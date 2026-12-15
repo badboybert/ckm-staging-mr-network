@@ -1,7 +1,7 @@
 # Body mass index and heart failure beyond coronary disease in European and East Asian populations: a cardiovascular–kidney–metabolic Mendelian randomization study
 
-Analysis code and frozen derived data for the manuscript above (submitted to *Cardiovascular
-Diabetology*).
+Analysis code and frozen derived data for the manuscript above (prepared for submission to
+*Cardiovascular Diabetology*).
 
 The study estimates all **132** non-self directed relationships among 12
 cardiovascular–kidney–metabolic (CKM) traits by summary-data Mendelian randomization,
@@ -31,7 +31,7 @@ read only the derived tables in `code/results` can.
 ## Layout
 
 ```
-code/scripts/    the numbered analysis pipeline (01–97) plus the build, QA and gate scripts
+code/scripts/    the numbered analysis pipeline (01–99) plus the build, QA and gate scripts
                  (the builder that assembled this deposit is not included)
 code/figures/    the figure renderers (fig1–fig4 for Figures 1–4; fig5 and fig6 for Supplementary
                  Figures S6–S7; suppfig1–suppfig5 and suppfig8–suppfig10 for Supplementary Figures
@@ -39,7 +39,7 @@ code/figures/    the figure renderers (fig1–fig4 for Figures 1–4; fig5 and f
                  (prep_*.py and suppfig6_staging_null.py) and the locked shared theme
 code/results/    derived analysis outputs the figures and tables read
 source_data/     the per-panel source data shipped with the manuscript as Additional file 4
-supplementary_tables/  Supplementary Tables S1–S23 (31 worksheets)
+supplementary_tables/  Supplementary Tables S1–S23 (32 worksheets)
 renv.lock        pinned R package versions
 ```
 
@@ -92,6 +92,12 @@ append-only, so the hashes let a reader confirm that the deposited files are the
 - `code/results/v48/mvmr_eas_hf_gates.json` (sha256 `c17a18fc6a39ff2fc82a8f3816c10c17edcf036f3a5af2824719ad3ac48c5eb7`): the results for the prespecified criteria of the primary and supportive fits: instrument counts, the conditional-instrument-strength and precision criteria, the estimated correlation, and the outcome of each interpretation rule.
 - `code/results/v48/mvmr_koges_hf_gates.json` (sha256 `7cde2bbe53d5a3f39bce12f14c273d82a79df8ece761cac28224aa76d5a5515c`): the same records for the KoGES fits.
 
+Two post hoc analyses were added on 15 December 2026; they are not part of the plan above:
+
+- `code/results/v48/mvmr_hf_pool_refit.csv` (sha256 `17f3e83ca6ec305662ca7602dbbfb18565be98aacff720f707f2651f3d794c03`): the output of code/scripts/98_hf_instrument_pool_refit.R (Supplementary Table S3c); the script and code/scripts/lib_refit_numbers.py read the clumped instrument lists and the MVMR input tables (data/instruments/, data/mvmr/), which are built from the source GWAS by the deposited extraction steps and are not deposited themselves.
+- `code/results/v48/hf_pool_refit_SPEC.txt` (sha256 `0f3a218614a8b747bdf1159083e0d9a5b1f4eced8e0cbd89875d49acbbd016c5`): its spec note, written after the analysis was first run (the deposited copy differs from the source note only in the wording of its date line).
+- `code/results/v48/cause_verdict_threeway_SPEC.txt` (sha256 `11741cf05016fa0bfa04d4f909aebc685dd7e35e582f71f76e097e4a0f578252`): the spec note of code/scripts/99_cause_verdict_threeway.py, which relabels two CAUSE verdicts without re-running CAUSE (the deposited copy differs from the source note only in the wording of its date line).
+
 ## The SBP-source sensitivity analysis: plan, deviations, outputs and run ledger
 
 The CAD and stroke multivariable models were refitted with SNP–SBP associations from three sources (Supplementary Methods 13
@@ -124,7 +130,7 @@ clarifications are logged in the deviations file. The deposited plan differs fro
 opening status note, where a local file path and the name of the tool used for the plan's audits are replaced by neutral
 wording; its design, estimands and rules are unchanged. The frozen file's sha256, which the run ledger records for every run,
 is `75c71a4875e1b8f20d16850766c0dabc28ce4b75070376a42afbc9eb1f91afde`; the hash listed below is that of the deposited copy. The deviations log's deposited copy likewise
-differs from the source log in 16 places, where the paths of working scripts and of a download log that are not
+differs from the source log in 19 places, where the paths of working scripts and of a download log that are not
 deposited, and the labels of internal review steps, findings and a decision option, are replaced by neutral wording, and in
 one place, where a script's path is corrected to where it lies under `code/`; its dated entries are otherwise unchanged. The other
 files ship exactly as written.
@@ -135,7 +141,7 @@ it records the frozen file's sha256, and every step would refuse to run (SPEC-ED
 from the frozen file.
 
 - `code/results/v48/sbp_unadj_PRESPEC.txt` (sha256 `01638880a6f5584446973179dc1fa4369cc18a330253033b1bbfa73f716d976f`): the analysis plan (the deposited copy differs from the frozen file only as stated above).
-- `code/results/v48/sbp_unadj_DEVIATIONS.txt` (sha256 `046d9260c81134e4c89716c8d5d93e8488d2cf194699f029e5d4176b2cb37060`): the dated, append-only log of clarifications and deviations after the plan was frozen (the deposited copy differs from the source log only as stated above).
+- `code/results/v48/sbp_unadj_DEVIATIONS.txt` (sha256 `436fd1c2a6d5bbcdc522083a8975661dd4fe82e71f06ddd1b841f27e036f3d7d`): the dated, append-only log of clarifications and deviations after the plan was frozen (the deposited copy differs from the source log only as stated above).
 - `code/results/v48/sbp_unadj_screen.csv` (sha256 `a2666811edb35f2fdd85cbbeb8e37d6720d608ee13089dc1770c57fcb6d0af34`): the checks made on each source before any model was fitted (rows lost, identity, scale, sign agreement and allele frequencies), each with its prespecified rule and result.
 - `code/results/v48/sbp_unadj_sets.csv` (sha256 `53613cb0a0eb01283294d2105e21c9666ec4b5ca3765e3aed5eaec0d3b0f1833`): the variant set each comparison was fitted on, with its size and its coverage of the model's instruments.
 - `code/results/v48/sbp_unadj_null_corr_matrices.csv` (sha256 `6a17a08e95b6a5eaf99a6be1ff987b3fcfe703b669716a3f3c3c8565b3413491`): the correlation between exposures estimated from null variants, with each source's SBP statistics.
@@ -168,7 +174,7 @@ reviews of the manuscript before submission.
 
 Please cite the manuscript. This deposit is archived on Zenodo under the concept DOI
 [10.5281/zenodo.22813026](https://doi.org/10.5281/zenodo.22813026), which always resolves to the latest
-version; the manuscript cites release v1.2.6. Source: https://github.com/badboybert/ckm-staging-mr-network
+version; the manuscript cites release v1.2.7. Source: https://github.com/badboybert/ckm-staging-mr-network
 
 ## Licence
 
