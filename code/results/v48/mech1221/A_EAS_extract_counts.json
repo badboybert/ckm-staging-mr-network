@@ -1,0 +1,539 @@
+{
+ "order": {
+  "prespec_sha256": "a2bf04dc1f736808499d1062ff7bbe46bd4977cf5b9f3d2469b90a088663918e",
+  "prespec_mtime": "2026-12-21T19:21:07",
+  "af_md5": "496ce37cef199e4b1a9b91b0eebd90c0",
+  "af_size": 424529306
+ },
+ "stageA": {
+  "eGFR": {
+   "source": "eGFR",
+   "nrows": 5961600,
+   "nbad": 0,
+   "nhits": 1017148,
+   "qc_vals": {},
+   "seconds": 19.4,
+   "size": 466918477,
+   "backbone_hash": "b77ee45238c14569",
+   "n_backbone": 1076867,
+   "n_found": 1017148,
+   "n_allele_fail": 0,
+   "n_multi_match": 0,
+   "n_strand_flipped": 0
+  },
+  "AFsig": {
+   "nrows": 16817143,
+   "n_sig_rows": 3182,
+   "n_mapped_unique_rsid": 2711,
+   "n_unmapped": 471,
+   "n_ambiguous": 0,
+   "seconds": 54.9,
+   "size": 424529306
+  },
+  "AF": {
+   "source": "AF",
+   "nrows": 16817143,
+   "nbad": 0,
+   "nhits": 1055172,
+   "qc_vals": {},
+   "seconds": 61.0,
+   "size": 424529306,
+   "backbone_hash": "b77ee45238c14569",
+   "n_backbone": 1076867,
+   "n_found": 1055172,
+   "n_allele_fail": 0,
+   "n_multi_match": 0,
+   "n_strand_flipped": 0
+  }
+ },
+ "AF_instruments": {
+  "n": 34,
+  "min_info": 0.66865,
+  "n_info_lt_0p8": 2
+ },
+ "pool": {
+  "n_instruments": {
+   "BMI": 66,
+   "CAD": 52,
+   "T2D": 166,
+   "SBP": 22,
+   "eGFR": 64,
+   "AF": 34
+  },
+  "union": 401,
+  "resolved": 401,
+  "unresolved": [],
+  "unlifted": 0,
+  "palindromic": 80
+ },
+ "stream": {
+  "SBP": {
+   "source": "SBP",
+   "nrows": 5961600,
+   "nbad": 0,
+   "nhits": 359,
+   "seconds": 17.7,
+   "size": 466903873,
+   "pool_hash": "779ab646bdf3fa59",
+   "n_wanted_keys": 401
+  },
+  "eGFR": {
+   "source": "eGFR",
+   "nrows": 5961600,
+   "nbad": 0,
+   "nhits": 359,
+   "seconds": 17.8,
+   "size": 466918477,
+   "pool_hash": "644c6596816bf426",
+   "n_wanted_keys": 401
+  },
+  "BMI": {
+   "source": "BMI",
+   "nrows": 5961600,
+   "nbad": 0,
+   "nhits": 359,
+   "seconds": 23.3,
+   "size": 136505592,
+   "pool_hash": "9de88f3c9fd6b854",
+   "n_wanted_keys": 401
+  },
+  "T2D": {
+   "source": "T2D",
+   "nrows": 11825584,
+   "nbad": 0,
+   "nhits": 399,
+   "seconds": 47.0,
+   "size": 313313281,
+   "pool_hash": "3b640f0cf5ea72b2",
+   "n_wanted_keys": 401
+  },
+  "AF": {
+   "source": "AF",
+   "nrows": 16817143,
+   "nbad": 0,
+   "nhits": 381,
+   "seconds": 62.5,
+   "size": 424529306,
+   "pool_hash": "15685a748b6d529d",
+   "n_wanted_keys": 401
+  },
+  "TPMI": {
+   "source": "TPMI",
+   "nrows": 15588353,
+   "nbad": 0,
+   "nhits": 383,
+   "seconds": 88.5,
+   "size": 816753499,
+   "pool_hash": "8f78afccc8c1cd70",
+   "n_wanted_keys": 401
+  },
+  "CAD": {
+   "source": "CAD",
+   "nrows": 13436083,
+   "nbad": 0,
+   "nhits": 378,
+   "seconds": 95.5,
+   "size": 1577768792,
+   "pool_hash": "f7e24a14726b2933",
+   "n_wanted_keys": 401
+  }
+ },
+ "status": {
+  "BMI": {
+   "ok": 285,
+   "palindromic": 80,
+   "missing": 36
+  },
+  "CAD": {
+   "ok": 303,
+   "palindromic": 80,
+   "missing": 18
+  },
+  "T2D": {
+   "ok": 319,
+   "palindromic": 80,
+   "missing": 2
+  },
+  "SBP": {
+   "ok": 285,
+   "palindromic": 80,
+   "missing": 36
+  },
+  "eGFR": {
+   "ok": 285,
+   "palindromic": 80,
+   "missing": 36
+  },
+  "AF": {
+   "ok": 306,
+   "palindromic": 80,
+   "missing": 15
+  },
+  "TPMI": {
+   "ok": 303,
+   "qc_fail": 7,
+   "palindromic": 80,
+   "missing": 11
+  }
+ },
+ "own_instrument_reproduction": {
+  "BMI": {
+   "checked": 54,
+   "differ": 0,
+   "not_found": 0
+  },
+  "CAD": {
+   "checked": 43,
+   "differ": 0,
+   "not_found": 1
+  },
+  "T2D": {
+   "checked": 129,
+   "differ": 0,
+   "not_found": 0
+  },
+  "SBP": {
+   "checked": 17,
+   "differ": 0,
+   "not_found": 0
+  },
+  "eGFR": {
+   "checked": 52,
+   "differ": 0,
+   "not_found": 0
+  },
+  "AF": {
+   "checked": 28,
+   "differ": 0,
+   "not_found": 0
+  }
+ },
+ "gwas_record": {
+  "BMI": {
+   "path": "paper 4\\independent_build\\data\\raw\\BMI_BBJ_Akiyama2017_EAS.txt.gz",
+   "build": "hg19",
+   "effect_allele_column": "ALT",
+   "n_pool_rows_ok": 285,
+   "pool_hit_rate_nonpalindromic": 0.8879,
+   "residual_sd_median": 1.0064596439919793,
+   "N_median": 158284.0,
+   "eaf_vs_BBJ_BMI_n": 285,
+   "eaf_vs_BBJ_BMI_max_abs_diff": 0.0,
+   "eaf_vs_BBJ_BMI_n_gt_0p15": 0
+  },
+  "CAD": {
+   "path": "paper 3.eas\\analysis\\data\\eas_outcomes\\BBJ_CAD.txt.gz",
+   "build": "hg19",
+   "effect_allele_column": "Allele2",
+   "n_pool_rows_ok": 303,
+   "pool_hit_rate_nonpalindromic": 0.9439,
+   "residual_sd_median": 2.9257290291452316,
+   "N_median": 178726.0,
+   "eaf_vs_BBJ_BMI_n": 272,
+   "eaf_vs_BBJ_BMI_max_abs_diff": 0.1183,
+   "eaf_vs_BBJ_BMI_n_gt_0p15": 0
+  },
+  "T2D": {
+   "path": "paper 3.eas\\analysis\\data\\eas_outcomes\\AGEN_T2D_full.txt.gz",
+   "build": "hg19",
+   "effect_allele_column": "EA",
+   "n_pool_rows_ok": 319,
+   "pool_hit_rate_nonpalindromic": 0.9938,
+   "residual_sd_median": 2.19271014040832,
+   "N_median": 211793.0,
+   "eaf_vs_BBJ_BMI_n": 285,
+   "eaf_vs_BBJ_BMI_max_abs_diff": 0.0659,
+   "eaf_vs_BBJ_BMI_n_gt_0p15": 0
+  },
+  "SBP": {
+   "path": "paper 4\\independent_build\\data\\raw\\hum0014.v7.SBP\\BBJ.SBP.autosome.txt",
+   "build": "hg19",
+   "effect_allele_column": "ALT",
+   "n_pool_rows_ok": 285,
+   "pool_hit_rate_nonpalindromic": 0.8879,
+   "residual_sd_median": 0.9982432110107695,
+   "N_median": 136597.0,
+   "eaf_vs_BBJ_BMI_n": 285,
+   "eaf_vs_BBJ_BMI_max_abs_diff": 0.0,
+   "eaf_vs_BBJ_BMI_n_gt_0p15": 0
+  },
+  "eGFR": {
+   "path": "paper 3.eas\\analysis\\data\\eas_outcomes\\hum0014.v7.eGFR\\BBJ.eGFR.autosome.txt",
+   "build": "hg19",
+   "effect_allele_column": "ALT",
+   "n_pool_rows_ok": 285,
+   "pool_hit_rate_nonpalindromic": 0.8879,
+   "residual_sd_median": 1.006290808057208,
+   "N_median": 143658.0,
+   "eaf_vs_BBJ_BMI_n": 285,
+   "eaf_vs_BBJ_BMI_max_abs_diff": 0.0,
+   "eaf_vs_BBJ_BMI_n_gt_0p15": 0
+  },
+  "AF": {
+   "path": "paper 3.eas\\analysis\\data\\eas_outcomes\\BBJ_AF_2022.sumstats.gz",
+   "build": "hg19",
+   "effect_allele_column": "ALT",
+   "n_pool_rows_ok": 306,
+   "pool_hit_rate_nonpalindromic": 0.9533,
+   "residual_sd_median": 4.101863034729919,
+   "N_median": 150272.0,
+   "eaf_vs_BBJ_BMI_n": 272,
+   "eaf_vs_BBJ_BMI_max_abs_diff": 0.1191,
+   "eaf_vs_BBJ_BMI_n_gt_0p15": 0
+  }
+ },
+ "null_corr": {
+  "n_pairs": 15,
+  "n_reproduced_parent": 6,
+  "min_eigen_est6": 0.7662834929791125,
+  "pin": {
+   "BMI": 0.6224010030299865,
+   "CAD": 0.6795528157977223,
+   "T2D": 0.6365409396440637,
+   "SBP": 0.6517779403057848,
+   "eGFR": 0.6410336781248912,
+   "AF": 0.6666376397645337
+  },
+  "n_pruned": 57426
+ },
+ "af_gene_window": {
+  "genes": {
+   "ALPK3": [
+    [
+     "15",
+     85359910,
+     85416713
+    ]
+   ],
+   "BAG3": [
+    [
+     "10",
+     121410881,
+     121437329
+    ]
+   ],
+   "HSPB7": [
+    [
+     "1",
+     16340522,
+     16345285
+    ]
+   ],
+   "LMNA": [
+    [
+     "1",
+     156052336,
+     156109880
+    ]
+   ],
+   "MYH6": [
+    [
+     "14",
+     23851198,
+     23877486
+    ]
+   ],
+   "MYH7": [
+    [
+     "14",
+     23881946,
+     23904870
+    ]
+   ],
+   "PLN": [
+    [
+     "6",
+     118869441,
+     118881587
+    ]
+   ],
+   "TTN": [
+    [
+     "2",
+     179390716,
+     179672150
+    ]
+   ]
+  },
+  "af_own_in_window": {},
+  "rows_removed_from_final": []
+ },
+ "fallback_steps": [
+  {
+   "model": "m_BMI_CAD_T2D_SBP_eGFR_AF",
+   "exposures": [
+    "BMI",
+    "CAD",
+    "T2D",
+    "SBP",
+    "eGFR",
+    "AF"
+   ],
+   "rows": 236,
+   "own": {
+    "BMI": 40,
+    "CAD": 30,
+    "T2D": 93,
+    "SBP": 13,
+    "eGFR": 44,
+    "AF": 19
+   },
+   "G1": false,
+   "clump": {
+    "n_index_plink": 236,
+    "n_index": 236,
+    "n_dropped_by_repair": 0,
+    "dropped_by_repair": [],
+    "n_pairs_in_window": 192,
+    "max_r2_retained": 0.00933638
+   },
+   "waterfall": {
+    "pool": 401,
+    "after_palindrome_drop": 321,
+    "after_BMI_present": 285,
+    "after_CAD_present": 272,
+    "after_T2D_present": 272,
+    "after_SBP_present": 272,
+    "after_eGFR_present": 272,
+    "after_AF_present": 272,
+    "after_TPMI_row": 262
+   },
+   "fallback": "AF passes G1 (19 own): kept"
+  },
+  {
+   "model": "m_BMI_CAD_T2D_SBP_eGFR_AF",
+   "exposures": [
+    "BMI",
+    "CAD",
+    "T2D",
+    "SBP",
+    "eGFR",
+    "AF"
+   ],
+   "rows": 236,
+   "own": {
+    "BMI": 40,
+    "CAD": 30,
+    "T2D": 93,
+    "SBP": 13,
+    "eGFR": 44,
+    "AF": 19
+   },
+   "G1": false,
+   "clump": {
+    "n_index_plink": 236,
+    "n_index": 236,
+    "n_dropped_by_repair": 0,
+    "dropped_by_repair": [],
+    "n_pairs_in_window": 192,
+    "max_r2_retained": 0.00933638
+   },
+   "waterfall": {
+    "pool": 401,
+    "after_palindrome_drop": 321,
+    "after_BMI_present": 285,
+    "after_CAD_present": 272,
+    "after_T2D_present": 272,
+    "after_SBP_present": 272,
+    "after_eGFR_present": 272,
+    "after_AF_present": 272,
+    "after_TPMI_row": 262
+   },
+   "fallback": "eGFR passes G1 (44 own): kept"
+  },
+  {
+   "model": "m_BMI_CAD_T2D_SBP_eGFR_AF",
+   "exposures": [
+    "BMI",
+    "CAD",
+    "T2D",
+    "SBP",
+    "eGFR",
+    "AF"
+   ],
+   "rows": 236,
+   "own": {
+    "BMI": 40,
+    "CAD": 30,
+    "T2D": 93,
+    "SBP": 13,
+    "eGFR": 44,
+    "AF": 19
+   },
+   "G1": false,
+   "clump": {
+    "n_index_plink": 236,
+    "n_index": 236,
+    "n_dropped_by_repair": 0,
+    "dropped_by_repair": [],
+    "n_pairs_in_window": 192,
+    "max_r2_retained": 0.00933638
+   },
+   "waterfall": {
+    "pool": 401,
+    "after_palindrome_drop": 321,
+    "after_BMI_present": 285,
+    "after_CAD_present": 272,
+    "after_T2D_present": 272,
+    "after_SBP_present": 272,
+    "after_eGFR_present": 272,
+    "after_AF_present": 272,
+    "after_TPMI_row": 262
+   },
+   "fallback": "SBP fails G1 (13 own < 15): dropped"
+  },
+  {
+   "model": "m_BMI_CAD_T2D_eGFR_AF",
+   "exposures": [
+    "BMI",
+    "CAD",
+    "T2D",
+    "eGFR",
+    "AF"
+   ],
+   "rows": 224,
+   "own": {
+    "BMI": 40,
+    "CAD": 30,
+    "T2D": 93,
+    "eGFR": 44,
+    "AF": 19
+   },
+   "G1": true,
+   "clump": {
+    "n_index_plink": 224,
+    "n_index": 224,
+    "n_dropped_by_repair": 0,
+    "dropped_by_repair": [],
+    "n_pairs_in_window": 169,
+    "max_r2_retained": 0.00716485
+   },
+   "waterfall": {
+    "pool": 380,
+    "after_palindrome_drop": 305,
+    "after_BMI_present": 269,
+    "after_CAD_present": 257,
+    "after_T2D_present": 257,
+    "after_eGFR_present": 257,
+    "after_AF_present": 257,
+    "after_TPMI_row": 247
+   }
+  }
+ ],
+ "final_model": {
+  "tag": "m_BMI_CAD_T2D_eGFR_AF",
+  "exposures": [
+   "BMI",
+   "CAD",
+   "T2D",
+   "eGFR",
+   "AF"
+  ],
+  "rows": 224,
+  "G1": true,
+  "verdict": "extended model",
+  "file": "data\\mvmr_eas_mech1221\\model_m_BMI_CAD_T2D_eGFR_AF.tsv",
+  "sha256": "8539b8b7645b1075b7db66de07a71f5f497d419f56781c3c821a918eb2fd6436"
+ },
+ "runtime_s": 282.6
+}

@@ -1,0 +1,52 @@
+{
+  "exposures": ["BMI", "CAD", "T2D", "SBP", "eGFR", "AF"],
+  "sensitivities": {
+    "steiger": {
+      "n_af_own": 23,
+      "removed": [],
+      "n_nonfinite": 0,
+      "note": "no AF instrument removed: identical to primary"
+    },
+    "genewindow": {
+      "removed": [],
+      "note": "no AF instrument in a window: identical to primary"
+    }
+  },
+  "L": {
+    "primary": {
+      "L": 602,
+      "gate_L": 602,
+      "dropped_at_beta_read": 0
+    },
+    "r2_0.001": {
+      "L": 243,
+      "gate_L": 243,
+      "dropped_at_beta_read": 0
+    },
+    "primary_noUKB": {
+      "L": 602,
+      "gate_L": 602,
+      "dropped_at_beta_read": 0
+    },
+    "primary_FinnGen": {
+      "L": 597,
+      "gate_L": 602,
+      "dropped_at_beta_read": 0
+    },
+    "neale": {
+      "L": 602,
+      "gate_L": 602,
+      "dropped_at_beta_read": 0
+    },
+    "neale_noUKB": {
+      "L": 602,
+      "gate_L": 602,
+      "dropped_at_beta_read": 0
+    },
+    "neale_FinnGen": {
+      "L": 597,
+      "gate_L": 602,
+      "dropped_at_beta_read": 0
+    }
+  }
+}

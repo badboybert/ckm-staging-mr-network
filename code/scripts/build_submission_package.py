@@ -140,7 +140,7 @@ for i in range(1, 6):   # SupplFig1-5 (SF6 retired -> promoted to Fig 4b)
     for ext in ("png", "pdf"):
         src = os.path.join(FIG, f"SupplFig{i}.{ext}")
         if os.path.exists(src): shutil.copy2(src, os.path.join(sup, f"SupplFig{i}.{ext}"))
-shutil.copy2(os.path.join(MAN, "Supplementary_Tables.xlsx"), os.path.join(sup, "Supplementary_Tables.xlsx"))
+shutil.copy2(__import__("lib_package").SUPP_TABLES_SRC, os.path.join(sup, "Supplementary_Tables.xlsx"))
 
 # ---------- 05_source_data ----------
 sd = os.path.join(PKG, "05_source_data")

@@ -1,0 +1,156 @@
+# PRE-SPECIFICATION v2: mechanism layer for Paper 4 (eBioMedicine version)
+
+v2, 2026-12-21: PINNED. This version applies the independent audit of the v1 draft (audit items in brackets); Part B's source was
+set by the author (swap approved in chat, 2026-12-21).
+
+After pinning:
+- The pinned copy is `independent_build/results/v48/mech1221_PRESPEC.txt`, with its sha256 and mtime recorded.
+- Every output must post-date it.
+- Departures go to `mech1221_DEVIATIONS.txt`, dated.
+
+This extension was specified AFTER the shipped European and East Asian results were known. Methods will say so [9].
+
+## Known before writing
+- Shipped models: `results/v48/mvmr_eas_hf_PRESPEC.txt`, S17, S23, `mvmr_cascade.csv` and `v48/mvmr_hf_pool_refit.csv`.
+- Literature: working notes (not deposited).
+- Lumbers 2020: OR 1.64 → 1.52 (CAD) → 1.38 (+AF, SBP, T2D). This means AF+SBP+T2D account for about 20% of the
+  log-odds total. That figure justifies the 10% smallest effect of interest [12].
+- No AF, cardiac-MRI or clustered-instrument estimate involving HF has been computed in this project.
+
+## Question
+How much of genetically predicted BMI's association with HF runs through liability to CAD, T2D, blood pressure, kidney
+function and AF? Does left-ventricular remodelling carry part of the remainder?
+
+## Headline rule [9]
+- The pinned three-exposure models stay the source of the "BMI persists" coefficient.
+- The new models' primary estimands are the joint share and the per-mediator shares. They are not a replacement BMI
+  coefficient.
+
+## Definitions shared by A and B [5]
+- **T**, the total: the univariable IVW of BMI → HF.
+  - It uses BMI's own instruments, from the final harmonised complete-case set of that model, with the same outcome rows.
+  - The shipped totals are sensitivities.
+- **a_m**: BMI → m, from the IDENTICAL m GWAS file and allele orientation used for m's MVMR column.
+- **b_m**: m's coefficient in the MVMR.
+- **d**: the MVMR BMI coefficient.
+- **Shares:**
+  - share_m = a_m·b_m / T.
+  - joint share = 1 − d/T.
+  - Σ share_m is reported beside the joint share, and is flagged if the two differ by more than 10 points.
+- **Attribution:** b_m is m's direct effect with the other mediators held fixed. A path such as BMI → SBP → CAD → HF is
+  therefore attributed to CAD. Methods will state this.
+- **Intervals:** Monte-Carlo, 200,000 draws, seed 12345, using the existing script-65 correlation sweep. The sweep
+  includes ρ(T, d) over its grid, and the envelope is reported.
+- **Scale caveat:** products of log-odds coefficients are an approximation. They are non-collapsible, and CAD and T2D
+  are not rare. This is stated.
+- **Interpretation gate:**
+  - share_m is interpreted only if m's conditional F ≥ 10 under the estimated covariance (the minimum over the
+    covariance set) AND both the a_m and b_m CIs exclude zero.
+  - Otherwise it is "not estimable (weak conditional instruments)" or "not estimable", with Q-minimisation reported [6].
+
+## Part A: mediator decomposition
+
+### A-EAS (stage 1, local data) [1, 6, 8]
+- **Exposures:**
+  - BMI and CAD: as in the pinned EAS specification.
+  - T2D: AGEN.
+  - SBP: BBJ hum0014.v7, as in S5. Its scale is read from the BBJ documentation before use.
+  - eGFR: BBJ hum0014.v7 (`eas_outcomes/hum0014.v7.eGFR/BBJ.eGFR.autosome.txt`). The TWB2_BBJ file is excluded because
+    of possible overlap with TPMI.
+  - AF liability: BBJ hum0014.v29 (`BBJ_AF_2022.sumstats.gz`; Japanese-only; 9,826 cases / 140,446 controls). The
+    phenotype is AF or flutter, and is disclosed as such.
+    - The hum0197.v3 "Atrial_Flutter" file is excluded, as in Paper 3.
+    - The cross-ancestry file in the same release is never read.
+    - The md5 is recorded at pinning, and the publication attribution is taken from the release README.
+- **Outcome:** TPMI PheCode 428. The instrument rules, clumping, covariance and gates follow the pinned EAS specification.
+- **Model:** HF ~ BMI + CAD + T2D + SBP + eGFR + AF.
+- **Fallback, fixed now:**
+  - If AF fails G1 (fewer than 15 own instruments), the model drops AF and AF is reported as not estimable.
+  - Next, eGFR is dropped by the same rule, then SBP.
+  - If only BMI, CAD and T2D remain, A-EAS reports the shipped model.
+  - No other reduction is permitted.
+
+### A-EUR (after download) [8, 10]
+- **Exposures:** the shipped European pooled model (HF ~ BMI + CAD + T2D, HERMES 2025), plus:
+  - SBP (Evangelou 2018, as shipped);
+  - eGFR (Stanzick 2021, ln scale, as in `egfr_scale_v48`);
+  - AF (Nielsen 2018).
+- **Comparisons:** EAS and EUR eGFR coefficients are never compared, because their scales differ.
+- **Kidney caveat:** creatinine-based eGFR is confounded by muscle mass in relation to BMI. This is stated.
+- **Covariance:** estimated from null SNPs (|z| < 1 in every exposure, LD-pruned), as in the EAS specification.
+  - Conditional F is reported under gencov = 0, under the estimated matrix, and with ρ ∈ {−0.3, 0, +0.3}.
+  - Gates use the minimum of these.
+- **Mandatory sensitivity:** every A-EUR model is refitted with HERMES-noUKB and with FinnGen R12 HF. The UK Biobank
+  fraction of every GWAS is reported.
+- **Framing:** A-EUR is labelled as confirming Lumbers 2020.
+
+### AF validity [7]
+- AF instruments are Steiger-filtered against HF on the liability scale (prevalence AF 0.02, HF 0.02).
+- AF instruments within ±500 kb of TTN, BAG3, HSPB7, ALPK3, LMNA, MYH6, MYH7 or PLN are excluded.
+- Both are sensitivities for the AF coefficient.
+- The wording is always "genetic liability to AF".
+
+## Part B: left-ventricular remodelling (European only) [2, 3, 4, 11]
+- **Source:** author-approved 2026-12-21.
+  - Pirruccello 2020 (PMID 32382064; 35,407 UK Biobank participants; non-indexed LVESV GCST010130 and LVEDV
+    GCST010131 as primary; LVEF GCST010125 as a correlate only).
+  - Aung 2019 has 3 loci per volume trait (PubMed abstract), so it cannot pass the gate. Its LVMVR is descriptive only.
+  - No BSA-indexed trait is used.
+- **Before the gate:**
+  - Record each CMR GWAS's covariates and exclusions from its Methods.
+  - A trait whose GWAS adjusted for weight, BMI or BSA is used only with that stated as a collider limitation, and its
+    a_m is not interpreted.
+  - An exclusion of prevalent HF is reported as possible selection towards the null.
+- **Go/no-go gate, assessed before any HF beta is read for Part B.** Outcome-row presence is used for joint clumping;
+  outcome betas are not.
+  - Conditional F ≥ 10 for the trait in {BMI, CAD, trait}, as the minimum over the covariance set.
+  - At least 10 own instruments survive.
+  - Traits that fail are "not estimable" and are never fitted against HF in the main text.
+- **LVEF** is reported only as a correlate, never as a mediator [3].
+- **Gene-exclusion sensitivity:** every trait is refitted without instruments within ±500 kb of the gene list in "AF
+  validity" above. A share is interpreted only if it survives that exclusion [3].
+- **Mandatory sensitivity:** HERMES-noUKB and FinnGen R12 HF outcomes.
+- **"Mechanism" wording** requires all of:
+  - a passing primary trait whose share interval excludes zero at the Bonferroni level over the passing primary traits
+    (97.5% for two traits);
+  - the same sign under MVMR-Egger and Q-minimisation;
+  - survival of the gene exclusion.
+  Otherwise the wording is "consistent with" or "inconclusive" [11].
+- **Equivalence (TOST):**
+  - A 90% interval for the share within ±10% of T counts as "excludes a share of 10% or more".
+  - T is fixed at its point estimate for the bounds.
+  - It is pre-stated that this will rarely pass with few instruments [12].
+- **Subtypes:** for passing traits only, the same model is fitted with the shipped HFpEF and HFrEF outcomes. This is
+  exploratory.
+
+## Part C: variant-level heterogeneity (exploratory, Supplement) [13]
+- **Main output:** a descriptive scatter of per-variant BMI→HF ratios against BMI→CAD ratios, for the shipped European BMI
+  instruments.
+- **One pre-named contrast, labelled exploratory:**
+  - Variants are ranked by their HF ratio minus their CAD ratio.
+  - Top tertile against bottom tertile, tested for enrichment of adipose + liver + skeletal muscle + heart-specific genes
+    against brain-specific genes. The gene sets are the Finucane 2018 top-10% specificity sets, or the GTEx v8
+    equivalent if those are not local.
+  - Each variant is mapped to its nearest protein-coding gene within 500 kb.
+  - 10,000 permutations matched on MAF and gene density give one P value.
+- **Not run:** MR-Clust, and any other tissue or pathway test.
+
+## Additional items reported in the Supplement [15]
+- Bidirectional MR of BMI with AF and with SBP.
+- Weighted median and MR-PRESSO for each mediator.
+- The statement that the EAS CAD conditional F is below 10, so the pinned "CAD-independent" wording rule applies.
+- The non-collapsibility caveat.
+
+## Order and stop rules [14]
+1. A-EAS.
+2. Verification of the downloads.
+3. The Part B gate, using outcome-row presence only.
+4. A-EUR and the Part B estimands.
+5. Part C.
+
+An independent check examines each step before the next uses it. If the author does not approve a Part B source, Part B is
+removed before pinning.
+
+## Pinning record
+- BBJ_AF_2022.sumstats.gz md5 496ce37cef199e4b1a9b91b0eebd90c0 (size 424529306).
+- Pinned 2026-12-21T19:21:07 by the the analysis; no new HF beta read before this time.

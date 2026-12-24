@@ -1,0 +1,66 @@
+{
+ "gate_mtimes": {
+  "A_EUR_gates.csv": "2026-12-22T01:10:18",
+  "A_EUR_gates.json": "2026-12-22T01:10:18",
+  "A_EUR_gates.md": "2026-12-22T01:10:23"
+ },
+ "first_outcome_read": "2026-12-22T01:10:32",
+ "variants": {
+  "primary": {
+   "model": "primary",
+   "outcome": "HF",
+   "file": "data/mvmr_eur_mech1221/fit_primary.tsv",
+   "L": 602,
+   "dropped_at_beta_read": 0,
+   "gate_L": 602
+  },
+  "r2_0.001": {
+   "model": "r2_0.001",
+   "outcome": "HF",
+   "file": "data/mvmr_eur_mech1221/fit_r2_0.001.tsv",
+   "L": 243,
+   "dropped_at_beta_read": 0,
+   "gate_L": 243
+  },
+  "primary_noUKB": {
+   "model": "primary",
+   "outcome": "noUKB",
+   "file": "data/mvmr_eur_mech1221/fit_primary_noUKB.tsv",
+   "L": 602,
+   "dropped_at_beta_read": 0,
+   "gate_L": 602
+  },
+  "primary_FinnGen": {
+   "model": "primary",
+   "outcome": "FinnGen",
+   "file": "data/mvmr_eur_mech1221/fit_primary_FinnGen.tsv",
+   "L": 597,
+   "dropped_at_beta_read": 0,
+   "gate_L": 602
+  },
+  "neale": {
+   "model": "neale",
+   "outcome": "HF",
+   "file": "data/mvmr_eur_mech1221/fit_neale.tsv",
+   "L": 602,
+   "dropped_at_beta_read": 0,
+   "gate_L": 602
+  },
+  "neale_noUKB": {
+   "model": "neale",
+   "outcome": "noUKB",
+   "file": "data/mvmr_eur_mech1221/fit_neale_noUKB.tsv",
+   "L": 602,
+   "dropped_at_beta_read": 0,
+   "gate_L": 602
+  },
+  "neale_FinnGen": {
+   "model": "neale",
+   "outcome": "FinnGen",
+   "file": "data/mvmr_eur_mech1221/fit_neale_FinnGen.tsv",
+   "L": 597,
+   "dropped_at_beta_read": 0,
+   "gate_L": 602
+  }
+ }
+}

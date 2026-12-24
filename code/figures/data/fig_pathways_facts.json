@@ -1,0 +1,15 @@
+{
+  "_note": "The values prep_fig_pathways.py checks against, copied from the authors' build manifest of reported numbers (v48 Q2: the three-exposure CAD share and its 95% interval, %) and from the Methods sentence that reports the number of valid correlation patterns. The script reads them only when those sources are absent.",
+  "Q2_values": {
+    "point": {
+      "v": 20.47
+    },
+    "lo95": {
+      "v": 16.2
+    },
+    "hi95": {
+      "v": 25.23
+    }
+  },
+  "methods_sentence": "they were excluded rather than replaced, leaving 48."
+}

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Step 65: covariance sensitivity for the formal mediation (reviewer BLOCKER-4 / Tier-2 #8).
+"""Step 65: covariance sensitivity for the formal mediation.
 
 The shipped mediation (`49_formal_mediation.py`) builds its Monte-Carlo confidence intervals by
 drawing the four inputs INDEPENDENTLY:
@@ -53,6 +53,23 @@ MV = {(r["model"], r["outcome"], r["exposure"]): r
       for r in csv.DictReader(io.open(os.path.join(RES, "mvmr_cascade.csv"), encoding="utf-8"))}
 
 
+def corr_matrix(rho_ab, rho_td, rho_at):
+    C = np.eye(4)                      # order: a, b, total, direct; corr(b, total) and corr(a, direct) are 0
+    C[0, 1] = C[1, 0] = rho_ab
+    C[2, 3] = C[3, 2] = rho_td
+    C[0, 2] = C[2, 0] = rho_at
+    C[1, 3] = C[3, 1] = rho_at
+    return C
+
+
+def valid(rho_ab, rho_td, rho_at):
+    """True if the pattern is a positive-definite correlation matrix (smallest eigenvalue above 1e-10)."""
+    return bool(np.linalg.eigvalsh(corr_matrix(rho_ab, rho_td, rho_at)).min() > 1e-10)
+
+
+N_VALID = sum(valid(x, y, z) for x in RHOS for y in RHOS for z in RHO_AT)   # the effective grid
+
+
 def mc(total, se_t, a, se_a, b, se_b, direct, se_d, rho_ab, rho_td, rng, rho_at=0.0):
     """Draw (a, b, total, direct) from a FULL 4x4 correlated normal.
 
@@ -70,12 +87,13 @@ def mc(total, se_t, a, se_a, b, se_b, direct, se_d, rho_ab, rho_td, rng, rho_at=
     C[2, 3] = C[3, 2] = rho_td
     C[0, 2] = C[2, 0] = rho_at         # a vs total  - shared exposure instruments
     C[1, 3] = C[3, 1] = rho_at         # b vs direct - shared mediator/outcome data
-    # project to the nearest positive-semidefinite matrix (a swept corner can leave the PSD cone)
-    w, V = np.linalg.eigh(C)
-    if w.min() < 1e-10:
-        C = V @ np.diag(np.clip(w, 1e-10, None)) @ V.T
-        d = np.sqrt(np.diag(C))
-        C = C / np.outer(d, d)
+    # IR1 (2026-12-24, review S1/B10): a swept pattern that is not a valid (positive-definite) correlation matrix is SKIPPED and
+    # flagged, never replaced. The earlier code projected it to the nearest positive-semidefinite matrix and labelled the result
+    # with the nominal correlations. The random stream is advanced by the same number of draws, so every valid pattern keeps
+    # exactly the draws it had before and only the excluded patterns leave the envelope.
+    if not valid(rho_ab, rho_td, rho_at):
+        rng.standard_normal((NDRAW, 4))
+        return None
     draws = rng.multivariate_normal(np.zeros(4), C, size=NDRAW, method="svd")
     aa = a + se_a * draws[:, 0]
     bb = b + se_b * draws[:, 1]
@@ -121,8 +139,11 @@ def main():
         for rho_ab in RHOS:
             for rho_td in RHOS:
               for rho_at in RHO_AT:
-                (pl, ph), (dl, dh) = mc(total, se_t, a, se_a, b, se_b, direct, se_d,
-                                        rho_ab, rho_td, rng, rho_at)
+                r_ = mc(total, se_t, a, se_a, b, se_b, direct, se_d, rho_ab, rho_td, rng, rho_at)
+                if r_ is None:
+                    out(f"  {rho_ab:9.2f} {rho_td:13.2f} {rho_at:11.2f}   excluded: not a valid correlation matrix")
+                    continue
+                (pl, ph), (dl, dh) = r_
                 shipped = (rho_ab == 0.0 and rho_td == 0.0 and rho_at == 0.0)
                 out(f"  {rho_ab:9.2f} {rho_td:13.2f} {rho_at:11.2f} "
                     f"{f'[{100*pl:6.0f}%, {100*ph:6.0f}%]':>24s} "

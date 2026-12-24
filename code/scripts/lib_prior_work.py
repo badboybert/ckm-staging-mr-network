@@ -40,11 +40,14 @@ NAMES = ("Shah", "Lumbers", "Mordi", "Liao", "Sharma")
 # (value, where it was read). Re-verified against the downloaded sources by ladder rung AA.3d.
 RECORDED = {
     "shah_t2d_unconditioned": (1.05, "Shah 2020, Nat Commun 11:163 (PMID 31919418), Supplementary Data 10 (41467_2019_13690_MOESM13_ESM.xlsx), row 'Type 2 Diabetes', GSMR (outcome HF): 1.05 (1.03-1.08); "
-                                     "v4.8_planning/reports/verify_lit_named.md S1"),
+                                     "working_notes/reports/verify_lit_named.md S1"),
     "shah_t2d_conditioned": (1.02, "same row, GSMR (outcome HF conditioned on CAD): 1.02 (0.991-1.04), P 0.192; verify_lit_named.md S1"),
     "mordi_t2d_full": (1.03, "Mordi 2021, Diabetes Care 44:1699 (PMID 34088700), Results: full model including T2D, CHD, SBP, BMI and LDL cholesterol, T2D OR 1.03 (1.00-1.06), P = 0.038; verify_lit_named.md M2"),
     "liao_vat_cad_share_pct": (12, "Liao 2026 (PMID 41630236; PMC12863865) abstract: CAD partially mediated the VAT-HF association, 'a 12% mediated effect and 88% direct effect'; verify_lit_sweep.md A3"),
     "sharma_share_pct": (8.5, "Sharma and Levin 2026 (medRxiv preprint) abstract: BMI 'only 8.5% mediation (95% CI -7.4 to 24.4%)' through T2D, SBP, HDL and TG; verify_lit_sweep.md A5"),
+    "katsoulis_cad_mediated_pct": (19, "Katsoulis 2020 (medRxiv 10.1101/2020.09.23.20200360) Figure 3, MR panel (F4.large.jpg): CAD-adjusted OR 1.52 [1.45, 1.59], "
+                                       "'19%' mediated on the authors' scale; read 2026-12-23. The ONE copy of this number: "
+                                       "apply_p3.py and check_draft_numbers.py read it from here"),
     "sharma_lo": (-7.4, "same sentence, lower limit"),
     "sharma_hi": (24.4, "same sentence, upper limit"),
 }
@@ -96,14 +99,16 @@ def claims(src, a_rows):
     about = {round(L["value"], 1), round(S["value"], 1), round(M["value"], 1)}
     eur = float(a_rows["EUR"]["or_"])
     out = []
-    if len(about) == 1:
+    if len(about) == 1:   # round 3: the citation follows a word, not the number (VERIFY_P3A Major 1)
         out.append(("P1", "RESULTS.md", "Lumbers, Shah and Mordi CAD-adjusted estimates 'about X'",
-                    f"Figure 4a also shows earlier European CAD-adjusted estimates of about {about.copy().pop():.1f} (Lumbers et al. 2020; Shah et al. 2020; Mordi et al. 2021) beside our European estimate of {eur:.2f}"))
+                    f"Figure 4a also shows, beside our European estimate of {eur:.2f}, earlier European CAD-adjusted estimates of about {about.copy().pop():.1f} from three studies (Lumbers et al. 2020; Shah et al. 2020; Mordi et al. 2021)"))
     else:
         out.append(("P1", "RESULTS.md", "Lumbers, Shah and Mordi CAD-adjusted estimates 'about X'", None))
     out += [
-        ("P2", "DISCUSSION.md", "Lumbers 2020 CAD-only and joint-adjusted odds ratios",
-         f"lowered BMI's odds ratio from {L['value']:.2f} to {L['all_adjusted']:.2f}"),
+        ("P2", "DISCUSSION.md", "Lumbers 2020 unadjusted and joint-adjusted odds ratios",
+         f"attenuated BMI's odds ratio from {L['unadjusted']:.2f} to {L['all_adjusted']:.2f}"),
+        ("P7", "DISCUSSION.md", "Lumbers 2020 unadjusted and CAD-only odds ratios",
+         f"adjustment for CAD alone lowered BMI's odds ratio from {L['unadjusted']:.2f} to {L['value']:.2f}"),
         ("P3", "DISCUSSION.md", "Shah 2020 T2D odds ratio before and after conditioning on CAD",
          f"the T2D odds ratio fell from {R['shah_t2d_unconditioned']:.2f} to {R['shah_t2d_conditioned']:.2f} after conditioning on CAD"),
         ("P4", "DISCUSSION.md", "Mordi 2021 T2D odds ratio after joint adjustment",
@@ -111,7 +116,8 @@ def claims(src, a_rows):
         ("P5", "DISCUSSION.md", "Liao 2026 CAD share of the VAT-HF association",
          f"attributed about {R['liao_vat_cad_share_pct']:.0f}% of the HF association to CAD (Liao et al. 2026)"),
         ("P6", "DISCUSSION.md", "Sharma and Levin 2026 mediated share and interval",
-         f"jointly accounted for {R['sharma_share_pct']:.1f}% of the BMI–HF association, with substantial uncertainty (95% CI {R['sharma_lo']:.1f} to {R['sharma_hi']:.1f}%; Sharma and Levin 2026)"),
+         # P3a: re-keyed to the eBioMedicine draft-2 wording (the CD sentence was rewritten in apply_draft1/2).
+         f"Sharma and Levin (2026) reported a joint share of {R['sharma_share_pct']:.1f}% for T2D, SBP and lipid mediators (95% CI {R['sharma_lo']:.1f} to {R['sharma_hi']:.1f}%)"),
     ]
     return out
 
@@ -145,6 +151,9 @@ def check_prior_work(texts, fig_dir):
     try:
         src = load_sources(fig_dir)
         a_rows = fig4a_rows(fig_dir)
+        # P3a (2026-12-23): Figure 4a's key is Katsoulis (the preprint's first author); the internal source key stays "Lumbers".
+        if "Katsoulis" in a_rows and "Lumbers" not in a_rows:
+            a_rows["Lumbers"] = a_rows["Katsoulis"]
         for k in ("Lumbers", "Shah", "Mordi", "EUR"):
             assert k in a_rows, f"fig4_a_conditional.csv has no row {k!r}"
     except (AssertionError, OSError, KeyError, ValueError) as e:

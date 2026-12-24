@@ -109,7 +109,7 @@ pb <- ggplot(bc, aes(b, component, colour = component, shape = component)) +
 # ---------------------------------------------------------------- 2c. CAD share of BMI's HF association
 cs_lab <- sprintf("%.0f%% (%.0f\u2013%.0f%%) attributed to CAD", cs$point, cs$lo, cs$hi)
 env_lab <- sprintf("%.0f\u2013%.0f%% across covariances", cs$env_lo, cs$env_hi)
-t2d_lab <- sprintf("no share reported: unstable (%.0f\u2013%.0f%%)", cs$t2d_ind_lo, cs$t2d_ind_hi)
+t2d_lab <- sprintf("no contribution reported: unstable (%.0f\u2013%.0f%%)", cs$t2d_ind_lo, cs$t2d_ind_hi)
 pc <- ggplot() +
   annotate("rect", xmin = 0, xmax = cs$point, ymin = 1.78, ymax = 2.22, fill = COMP_COL[["Attributed to CAD"]], alpha = 0.55) +
   annotate("rect", xmin = cs$point, xmax = 100, ymin = 1.78, ymax = 2.22, fill = COMP_COL[["Conditional"]], alpha = 0.18) +
@@ -124,7 +124,7 @@ pc <- ggplot() +
   scale_x_continuous(breaks = c(0, 20, 40, 60, 80, 100)) +
   scale_y_continuous(breaks = c(1, 2), labels = c("T2D", "BMI")) +
   coord_cartesian(xlim = c(0, 100), ylim = c(0.6, 2.9), expand = FALSE, clip = "off") +
-  labs(x = "Share of the HF association (%)", y = NULL) +
+  labs(x = "Contribution to HF association (%)", y = NULL) +
   theme_ckm() + theme(axis.text.y = element_text(face = 2, size = 8)) + TICK8
 
 # ---------------------------------------------------------------- 2d. outcome sources
@@ -133,7 +133,7 @@ stopifnot(identical(ds$source, c("HERMES 2025", "HERMESnoUKB", "FinnGen")))
 stopifnot(identical(ds$ukb_overlap, c("yes", "no", "no")))
 ds$lab <- factor(.dlev, levels = rev(.dlev))
 dl <- rbind(data.frame(lab = ds$lab, m = "Conditional OR", x = exp(ds$b), lo = exp(ds$lo), hi = exp(ds$hi), t = sprintf("%.2f", exp(ds$b))),
-            data.frame(lab = ds$lab, m = "CAD share (%)", x = ds$share, lo = ds$share_lo, hi = ds$share_hi, t = sprintf("%.0f%%", ds$share)))
+            data.frame(lab = ds$lab, m = "Contribution (%)", x = ds$share, lo = ds$share_lo, hi = ds$share_hi, t = sprintf("%.0f%%", ds$share)))
 dl$m <- factor(dl$m, levels = unique(dl$m))
 .r <- data.frame(m = factor(rep(levels(dl$m), 2), levels = levels(dl$m)), x = c(1.3, 0, 1.85, 42), lab = ds$lab[1])   # per-facet x ranges (fixed here, not data-driven)
 pd <- ggplot(dl, aes(x, lab, colour = m)) +
@@ -166,7 +166,7 @@ pe <- ggplot(es, aes(point, lab, colour = kind2, shape = kind2)) +
   scale_x_continuous(breaks = c(0, 10, 20, 30, 40)) +
   scale_y_discrete(expand = expansion(add = c(0.6, 0.55))) +
   coord_cartesian(xlim = c(0, 56), ylim = c(0.45, 4.12), clip = "off") +
-  labs(x = "Share attributed to CAD (%)", y = NULL) +
+  labs(x = "Contribution of CAD (%)", y = NULL) +
   theme_ckm() + theme(axis.text.y = element_text(size = 8, lineheight = 0.9)) + TICK8
 
 # ---------------------------------------------------------------- 2f. estimator agreement and conditional F
@@ -191,7 +191,7 @@ pf <- ggplot(fe, aes(b, edge, colour = estimator, shape = estimator)) +
   scale_x_continuous(breaks = c(0, 0.2, 0.4, 0.6)) +
   scale_y_discrete(expand = expansion(add = c(0.6, 0.5))) +
   coord_cartesian(xlim = c(-0.12, 1.06), ylim = c(0.4, nlevels(fe$edge) + 0.5), clip = "off") + guides(x = guide_axis(cap = "both")) +
-  labs(x = "Conditional (direct) effect, log-odds (units differ by row)", y = NULL) +
+  labs(x = "Conditional estimate, log-odds (units differ by row)", y = NULL) +
   theme_ckm(legend = "bottom") + theme(axis.text.y = element_text(size = 8), plot.margin = margin(18, 4, 4, 4)) + TICK8
 
 # ---------------------------------------------------------------- assemble

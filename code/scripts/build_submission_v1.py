@@ -54,7 +54,8 @@ RES = os.path.join(BASE, "results")
 # and is sealed by history/v4.8_seal (verify_all.py H10-H12).
 # 2026-11-21: PKG_VERSION v4.9 -> v4.10, a revision of v4.9; the v4.9 folder and its zip stay on disk unchanged.
 # 2026-12-15 (review1215, release v1.2.7): PKG_VERSION v4.10 -> v4.11.
-PKG_VERSION = "v4.11"   # revision of v4.10
+# 2026-12-23 (eBioMedicine package, release v1.3): PKG_VERSION v4.11 -> v5.0; the v4.11 folder and zip stay unchanged.
+PKG_VERSION = "v5.0"   # eBioMedicine submission
 PREV_PKG = "v4.9"
 # 2026-10-21 (v4.8 A1d): the CKM Collection's submission deadline, read from the live collection page
 # (https://link.springer.com/collections/gjhehbfaah). On 2026-10-21 it showed 23 February 2027; on 2026-11-23 it showed 21 May 2027,
@@ -117,7 +118,7 @@ import docxcheck as _DC
 ABS_WORD_RULE = _DC.abstract_independent_words(docx_path)[1] if os.path.exists(docx_path) else 0
 require(ABS_WORD_RULE > 0, "the Abstract count by Word's rule could not be read from the manuscript .docx")
 
-xlsx_path = os.path.join(MAN, "Supplementary_Tables.xlsx")
+xlsx_path = __import__("lib_package").SUPP_TABLES_SRC   # P3a (audit M10): one constant
 require(os.path.exists(xlsx_path), "Supplementary_Tables.xlsx missing")
 
 # ---- 1b. FIGURES vs the data they are drawn from -------------------------------------------
@@ -261,6 +262,8 @@ SUB = ["01_manuscript", "02_cover_declarations", "03_main_figures",
 # directory itself: on Windows an open Explorer window or a shell sitting in the folder holds a
 # handle on the directory node, and rmtree(PKG) then dies at the final rmdir having already
 # deleted everything inside it.
+# Never clear a released package folder (v4.x and earlier are frozen).
+assert not re.fullmatch(r"v[0-4](\.\d+)*", PKG_VERSION), f"refusing to rebuild frozen package {PKG_VERSION}"
 if os.path.isdir(PKG):
     for entry in os.listdir(PKG):
         p = os.path.join(PKG, entry)

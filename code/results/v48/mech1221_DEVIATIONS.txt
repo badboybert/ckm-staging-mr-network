@@ -1,0 +1,361 @@
+mech1221_DEVIATIONS.txt - departures and clarifications for results/v48/mech1221_PRESPEC.txt (v2, pinned
+2026-12-21T19:21:07, sha256 a2bf04dc...918e). Part A-EAS, stage 1.
+
+BLOCK 1 - written 2026-12-21 BEFORE scripts 90a/90b/90c existed and before any HF (TPMI) beta was read by this
+workstream. None of these uses an outcome. Where the pinned prespec and its parent (mvmr_eas_hf_PRESPEC.txt) are
+silent, the conservative option is taken.
+
+A1  AF own instruments. No clumped East Asian AF instrument file exists. They are built by the existing EAS instrument
+    rule (scripts/04_clump_eas.R): P < 5e-8 in BBJ_AF_2022.sumstats.gz, PLINK 1.9 --clump r2 < 0.001 / 10,000 kb on
+    data/g1000_eas_merged (n=481, hg19), index SNPs ranked by P, --memory 2000. chr:pos is mapped to an rsID only when
+    exactly one panel record at that position has alleles compatible with REF/ALT (stricter than the 'map' mode of
+    lib_formats_eas, which ignored alleles). No INFO filter, because the existing rule has none; the minimum INFO of the
+    retained AF instruments is reported.
+A2  eGFR own instruments = the existing data/instruments/eGFR.eas.clumped.tsv (built from hum0014.v7 eGFR by the same
+    rule). The full-file rows at those SNPs are asserted equal to the clumped file (same file, same variant).
+A3  Effect allele and build. BBJ_AF_2022: BETA and AAF refer to ALT; hg19 (PITX2 signal at chr4:111.70 Mb, the hg19
+    position). Checked again by allele-frequency concordance against BBJ BMI on the pool before use.
+A4  Estimated covariance = the parent's D3-1 estimator (pair_null, r_rangecorr_infl), computed for all 15 pairs of the
+    six exposures with the 82n functions on the same LD-pruned HapMap3 set (data/mvmr_eas/hm3_prune.prune.in). The
+    pairs among BMI, CAD, T2D, SBP are asserted to reproduce results/v48/eas_null_corr.tsv.
+A5  Bounded set at K >= 5 exposures. A common rho of -0.3 is not positive definite when 1 + (K-1)rho <= 0 (K = 5 or 6).
+    For K >= 5 the negative corner is replaced by rho = -1/(K-1) + 0.01 (-0.19 at K = 6, -0.24 at K = 5); K <= 4 keeps
+    -0.3. The gate value for an exposure is the MINIMUM conditional F over {gencov = 0, estimated, rho-, rho 0, +0.3}.
+A6  Fallback order, read literally. After building the six-exposure model, G1 (>= 50 rows, >= 15 own instruments) is
+    checked for AF; if AF fails it is dropped and the pool, complete cases and joint clump are rebuilt without it. Then
+    the same for eGFR, then SBP. A mediator that passes is kept. If after this sequence any exposure (including BMI,
+    CAD or T2D) still fails G1, no further reduction is permitted: the extended model is 'not estimable' and A-EAS
+    reports the shipped model.
+A7  Pool = union of the own clumped instruments of the exposures in the current model (LDL is not in any model).
+    Joint clump r2 < 0.01 / 10,000 kb, index ranked by the smallest P across the current model's exposures (parent
+    rule). Outcome-row presence: TPMI PheCode 428, QC == PASS (parent rule).
+A8  T and a_m. T = IVW of by on bx_BMI over the BMI own instruments of the final model matrix (same rows, same outcome
+    rows). a_m = IVW of bx_m on bx_BMI over the same SNPs, weights 1/sx_m^2. Both use multiplicative random effects with
+    phi = max(1, residual variance) (parent floor). The a_m and b_m CIs used by the interpretation gate are normal 95%
+    intervals with those floored SEs.
+A9  Q-minimisation: point estimates under the estimated and bounded matrices (no bootstrap, which the parent ran for the
+    three-exposure primary only). MVMR-Egger oriented on BMI, same floor (parent).
+A10 Monte-Carlo: script 65 mc(), 200,000 draws, seed 12345, one rng per mediator call, zero-correlation interval first,
+    then the 80-point sweep. Envelope = min lower / max upper over the zero-correlation interval and the sweep. The
+    joint share (1 - d/T) interval is the difference-method output of the same calls; the envelope over all mediator
+    calls is reported.
+A11 AF validity sensitivities (only if AF is retained). Steiger: TwoSampleMR::get_r_from_lor, prevalence 0.02 for AF
+    and HF, AF 9,826 cases / 140,446 controls, TPMI 8,497 / 312,910; rows that are AF own instruments with
+    r2(AF) <= r2(HF) are removed and the full model refitted. Gene window: rows that are AF own instruments within
+    500 kb of the gene body (glist-hg19, paper 6/analysis/data/annotation/glist-hg19, md5 d72643c5...) of TTN, BAG3,
+    HSPB7, ALPK3, LMNA, MYH6, MYH7 or PLN are removed and the model refitted. The gene-window rows are fixed by
+    90a before any outcome beta is read.
+A12 Documentation not available locally. The hum0014.v29 AF zip holds only BBJ_AF_2022.prs.gz, the sumstats and the
+    cross-ancestry file (never read): there is no release README, so the publication attribution could not be taken
+    from it and stays an open item. No BBJ hum0014.v7 documentation file for SBP or eGFR is local; their scale is
+    recorded from the empirical residual SD, se*sqrt(2f(1-f)N), on the pool rows (about 1 = per SD of a
+    rank-inverse-normal-transformed trait), as egfr_scale_v48 did for the instrument files.
+A13 lib_spec ledger not used (it writes outside the folders this stage may write); the 90* scripts check the pinned
+    sha256 and that every output post-dates the pin themselves.
+
+BLOCK 2 - written 2026-12-21 after the outcome-free gate step (90a, 90b gates) and BEFORE 90b fit read any HF beta.
+B1  Fallback applied as A6: AF 19 own instruments (kept), eGFR 44 (kept), SBP 13 (< 15, dropped). Final model
+    HF ~ BMI + CAD + T2D + eGFR + AF, 224 SNPs, G1 pass. SBP is reported as not estimable in A-EAS.
+B2  CAD conditional F minimum over the covariance set = 9.998 (rho +0.3), below 10: the CAD share is labelled
+    'not estimable (weak conditional instruments)' by the pinned gate, whatever its interval.
+B3  No AF own instrument lies within 500 kb of the eight HF genes, so the gene-window sensitivity equals the primary
+    model; it is reported as such, not refitted.
+B4  Two AF instruments have INFO < 0.8 (minimum 0.669). Kept (A1: the existing rule has no INFO filter); disclosed.
+
+BLOCK 3 - written 2026-12-21 after 90b fit (HF betas read). No rule was changed.
+C1  The prespec says 'The shipped totals are sensitivities'. The first 90c run computed shares with the primary T only;
+    the shipped BBJ BMI -> TPMI HF total (+0.487, SE 0.100; results/network_crosscohort_bbj_tpmi.csv) was then added
+    as a sensitivity variant. This implements a prespecified sensitivity that the first run omitted; the primary T,
+    the gates and the labels are unchanged.
+C2  Steiger removed no AF instrument (19 of 19 have r2(AF) > r2(HF)); the 'AF Steiger-filtered' refit is therefore
+    identical to the primary model and is reported as such.
+C3  Process note: an in-place patch of 90c truncated the script file; it was rewritten from the same content with C1
+    added. 90c reads only A_EAS_fit.csv/json, A_EAS_gates.csv and the shipped total; A_EAS_gates.md was NOT regenerated
+    after the fit (its mtime, 19:32:21, precedes the first outcome read at 19:32:25).
+
+## Block D (the analysis, 2026-12-21, after the independent check VS1; no rule changed)
+- D1 Conditional F follows the pre-run program convention, Q/L (MVMR 0.4.8 strength_mvmr, as in 82b). Under Sanderson 2021 Eq. 7, Q/(L-K+1), CAD's minimum is 10.18 rather than 9.998. The label is NOT flipped after outcomes were seen: CAD's share stays "not estimable (weak conditional instruments)" and is described as at the gate boundary. Methods will carry both values.
+- D2 The joint share (25.2%; interval -29 to 57) is labelled INCONCLUSIVE and is never headlined. It compares d over 224 SNPs with T over 40 BMI own instruments. With the shipped T it is 3.7%, and with T over all 224 rows it is about 4.6% (independent check diagnostic). The per-mediator shares are reported with their sum (14.9%) beside them.
+- D3 Outcome columns were written into the raw and model files before the gate step (parent design; row presence only). "First outcome read" therefore means "first estimate". Future runs write outcome columns in fit mode only.
+- D4 Still open: the AF publication attribution (no README in hum0014.v29); the Supplement items (bidirectional BMI-AF, weighted median, MR-PRESSO per mediator); the two AF instruments with INFO < 0.8 (disclosed).
+- A6 Fallback reading disclosed: each mediator was checked in the pinned order. A stricter reading would report only the shipped model.
+
+## Block E (AUTHOR DECISION, 2026-12-21, made AFTER the A-EAS results were seen)
+- Conditional F is now computed with the published Sanderson, Spiller & Bowden 2021 formula (Stat Med, Eq. 7), F = Q/(L-K+1), for EVERY gate in mech1221: A-EAS, A-EUR and Part B. It replaces the MVMR 0.4.8 package convention, Q/L.
+- Rationale: the package divisor departs from the published equation (identified by independent check VS1). The change is applied uniformly, never to one exposure.
+- Consequence in A-EAS (scripts/90d_fstat_sanderson.py; A_EAS_gates_sanderson.csv, A_EAS_shares_sanderson.csv): the CAD minimum F goes from 9.998 to 10.18, and the CAD share becomes "interpretable" because both its a and b CIs exclude zero. No other label changes.
+- Disclosure: Methods states both values, says the decision was taken after the East Asian results were seen, and describes CAD as at the boundary of adequate instrument strength.
+- Previous labels remain in A_EAS_shares.csv.
+
+## Block F (Part B go/no-go gate; the analysis, 2026-12-21). DESIGN ENTRIES, written BEFORE scripts 91a/91b
+## existed and before any Part B gate number (own count, L, F) was computed. No HF beta or SE is read at any point.
+- F1 Step 2 identity verification done inside the gate task; the gate's independent check re-checks it before the result is
+  used. (This does not by itself satisfy order rule 2; the independent check closes it.) 91a records, per Pirruccello zip: member
+  name, header, row count, N min/median/max, build (README "BP: GRCh37"; checked by BP agreement with the hg19 EUR
+  panel at the trait's significant rsIDs), and compares with PMID 32382064 and GCST010130/010131/010125.
+- F2 Paper facts read before the gate (PMC7206184, Methods "Cardiac MRI sample selection", "Genome-wide association
+  study"): the GWAS sample is 36,041 UK Biobank participants of PREDOMINANTLY European ancestry (a European-inlier
+  sensitivity, N = 32,755, is NOT the downloaded file). The prespec's "35,407" does not match the paper; the README
+  says "36,000". Part B's "European only" therefore describes the exposure/outcome sources, not the CMR sample; disclosed.
+- F3 Own lists. BMI = data/instruments/BMI.clumped.tsv, CAD = CAD.clumped.tsv, as shipped; 91a asserts every row has
+  P < 5e-8, an rs ID, and that no retained pair exceeds r2 0.001 within 10,000 kb on the EUR panel (plink --r2), which
+  is the 04_clump.R rule. Trait: P_BOLT_LMM < 5e-8, rs IDs only, rsIDs occurring more than once in the file dropped,
+  no INFO filter (the shipped rule has none; minimum INFO reported), plink 1.9 --clump p1 1 p2 1 r2 0.001 kb 10000
+  --memory 2000 on paper 6/analysis/g1000_eur/g1000_eur. 04_clump.R reached the same plink call through
+  ieugwasr::ld_clump; 91a calls plink directly with the same parameters.
+- F4 Complete cases over the union of the three own lists: rsID with exactly one record on the EUR panel .bim,
+  single-base alleles, non-palindromic; BMI, CAD and trait looked up in their full GWAS by rsID, {ea, oa} == panel
+  {a1, a2}, flipped to panel a1 as in 13a; a source row duplicated for an rsID drops that SNP; plus HF presence (F9).
+- F5 Joint clump: PRIMARY r2 0.01 / 10,000 kb; SENSITIVITY r2 0.001 / 10,000 kb; index ranked by min P over BMI, CAD,
+  trait; 82a clump() repair (no retained pair above the threshold on plink --r2) applied and its drop count reported.
+  Own flags = membership of the exposure's own list (82a in_e).
+- F6 Covariance set, per trait and rule: gencov = 0; est_mle_t1 (17n mle_trunc, t = 1, pairwise box, on the 17n
+  LD-thinned complete-case set restricted to SNPs with a finite trait z); est_rangecorr_infl (82n corrected() with the
+  pin-based ca/cb of 90a, pair_null, on the same set); rho in {-0.3, 0, +0.3}. 91a first recomputes BMI-CAD mle_t1 on
+  the exact 17n set and asserts |r - 0.133826| < 1e-3 (eur_null_corr.csv); BMI-CAD on the trait-restricted set is
+  reported beside it and used in the matrix. A matrix that is not positive definite stops the run (no repair). The
+  17n checkpointed BMI and CAD z vectors are reused after asserting the backbone hash/length and the 17n summary counts.
+- F7 F: MVMR 0.4.8 strength_mvmr with phenocov_mvmr(R, SX) (90b). F_pkg = Q/L, F_sanderson = Q/(L - K + 1) = Q/(L - 2)
+  (block E). 90b's assertion that rho = 0 reproduces gencov = 0 is kept. F_min = minimum of F_sanderson over the six
+  options. Gate (PRIMARY clump rule decides): pass iff own >= 10 AND F_min_sanderson >= 10. The sensitivity rule is
+  reported, never decisive. LVEF: same numbers, labelled correlate only, no gate decision.
+- F8 Weak-own: own trait instruments with (BETA/SE)^2 < 29.72, counted on the trait own list and among the final own
+  rows; F always uses BETA/SE as given. Gene window: own-trait rows of the final matrix within 500 kb of the gene body
+  (glist-hg19, md5 d72643c5...) of TTN, BAG3, HSPB7, ALPK3, LMNA, MYH6, MYH7, PLN, panel hg19 positions; removed
+  without re-clumping; n removed, new L and F_min reported (descriptive).
+- F9 HF presence: GCST90728695 read through an explicit whitelist {rsid, effect_allele, other_allele}; 91a asserts that
+  "beta" and "standard_error" are not among the selected header names; only keys rsid|a1|a2 are written. Presence =
+  rsid found, {ea, oa} == panel {a1, a2}, non-palindromic. Fit-time rule: the later fit asserts its row count equals
+  the gate L; any drop is a logged deviation.
+- F10 BETA is per SD of a rank-based inverse-normal transformed trait (paper Methods), not raw mL. F and correlations
+  are scale-free.
+## Block F, RESULTS-TIME entries (2026-12-21, after 91a/91b ran; no HF beta or SE read; no rule changed)
+- F11 Own-list check (F3) went red on the first run, before any trait number existed: the shipped BMI list has 26 pairs
+  with r2 > 0.001 within 10,000 kb (max 0.00135) and CAD 9 (max 0.0031). This is the PLINK 1.9 --clump overshoot that
+  82a documents (0.00125 at r2 < 0.001). The lists were used AS SHIPPED, as the design requires; the assertion was
+  changed to record the overshoot (fail only at r2 >= 0.01) and the run restarted from scratch. The per-trait own clumps
+  use the same unrepaired plink rule (max retained r2: LVESV 0.00061, LVEDV 0.00100, LVEF 0.00002).
+- F12 Identity (step 2, for the independent check): each zip holds one member (MRI_lvesv/lvedv/lvef_filtered.tsv), 14,528,279
+  data rows, chromosomes 1-22, N = 36,042 in every row, BP = hg19 panel position at 100% of the significant rsIDs on the
+  panel. Paper: 36,041 participants and 13,660,711 analysed autosomal variants (row difference unexplained; flagged).
+  The prespec's 35,407 matches neither paper nor file. Trait labels are supported by genome-wide z correlations
+  (LVESV-LVEDV +0.85, LVESV-LVEF -0.82, LVEDV-LVEF -0.40).
+- F13 Complete-case losses of trait own instruments: rsID absent from the Yengo BMI file 16/29 (LVESV), 13/20 (LVEDV),
+  12/21 (LVEF); palindromic 3/3/5. The pinned rule (no proxies) was applied unchanged.
+- F14 GATE RESULT. Primary rule (r2 0.01): LVESV own 9, L 508, F_min (Sanderson) 2.22 -> FAIL; LVEDV own 4, L 503,
+  F_min 1.84 -> FAIL. Sensitivity rule (r2 0.001): LVESV 3 / 1.88, LVEDV 2 / 1.70, both fail. LVEF (correlate only):
+  4 / 1.78 and 2 / 1.65. Both primary traits are "not estimable" and are not fitted against HF in the main text.
+  The F failure is structural (about 500 rows, mostly BMI instruments; F is roughly the mean trait chi2 over the rows),
+  so by approximate arithmetic (not a computed counterfactual) no clump or coverage choice in this design comes near 10.
+- F15 Descriptive: BMI conditional F_min (Sanderson) is 8.37 in the {BMI, CAD, LVEDV} model (14.17 with LVESV, 36.13
+  with LVEF). Not a Part B gate criterion; recorded.
+- F16 Covariance: BMI-CAD mle_t1 on the exact 17n set reproduced 0.133826; on the trait-restricted set (46,361 of
+  46,367 SNPs) 0.1342. All est matrices positive definite. rho = 0 reproduced gencov = 0.
+- F17 Paper record (Pirruccello 2020 Methods): covariates = 5 PCs, sex, year of birth, age at MRI, scanner ID; no body
+  size adjustment of the non-indexed traits (no collider flag); BETA per SD of an inverse-normal transformed trait.
+  Exclusions include prevalent or incident HF, DCM, HCM AND coronary artery disease before the MRI: possible selection
+  towards the null, and selection on a model exposure (CAD).
+- F18 UK Biobank fractions: Pirruccello 100%; Yengo about 450k of about 700k (about 64%, PubMed abstract; the design's
+  55-60% is not supported); Aragam 2022 and HF GCST90728695 include UKB, fractions not re-derived.
+- F19 Order rule: these results are not to be used until the gate's independent check has re-checked step 2 (F1, F12) and
+  this gate.
+
+## Block G (the analysis, 2026-12-22, after independent check VB; no rule changed)
+- G1 (VB D1) Correction to F14 and B_gate.md: F is the decisive criterion. The own-count failure depends on the order of steps. If complete cases are taken before per-trait clumping, the own counts are LVESV 22 and LVEDV 14 (both >= 10), but F_min is 3.40 and 2.54, which still fails. Under every route constructed, including a full add-back upper bound of about 3.9 and 3.0, F stays at or below about 3.9.
+- G2 Prespec order step 2, verification of the downloads, is CLOSED by VB. It confirmed identity, N 36,042 constant, GRCh37, traits not swapped (BAG3 rs2234962 sign pattern), the Aung and Khurshid md5s, and that Nielsen opens with effect allele A2.
+- G3 Record corrections: Pirruccello N is 36,041 (paper) / 36,042 (file), not 35,407. The sample is all-ancestry, predominantly European. The study excluded prevalent or incident HF, DCM, HCM and CAD before the MRI.
+- G4 VB D2 (CAD own-list overshoot 0.0031) and D4 (HF lines read whole; the beta/SE columns were never selected, parsed or written) are disclosed. The stray 91a .pyc was removed.
+- G5 PART B VERDICT: LVESV and LVEDV are NOT ESTIMABLE (conditional F of about 2-3 against a threshold of 10). Under the prespec they are never fitted against HF in the main text.
+
+## Block H (A-EUR; AUTHOR DECISIONS 2026-12-22, recorded BEFORE any A-EUR matrix exists, after the independent design check)
+- H1 SBP: Evangelou 2018 stays primary, as shipped (prespec A-EUR). It is BMI-adjusted (sbp_unadj_PRESPEC.txt), so share_SBP from it is labelled "not interpretable: BMI-adjusted SBP GWAS (collider)" whatever its CI. The BMI direct effect d and the joint share are flagged as possibly affected. A full sensitivity model uses unadjusted SBP from Neale UKB 4080 for both a_SBP and b_SBP, reusing the 93/94 extraction and null correlations; this is the usable SBP estimate.
+- H2 Clump rule: joint clump r2 0.01 / 10,000 kb is PRIMARY, so one rule covers the whole mechanism layer. r2 0.001 is a sensitivity and is never decisive. No outcome-dependent switch is allowed.
+- H3 Pool and order follow the shipped European model: the union of own lists includes LDL (BMI, CAD, T2D, LDL, SBP, eGFR, AF); the union is clumped first, then complete cases are taken over the model exposures plus HF presence. LDL is in the pool, not in the model. The shipped 285-SNP HF_via_CAD model is reported beside it.
+- H4 Fallback: the A-EAS order (drop AF, then eGFR, then SBP) is applied by G1 only, by analogy. It is disclosed as not pinned for A-EUR. F < 10 never drops a mediator; it sets only the share label.
+- H5 eGFR: the printed beta/SE are rounding-limited. The null-correlation z uses sign(beta)*Phi^-1(1-p/2) from p_value; instruments keep the printed beta, with se = |beta|/|z(p)|. Disclosed.
+
+## Block H, DESIGN ENTRIES (A-EUR; 2026-12-22; written BEFORE scripts 92m_a/b/c existed, before any A-EUR
+## matrix, own count, L or F existed, and before any HF / HERMES-noUKB / FinnGen beta or SE was read)
+- H6 AF (Nielsen 2018, md5 48f00733f264133438a8147deea0ddf4, recorded now; effect allele A2). Rows keyed by
+  CHR:POS_GRCh37 plus the allele set {A1, A2} against the EUR panel; a row is used only if exactly one panel record at that
+  position carries that allele set (the panel rsID is then the key). Rows whose rs_dbSNP147 holds more than one ID, or
+  is not an rs ID, are dropped and counted. P is ranked on -log10 P computed from the printed string (mantissa/exponent),
+  so underflowing P (e.g. 3.70e-393) are kept; for PLINK the P is floored at 1e-300 with rank ties broken by -log10 P.
+  Freq_A2 = NA: the EUR panel frequency of the same allele (PLINK --freq on the matrix SNPs) is used, and counted.
+  Orientation assertion: the rs2200733 T allele has a positive AF effect. Own list: P < 5e-8, PLINK 1.9 --clump
+  r2 0.001 / 10,000 kb, p1 = p2 = 1, --memory 2000, one PLINK call at a time, no repair (as 04_clump.R; any overshoot
+  recorded as F11). Case/control counts for Steiger: 60,620 cases / 970,216 controls (PubMed abstract, PMID 30061737).
+- H7 SBP (Evangelou) own list = the shipped data/instruments/SBP.clumped.tsv FILTERED allele-strict (design rule:
+  position match to the panel record of the rsID; exactly one panel rsID at that position; exactly one Evangelou record
+  at that position; MarkerName type SNP; {Allele1, Allele2} == panel {a1, a2}). Lost instruments are counted and NOT
+  replaced (no re-clump of Evangelou), so a lost lead can leave its locus uninstrumented; disclosed. SBP lookups at
+  pool SNPs use the same rule.
+- H8 Other own lists (BMI, CAD, T2D, LDL, eGFR) used as shipped; each is checked for P < 5e-8, unique rs IDs and the
+  retained max r2 within 10,000 kb (PLINK --r2), recorded; fail only at r2 >= 0.01 (F11 precedent).
+- H9 Union clump index ranking = the minimum own-list P across the pooled exposures (13a, shipped order). Joint clump with
+  the 82a repair (no retained pair above the threshold on PLINK --r2), as 91a; drop count reported. Pool lookups (BMI,
+  CAD, T2D, eGFR by rsID; SBP and AF by position + alleles) are done once over the whole union, so the G1 fallback
+  (A6 order, H4) can rebuild the pool, joint clump and complete cases without new reads.
+- H10 Complete cases: rsID with exactly one panel record, single-base ACGT alleles, non-palindromic; every model exposure
+  present with {ea, oa} == panel {a1, a2} and exactly one source record; HF presence (rsid + allele set, whitelist).
+  Own flag = membership of the exposure's own list. The r2 0.001 sensitivity uses the exposure set of the final primary
+  model (no separate fallback).
+- H11 NEALE-SBP MODEL. The design says to use "the own list from the 93-97 work"; that work has no Neale own list (93
+  extracted Neale 4080 only at the shipped Evangelou instrument positions and fitted on common SNPs). Implemented as in
+  93-97: the primary model's rows with the SBP columns replaced by Neale 4080 (variant chr:pos:ref:alt, effect = alt,
+  low_confidence rows dropped, position + allele set vs panel); rows without a Neale record are dropped and counted; the
+  SBP own flag stays the Evangelou strict list. a_SBP and b_SBP both come from Neale (H1). Neale SBP is in mmHg-scale
+  units of the raw field (not BMI adjusted).
+- H12 Null correlations. Set = the 17n LD-thinned complete-case set restricted to SNPs with a finite z for every model
+  exposure (91a pattern). eGFR z = sign(beta) * Phi^-1(1 - p/2) from p_value (H5; beta printed as 0 -> z missing,
+  counted); AF z = Effect_A2 / StdErr. Both oriented to the backbone A1 (eGFR by rsID + allele set; AF by position +
+  allele set). Pairwise |z| < 1 box per pair (precedent; the prespec says "|z| < 1 in every exposure": departure). Two
+  estimated matrices: mle_t1 (17n mle_trunc) and rangecorr_infl (82n corrected() with the pin-based ca/cb). Assertion:
+  BMI/T2D/SBP/CAD pairs on the exact 17n set reproduce eur_null_corr.csv mle_t1 (|diff| < 1e-3); for the Neale model the
+  SBP z is 93's nullz_C.npy and its pairs with BMI/T2D/CAD reproduce sbp_unadj_null_corr_pairs.csv source C.
+- H13 Covariance set {gencov 0, mle_t1, rangecorr_infl, rho-, rho 0, rho +0.3}; rho- = -0.3 if that matrix is PD, else
+  -1/(K-1) + 0.01 (A5). An estimated matrix that is not PD stops the run. F_pkg = Q/L and F_sanderson = Q/(L-K+1)
+  (block E); the share label uses min F_sanderson. BMI's own F is reported; below 10, d and the joint share are flagged.
+- H14 Outcome separation. 92m_a 'extract' reads only rsid/allele (HF, HERMES-noUKB) or chrom/pos/ref/alt (FinnGen) through
+  whitelists with an assertion that no beta/SE column is selected. 92m_a 'outcomes' refuses unless
+  results/v48/mech1221/A_EUR_gates.{csv,json,md} exist and post-date the pin; it logs their mtimes and the time of the
+  first beta read. Outcome sensitivities = the primary (and Neale) matrix restricted to rows present in the outcome
+  (script 80); no re-clump. HF eaf, n_case, N_total are read in 'outcomes' only (Steiger).
+- H15 Shipped European T for the shares sensitivity = results/forward_local_edges.csv BMI -> HF IVW, b 0.524648,
+  SE 0.019899 (501 SNPs), equal to results/mvmr_cascade.csv HF_via_CAD BMI total_b 0.5246 (which carries no SE).
+- H16 UK Biobank fractions are taken only from PubMed abstracts read in this run; where the abstract gives no figure the
+  fraction is "not stated in the abstract; not re-derived".
+## Block H, RESULTS-TIME entries (A-EUR; 2026-12-22; after the first 92m_a extract run; no conditional F, no gate number
+## beyond own counts / L, and no outcome beta or SE had been read)
+- H17 The first extract run STOPPED at the H13 PD check: the mle_t1 matrix had minimum eigenvalue -1.06. Diagnosis
+  (diagnostic run): every eGFR pair diverged (eGFR SD estimate 5e2 to 6e10; r -0.999 to +0.9), the other 10 pairs were
+  sane (BMI-CAD 0.134 as 17n). Cause: H5's eGFR z drops rows whose printed beta is 0 (111,132 of the streamed rows), and
+  those are exactly the smallest |z|; the |z| < 1 box therefore has a hole at zero, which a truncated bivariate normal
+  cannot fit. Fix (applies to the null correlation only; instruments are unaffected because no instrument has beta 0):
+  a valid-p row whose printed beta is 0 gets z = 0 (its true |z| is below |0.00005|/se, i.e. about 0.05-0.17; only the
+  sign is unknown). Counted as beta_printed_0_z0. No other rule changed; the PD stop rule is kept.
+- H18 Gate-time record (written after the gate files, 01:10:18-01:10:23; first outcome beta read 01:10:32). No fallback
+  step fired: HF ~ BMI + CAD + T2D + SBP + eGFR + AF, L = 602, own BMI 288 / CAD 26 / T2D 40 / SBP 88 / eGFR 65 /
+  AF 23, G1 pass. Conditional F_min (Sanderson; always at the rho- = -0.19 corner): BMI 13.48, CAD 6.81, T2D 6.79,
+  SBP 12.24, eGFR 19.13, AF 5.15. Even under the estimated matrices CAD (8.7), T2D (8.5) and AF (5.7) stay below 10, so
+  their shares are 'not estimable (weak conditional instruments)'. The shipped three-exposure model had CAD F 12.2
+  (Q/L, gencov 0, 285 SNPs); adding three exposures and 317 rows dilutes the per-exposure F (the Part B mechanism, F14).
+  Neale model: SBP F_min 6.19 (weak). r2 0.001 sensitivity: L 243, AF own 4 and CAD own 11 (descriptive only, H2).
+- H19 Disclosures. (a) The allele-strict filter of the shipped Evangelou list lost 0 of 455 instruments; the 62/73
+  defect class does not touch this list. (b) Complete-case drops in the primary pool clump (1,533): BMI absent 628,
+  palindromic 194, T2D absent 53, eGFR bad se 47 (eGFR beta printed as 0 at that SNP, so se = |beta|/|z| is undefined;
+  a selection on a near-zero eGFR effect, disclosed), HF absent 6, SBP absent 2, CAD absent 1. Of the 114 AF own
+  instruments only 23 survive (mostly not in the HapMap3-based Yengo BMI file). (c) 4 of the 114 AF own instruments lie
+  in HF-gene windows (rs2288327 TTN, rs3951016 PLN, rs28631169 MYH6/MYH7); none survives complete cases, so the
+  gene-window refit equals the primary. Steiger removed 0 of 23. (d) Process: 92m_c was edited after the gate report
+  (share-label wording for the Neale outcome variants; UK Biobank table); the shares csv md5 was unchanged on rerun.
+  (e) No independent check has re-checked this run yet (order rule): results are not to be used until one has.
+
+## Block I (the analysis, 2026-12-22, after the independent check VE on A-EUR; no rule changed)
+- I1 VE independently reproduced every F, b, SE, T, a_m, share and MC interval to <= 5e-15 relative (Q-min excepted). It also reproduced the raw-row orientation for 7 instruments and the 602-row complete-case set exactly.
+- I2 DEFECT (major): the Q-minimisation estimates in A_EUR_fit.csv are NON-CONVERGED (qhet_mvmr, 92m_b:102). The reported vector has a higher Q_A (772.6) than the IVW start (767.3); the true minimum is 752.3, at eGFR +0.357. There is no real eGFR sign flip. Q-min values must be refitted with a converged optimiser before they are quoted. A-EAS (90b) used the same call and must be re-checked. No label depends on Q-min (sign check only).
+- I3 Disclosure (moderate): 47 complete-case SNPs with eGFR beta printed as 0 (including TCF7L2 rs7903146 and BDNF rs6265) were excluded by a rule that was not pre-specified. Restoring them (beta 0, printed SE; L 649) moves the shares by up to 1.9 points (T2D 4.6 to 2.7%, CAD 17.4 to 18.2%, AF 10.2 to 10.0%, joint 31.0 to 29.9%). The T2D F rises from 6.8 to 9.1. No label changes. This is reported as a sensitivity.
+- I4 Weak F for CAD (6.8), T2D (6.8) and AF (5.2) is a property of pooling: dilution by about 370 rows with little CAD signal, plus conditioning on K = 6. The shipped 285-row K = 3 model has CAD F 12.3 (Sanderson). Taking complete cases first does not rescue F (CAD 7.3, AF 4.9). No pipeline defect was found: the AF stream drops lose no locus.
+- I5 The r2 0.001 sensitivity fails G1 (AF own 4, CAD own 11). It must be labelled as such in the results.
+- I6 The Neale SBP model is itself weak (F 6.19), its instruments are selected from the BMI-adjusted GWAS, and Neale is UK Biobank. H1's "usable SBP estimate" is downgraded to "weak; directional only".
+- I7 The literature anchor "Lumbers 2020" is Shah S ... Lumbers RT, Nat Commun 2020;11:163 (PMID 31919418). CAD ~17% and AF ~10% are compatible with it (comparison only).
+- I8 Minor: the outcomes guard checks that the gates post-date the pin, not the extract. 21 pool SNPs are tied at P = 1e-300, with ties broken by rsID file order.
+- I9 (2026-12-22) Q-min refit: scripts/92m_d_qmin_refit.py re-implements the qhet_mvmr estimator (profile tau on [-10, 10] against L-2, then min_b Q) with multi-start Nelder-Mead plus a BFGS polish. It asserts that the converged objective is <= its value at the package and IVW points. Output: results/v48/mech1221/QMIN_refit.csv (94 rows). Results:
+  - Every converged Q-min sign agrees with IVW in both ancestries.
+  - The EUR primary eGFR Q-min is +0.358, not the package's -0.440.
+  - The A-EAS package values were near-converged (|diff| <= 0.002).
+  - The divide-by-zero warnings come from negative-tau trial points during the profile, as in the package. The final tau is positive.
+  Q-min stays a sign check only. Pending an independent check.
+
+## Block J (Part C; AUTHOR DECISIONS 2026-12-22, recorded BEFORE any Part C ranking, after the independent design check)
+- J1 Gene sets: the Finucane 2018 LDSC-SEG sets are not obtainable. The Broad server returns 404, and the remaining copy sits in a requester-pays Google Cloud bucket that needs the author's own account. SUBSTITUTE, disclosed as an approximation: top-10% specificity sets computed from local GTEx v8 median TPM (weight-loss.omics/signature-pivot/data/features/raw/gtex_median_tpm.gct). Its md5 is recorded and 56200 x 54 is asserted. The metric is fixed in J3+ before ranking.
+- J2 Noise: all variants are ranked (prespec-literal). A noise check is added: the share of var(ratio_HF - ratio_CAD) expected from sampling error, mean(SE_diff^2)/var(diff), plus Cochran's Q of the difference. If sampling error explains most of the variance, the contrast is reported as uninformative and its P is not interpreted. A pre-stated SENSITIVITY ranks by the standardised difference (ratio_HF - ratio_CAD)/SE_diff; this is a logged deviation.
+- J3 Primary P is one-sided, in the pre-named direction (top tertile more metabolic-minus-brain than the bottom tertile): P = (1 + #{S_perm >= S_obs})/(B + 1). The two-sided P is descriptive only.
+- J4 Null: tertile labels are permuted within MAF x gene-density strata among the analysis-set instruments. No background SNPs are used.
+- J5 Part C starts only after the I9 Q-min refit is verified (author: "Fix, then Part C"). Part C uses no step-4 output.
+- I10 (2026-12-22, after the independent check VQ, working in R) The I9 refit is CONFIRMED. VQ's own R BFGS implementation, with 13 starts and a uniroot/optimize tau, matches QMIN_refit.csv to <= 3.2e-8 on 6 of the 16 fits. Its sign recheck finds 0 of 94 rows disagreeing with IVW. The package with maxit 20000 also loses the eGFR sign flip (+0.360).
+  - Correction to I9: "the final tau is positive" is FALSE for two fits (primary_noUKB and neale_noUKB est_mle_t1, tau about -1.0e-6). This does not change any result.
+  - Known gaps, verified not to bite: 92m_d does not assert that tau is a root (it achieved |Q-(L-2)| <= 1.1e-4), and it uses three starts (VQ's 13 starts reach the same global minimum).
+  - I2 is CLOSED. Q-min quotes come from QMIN_refit.csv, never from A_*_fit.csv.
+## Block J, DESIGN ENTRIES (Part C; 2026-12-22 ~12:05; written AFTER 92p_partC_harmonise.R reproduced the
+## shipped IVW and BEFORE any ratio, diff, ranking, gene set or permutation was computed)
+- J6 Blinding is NOMINAL. Per-variant HF and CAD betas were already read for the shipped results (prespec line 11,
+  "specified AFTER the shipped European and East Asian results were known"), and 92p_partC_harmonise.R reads them again
+  for the IVW reproduction. Nothing below is blind to the per-variant data; only the ranking/gene-set statistic is unseen.
+- J7 Inputs (md5): BMI.clumped.tsv 6f43d70b603d44cb6e716f24bc555bdf (521 SNPs); BMI__HF.outcome.tsv
+  73fbd8e71fb2bbd4dc00dbfaa9782fac (518 rows); BMI__CAD.outcome.tsv c6efbc113f544f2f3183a98784ad8e87 (521 rows);
+  BMI_Yengo2018_EUR.txt.gz ccca6c58bc45a53aec16619497da3f00; glist-hg19 d72643c547803fba23c7f70490fbe269 (= 90a pin,
+  26,292 rows); gencode.v25.annotation.gtf.gz 38eb0e7820ba5b347cb74382ab37e7b9; gtex_median_tpm.gct
+  3d6ec49c6d524437362d70f2b6822367 (header #1.2, 56200 x 54, asserted in 92p_partC_ratios.py);
+  forward_local_edges.csv 8bda4321a4ce4aadbffa6c36b21ec0a0. IVW reproduction (06_mr.R:29 call): HF 0.524647616 n 501,
+  CAD 0.386980880 n 504, |diff| < 1e-6 asserted. Design correction: the "global_only" label lives in
+  results/mrpresso_all_edges.csv (tier column; raw_b identical), not in forward_local_edges.csv, which has no tier column.
+- J8 Protein-coding status: GENCODE v25 'gene' records only; gene_name -> set of gene_type. A symbol is protein-coding iff
+  its set is exactly {protein_coding}; no v25 record = "no match", mixed set = "ambiguous"; both excluded and counted. v25
+  coordinates are never read. The same symbol rule defines the GTEx universe.
+- J9 GTEx specificity: GTEx rows keyed by Description (symbol). A symbol on more than one GTEx row is ambiguous and
+  excluded (counted). Universe = unique-symbol rows that are v25 protein-coding with max TPM > 0 across the 54 tissues.
+  Groups: adipose (2), heart (Atrial Appendage + Left Ventricle), brain (13), liver, skeletal muscle, and each of the
+  other 35 tissues (including the two "Cells -" lines, as specified) as its own group: 40 groups. Group value = mean
+  log2(TPM+1); specificity = group value minus the mean of the other 39 group values. Each set = the top ceil(0.10 x N)
+  genes by specificity (ties: symbol ascending). Metabolic = union of adipose, liver, muscle, heart sets.
+- J10 Nearest gene: protein-coding glist rows (J8) on the variant's chromosome; distance 0 if start <= pos <= end, else
+  min(|pos - start|, |pos - end|); kept if <= 500,000 bp; ties -> smaller start, then symbol. Gene density = number of
+  distinct protein-coding glist symbols whose interval overlaps [pos - 500,000, pos + 500,000]. Positions = Yengo hg19
+  CHR/POS by rsID (all 521 asserted); MAF = min(f, 1 - f) of Freq_Tested_Allele_in_HRS.
+- J11 Ratios use the harmonised exposure beta, asserted identical in the HF and CAD rows of every intersection SNP.
+  var(diff) uses ddof = 1. Cochran's Q: weights 1/SE_diff^2 around the weighted mean, df = n - 1.
+- J12 Strata: MAF quintiles = np.array_split of the analysis set sorted by (MAF, rsID) into 5; density tertiles =
+  np.array_split sorted by (density, rsID) into 3 (rank-based, so tied densities can fall in adjacent tertiles; fixed
+  now). Merge rule per design step 7 (within a density tertile, walk MAF bins upward, accumulating until >= 6; a short
+  final run joins the previous stratum). Permutation: per replicate, labels are shuffled within each stratum (strata in
+  sorted order) with one numpy.random.default_rng(20261222) stream; the sensitivity (diff/SE_diff ranking) restarts the
+  same seed. P_one = (1 + #{S_perm >= S_obs})/(B + 1); P_two = (1 + #{|S_perm| >= |S_obs|})/(B + 1), descriptive.
+- J13 Figure: no axis limits are set (matplotlib autoscale), so no point falls outside; the intersection-set IVW (HF and
+  CAD, fixed-effect, same formula as mr_ivw's b) is printed beside the shipped crosshair.
+## Block J, RESULTS-TIME entries (Part C; 2026-12-22 ~12:10; after 92p_partC_ratios.py ran; no rule changed)
+- J14 n: 521 instruments -> HF mr_keep 501 / CAD mr_keep 504 (shipped IVW reproduced < 1e-6) -> intersection 500
+  (21 dropped: 17 palindromic-ambiguous in both, rs1436344 CAD only, rs1624134 HF only, rs1187352/rs1951455/rs7313924
+  absent from HF rows). All 521 found in Yengo. 460 of 500 have a protein-coding gene within 500 kb (40 gene-desert
+  variants kept in N_t with score 0); 448 distinct nearest genes. Strata 15 (28-42 variants), no merge fired. Tertiles
+  167/167/166 (remainder to bottom and middle). Intersection IVW HF 0.524113, CAD 0.389936.
+- J15 Gene-set counts: v25 8 mixed-type symbols (ambiguous); glist rows pc 19,209 / non-pc 4,392 / no match 2,684 /
+  ambiguous 7 (no-match and ambiguous excluded, listed in C_glist_excluded.csv; the no-match rows are not audited, and some
+  may be protein-coding genes under an older symbol). GTEx: 199 duplicated symbols (1,807 rows) excluded; universe 18,760;
+  k = 1,876 per set; metabolic union 5,709, brain 1,876, overlap 667. The two "Cells -" GTEx lines are singleton groups
+  (as specified; Finucane's GTEx sets used tissues only): disclosed, not changed.
+- J16 Noise check: mean(SE_diff^2)/var(diff) = 0.657 >= 0.5; Cochran Q 812.3 on 499 df (P 2.3e-17). LABEL
+  "uninformative (sampling error dominates)"; the contrast's P is not interpreted. Excess heterogeneity exists (Q), but
+  about two thirds of the variance in diff is sampling error.
+- J17 Primary (rank by diff): D bottom/middle/top 0.138/0.078/0.145, S = 0.0069, P one-sided 0.491 (two-sided 0.894,
+  descriptive). Sensitivity (rank by diff/SE_diff): S = -0.0052, P one-sided 0.553 (two-sided 0.951). The permutation
+  null mean is not 0 (0.0068 primary, 0.0039 sensitivity) because tertile and stratum are correlated; this is the
+  conditional null J4 asks for.
+- J18 Design correction (J7 repeated): the "global_only" rows are in results/mrpresso_all_edges.csv, not
+  forward_local_edges.csv; the values match. Process: 92p_partC_ratios.py was edited once after its first run, to move the
+  figure annotation off the points; it was rerun in full and the numbers did not change (deterministic seed). Outputs post-date the
+  pin (asserted for the harmonised CSVs). No independent check has re-checked Part C yet; per order rule these results
+  are not to be used until one has.
+
+## Block K (the analysis, 2026-12-22, after the independent check VC on Part C; no rule changed)
+- K1 VC (R, awk, PyMuPDF) independently reproduced every Part C number: harmonisation (0 keep disagreements), n 500, noise ratio 0.6565, Q 812.3 / 499 df, gene sets (symmetric difference 0), nearest genes and density (0 mismatches), and S/P within MC error (one-sided P 0.485 vs 0.491). The non-zero null mean is a correct property of within-stratum permutation (exact E[S] 0.00635).
+- K2 The label "uninformative" holds but is FRAGILE. It flips if the HF/CAD error correlation rho >= 0.24. VC's crude null-SNP estimate (rho about 0.21, an upper bound; not an LDSC intercept) gives a noise ratio of about 0.52 or more. The Supplement states the flip point.
+- K3 Excluding the GTEx "Cells -" singleton groups changes S to 0.0128 (P 0.452), which is immaterial. Four old glist symbols (SHTN1, PATJ, ADGRG6, SGO1) hide nearer protein-coding genes, which nets to zero change in S. The J15 parenthetical "Finucane's GTEx sets used tissues only" is unverified and is to be dropped.
+- K4 Figure fixes are due before any Supplement use: the 4.9 pt DejaVu superscript (use Arial and a Unicode superscript 2); the crosshair crossing the in-panel note; and "area proportional to" should read "increases with" (the point size is affine).
+- K5 Wording: Part C is reported as "uninformative (sampling error dominates); D similar across tertiles". It is never reported as "no evidence that ...".
+- K6 Pre-registration timing of J6-J13 is UNVERIFIABLE from disk (no timestamps). It is consistent with line order, and the independent recomputation shows the post-run edit changed no result.
+- I11 (2026-12-22) CORRECTION to I7: independent check VE's claim that "Lumbers 2020" is Shah et al. 2020 is WRONG. The prespec anchor (OR 1.64, then 1.52 after CAD, then 1.38 after AF, SBP and T2D) is Lumbers RT et al., medRxiv 2020, doi 10.1101/2020.09.23.20200360 (a preprint, checked against its registry record 2026-10-23). Shah et al. 2020 (PMID 31919418) is the separate HERMES 2020 GWAS paper. Both are cited in the manuscript.
+
+## Block L (the analysis, 2026-12-23; supplementary checks, step S: scripts 94a, 94b, 94c, 94d; after independent checks VS-1, VS-2 and VS-3; no estimate changed by a rule)
+Sources: mech1221/S_supp_checks.md (D1-D11, Amendments 1-4, L1-L12 as corrected in A3 and A4); working notes (not deposited).
+- L1 AUTHOR DECISION (2026-12-22, "Run all listed checks"): every prespec supplementary check was run (weighted median, MR-Egger, MR-PRESSO per mediator; bidirectional BMI-AF and BMI-SBP), 26 arms.
+- L2 MR-PRESSO settings. The first run (94a) used NbDistribution max(10000, n/0.05) and a 20-minute cap that left 19 of 26 arms unrun (a design choice, not prespecified). AUTHOR DECISION "Rerun, then figure": 94b reran all 26 with the shipped script-64 settings (NB 1000, seed 42, threshold 0.05; outlier/distortion tests only when n <= 130). VS-2 showed the 1,000-draw outlier test is Monte-Carlo coarse and seed-dependent. AUTHOR DECISION "Rerun at 10,000 draws": 94c reran the 14 arms with n <= 130 and 94b global P < 0.05 at NB 10000. Stability rule fixed BEFORE 94c ran: a corrected estimate is reported only when the 10k outlier set equals the 100,000-draw stable set (VS-2 w4_presso_stable.csv), else "Monte-Carlo unstable". Result: 13 stable, 1 unstable (EUR SBP-Neale -> BMI). Six arms read "not run (global P >= 0.05)" (VS-3 confirmed 6, not the 7 VS-2 had counted). The global test is reported for all 26 arms; for the six EUR n=288 arms only the global test is run (script-64 rule).
+- L3 The superseded 1,000-draw columns (presso64_*) stay in S_supp_checks.csv for audit, flagged by the new column presso64_superseded (94d). Reporting uses presso10k_* and presso_outlier_test_report.
+- L4 The "differs (both near zero)" relabel (A3.5, a +/-0.01 band) was a post hoc change to the agreement rule. NOT adopted: 94d reverted the 4 cells to the prespecified rule value "differs". Near-zero size may be described in prose, never as a label.
+- L5 HF -> AF is post hoc (not in the prespec). Its instrument filter (drop HF SNPs genome-wide significant for AF or failing Steiger) was fixed before the filtered fit, and extends the prespec AF->HF instrument rule (line 88) to the reverse arm; it is not that rule. The unfiltered estimate (+0.95) is inflated by AF loci (9 of 40 HF SNPs genome-wide significant for AF, e.g. rs4833443 at 4q25/PITX2). The filtered estimate (+0.41, n 31) is NOT evidence that HF causes AF: 16 of 31 kept SNPs have AF P < 0.05, it falls to +0.26/+0.22/+0.11 at AF-P cuts of 1e-3/0.01/0.05, and two kept SNPs are BMI loci. 94d corrected the label wording in S_supp_checks.csv and S_hfaf_filter.csv.
+- L6 Steiger scale. The 94b filter used the observed scale; the prespec convention is the liability scale (prevalence 0.02). At the HF case fraction of the data's own fit file (data/mvmr_eur_mech1221/fit_primary.tsv: median ncase/ntot 0.076, range 0.063-0.091, checked 2026-12-23), rs113744930 also fails on the liability scale; dropping it moves IVW to +0.389. A4.3g's "assumed" fraction and its 0.05 scenario are superseded by this value (VS-3 M1). Immaterial to any conclusion.
+- L7 European eGFR -> HF: MR-PRESSO removes 3 stable outliers and the estimate changes sign (+0.158 -> -0.183, SE 0.28). Null either way; nothing claimed depends on it.
+- L8 AF route checks: EAS BMI -> AF 0.362 -> 0.321 after one stable outlier; EUR AF -> HF corrected +0.144 (1 stable outlier, equals run 1; the 94b value +0.135 was Monte-Carlo noise). Weighted median and Egger agree in direction.
+- L9 Other step-S design departures are recorded in S_supp_checks.md as D1-D11 and L1-L12 (as corrected in A3 and A4): rsID+allele keying for Nielsen (departure from the H6 position key), the EUR SBP -> BMI row selection, AF instrument sets differing by direction, the three pre-edit arms (D11a), rs6665642, and sample-overlap labels on every arm (Spracklen 2020 T2D vs BBJ overlap "probable", unresolved).
+- L10 Paths. Absolute local paths were stripped from run1 and checkpoint CSVs (94c); VS-3 scanned all 79 files in mech1221/ and found none. Consequence: 94b's run-1 md5 guard now refuses to re-run 94b; its outputs are unaffected.
+- L11 Minor corrections to Amendment 4 text (VS-3 m4): presso64_n_outliers_64rule is NA on 13 arms, not 6; the A4.4 claim holds only for full-tier arms.

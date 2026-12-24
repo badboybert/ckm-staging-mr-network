@@ -41,7 +41,9 @@ FIG = os.environ.get("CKM_QA_FIG") or _DEFAULT_FIG
 
 # Assembly order for first-appearance numbering. CONCLUSIONS follows DISCUSSION in the manuscript,
 # so it must be here too or a reference cited only in the Conclusions would get no number.
-SECTIONS = ["INTRODUCTION.md", "METHODS.md", "RESULTS.md", "DISCUSSION.md", "CONCLUSIONS.md"]
+# 2026-12-23 (P3a, eBioMedicine): CONCLUSIONS.md is folded into the Discussion's final paragraph and leaves the build (rule: no
+# separate Conclusions), so it leaves the numbering order too.
+SECTIONS = ["INTRODUCTION.md", "METHODS.md", "RESULTS.md", "DISCUSSION.md"]
 
 # The Declarations follow the Conclusions and the List of abbreviations, so a reference cited only
 # there (the Zenodo deposit) is numbered after every body citation and no existing number moves
@@ -108,10 +110,20 @@ def _check_deposit_entry(master):
     if not hits:
         return
     assert len(hits) == 1, f"REFERENCES_MASTER.md: {len(hits)} entries carry the deposit DOI: {hits}"
-    front = open(os.path.join(FIG, "FRONT_MATTER.md"), encoding="utf-8").read()
-    mt = re.search(r"##\s*Title\s*\n\*\*(.+?)\*\*", front, flags=re.S)
-    assert mt, "could not read the manuscript title from FRONT_MATTER.md"
+    # 2026-12-23 (P3a): the deposit entry carries the title of the record it CITES. The cited version (DEPOSIT.json cited_version)
+    # archives package `version_archives_package`, whose title page is the record's title; the manuscript's Title A belongs to
+    # release v1.3, which does not exist yet. Before P3a this read FRONT_MATTER.md, which was the same title until the retitle.
+    _tp = os.path.join(os.path.dirname(os.path.dirname(_DEFAULT_FIG)), f"submission package {dep['version_archives_package']}",
+                       "02_cover_declarations", "TITLE_PAGE.md")
+    front = open(_tp if os.path.exists(_tp) else os.path.join(FIG, "FRONT_MATTER.md"), encoding="utf-8").read()
+    mt = re.search(r"##\s*Title\s*\n\*\*(.+?)\*\*", front, flags=re.S) or re.search(r"^\*\*(.+?)\*\*", front, flags=re.S | re.M)
+    assert mt, "could not read the deposit record title"
     record_title = " ".join(mt.group(1).split()) + dep["record_title_suffix"]
+    # 2026-12-24 (IR1g, author decision M1): the entry now cites release v1.3, whose record title is the one repo/.zenodo.json
+    # carries into the new version (Zenodo copies .zenodo.json metadata); read it from there, never typed.
+    _zj = os.path.join(os.path.dirname(os.path.dirname(_DEFAULT_FIG)), "repo", ".zenodo.json")
+    assert os.path.exists(_zj), f"missing {_zj}: the v1.3 record title is read from it"
+    record_title = " ".join(json.load(open(_zj, encoding="utf-8"))["title"].split())
     cite = master[hits[0]]["cite"]
     assert f". {record_title} [Software]. Zenodo; " in cite, (
         f"REFERENCES_MASTER.md {hits[0]}: the entry title is not the Zenodo record title\n"
@@ -236,6 +248,11 @@ def to_vancouver(text, amap=None, master=None):
         n = number_of(m.group(1), m.group(2))
         return f"{m.group(0)[:m.group(0).index('(')]}[{n}]" if n else m.group(0)
     text = re.sub(r"([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+et\s+al\.\s+\((\d{4})\)", narrative, text)
+    # Round 3 (independent check VERIFY_P3A Major 2): two-author narrative "Sharma and Levin (2026) reported" keeps both names.
+    def narrative2(m):
+        n = number_of(m.group(1), m.group(3))
+        return f"{m.group(1)} and {m.group(2)} [{n}]" if n else m.group(0)
+    text = re.sub(r"([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+and\s+([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)\s+\((\d{4})\)", narrative2, text)
 
     # ---- 2. parenthetical groups: rewrite the WHOLE parenthesis when every element resolves.
     def parenthetical(m):
@@ -289,6 +306,10 @@ def unconverted(text, master=None, amap=None):
         year = m.group(2) or m.group(4) or m.group(6)
         if mnorm.get(norm(f"{last} {year}")):
             left.append("token: " + " ".join(m.group(0).split()))
+    # Round 3: narrative forms with the year in parentheses ("X et al. (2020)", "X and Y (2026)", "X (2018)") are tokens too.
+    for m in re.finditer(r"([A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)(?:\s+et\s+al\.|\s+and\s+[A-ZÀ-ɏ][A-Za-zÀ-ɏ\-]+)?\s+\(((?:19|20)\d{2})\)", text):
+        if mnorm.get(norm(f"{m.group(1)} {m.group(2)}")):
+            left.append("narrative token: " + " ".join(m.group(0).split()))
     for m in re.finditer(r"\[\d+(?:,\d+)*\]\s*,\s*((?:19|20)\d{2})\b", text):
         left.append("orphaned year after a citation: " +
                     " ".join(text[max(0, m.start() - 40):m.end() + 10].split()))
@@ -349,5 +370,10 @@ def reference_list(master, order):
     for i, k in enumerate(order, 1):
         r = master[k]
         pm = f" PMID: {r['pmid']}." if has_pmid(r) else ""
+        # 2026-12-23 (P3a): a web reference (no PMID, no DOI; the Neale UK Biobank release) is printed with the URL its entry carries.
+        if r["doi"].strip() in ("—", "-", ""):
+            assert "Available from: http" in r["cite"], f"{k}: an entry with no DOI must carry its URL"
+            out.append(f"{i}. {r['cite']}{pm}")
+            continue
         out.append(f"{i}. {r['cite']}{pm} https://doi.org/{r['doi']}")
     return out

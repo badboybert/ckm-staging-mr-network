@@ -62,7 +62,9 @@ def mediation(total, se_t, a, se_a, b, se_b, direct, se_d):
     for rho_ab in M65.RHOS:
         for rho_td in M65.RHOS:
             for rho_at in M65.RHO_AT:
-                sweep.append(M65.mc(total, se_t, a, se_a, b, se_b, direct, se_d, rho_ab, rho_td, rng, rho_at))
+                r_ = M65.mc(total, se_t, a, se_a, b, se_b, direct, se_d, rho_ab, rho_td, rng, rho_at)
+                if r_ is not None:      # IR1: invalid correlation patterns are skipped, not replaced
+                    sweep.append(r_)
     return dict(prod=100 * a * b / total, prod_ci=(100 * pl, 100 * ph),
                 diff=100 * (total - direct) / total, diff_ci=(100 * dl, 100 * dh),
                 prod_sweep=(100 * min(s[0][0] for s in sweep), 100 * max(s[0][1] for s in sweep)))

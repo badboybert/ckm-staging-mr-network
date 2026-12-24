@@ -66,7 +66,10 @@ def mediation(total, se_t, a, se_a, b, se_b, direct, se_d):
     for rho_ab in M65.RHOS:
         for rho_td in M65.RHOS:
             for rho_at in M65.RHO_AT:
-                (sl, sh), (sdl, sdh) = M65.mc(total, se_t, a, se_a, b, se_b, direct, se_d, rho_ab, rho_td, rng, rho_at)
+                r_ = M65.mc(total, se_t, a, se_a, b, se_b, direct, se_d, rho_ab, rho_td, rng, rho_at)
+                if r_ is None:          # IR1: not a valid correlation matrix; skipped, not replaced
+                    continue
+                (sl, sh), (sdl, sdh) = r_
                 sweep.append(dict(rho_ab=rho_ab, rho_total_direct=rho_td, rho_a_total=rho_at,
                                   prod_lo=100 * sl, prod_hi=100 * sh, diff_lo=100 * sdl, diff_hi=100 * sdh))
     return dict(prod=100 * a * b / total, prod_ci=(100 * pl, 100 * ph),
@@ -161,7 +164,7 @@ def main():
                          prod_point=round(m["prod"], 3), prod_lo=round(s["prod_lo"], 3), prod_hi=round(s["prod_hi"], 3),
                          diff_point=round(m["diff"], 3), diff_lo=round(s["diff_lo"], 3), diff_hi=round(s["diff_hi"], 3),
                          estimable=estimable))
-    need(len(ROWS) == 1 + len(M65.RHOS) ** 2 * len(M65.RHO_AT), "sweep row count")
+    need(len(ROWS) == 1 + M65.N_VALID, "sweep row count")
     io.open(os.path.join(OUT, "mvmr_eas_hf_mediation.txt"), "w", encoding="utf-8").write("\n".join(L) + "\n")
     with io.open(os.path.join(OUT, "mvmr_eas_hf_mediation.csv"), "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(ROWS[0].keys())); w.writeheader(); w.writerows(ROWS)

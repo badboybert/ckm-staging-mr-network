@@ -43,13 +43,16 @@ SEC = {n: shipped(rd(os.path.join(FIG, f"{n}.md"))) for n in
         "ABSTRACT","FIGURE_LEGENDS","SUPPL_FIGURES","SUPPL_RESULTS"]}
 # 2026-10-25 (v4.8 A5.1r, B12): SUPPL_RESULTS is a section of its own now (ten relocated blocks of the Results). It is read by the keys that moved with their text (UKB-free staging, the 44-116 range, the CAC
 # staging 0.941, the SBP->CKD interaction range) and by the D9 ledger below; it is NOT part of BODY (the manuscript callouts), whose supplementary-table scan is unchanged.
-BODY = (SEC["INTRODUCTION"] + SEC["METHODS"] + SEC["RESULTS"] + SEC["DISCUSSION"]
-        + SEC["CONCLUSIONS"])
+# 2026-12-23 (P3a): CONCLUSIONS is folded into the Discussion and leaves the manuscript, so it leaves BODY (re-scoped, not retired).
+BODY = (SEC["INTRODUCTION"] + SEC["METHODS"] + SEC["RESULTS"] + SEC["DISCUSSION"])
 # Round 10: ABSTRACT.md holds TWO abstracts - the FULL one that ships and an unshipped CAP variant for a
 # stricter journal. The calibration claims below read the whole file, so the CAP variant satisfied the
 # "portability suggestive" hedge on its own and the check could not see the shipped abstract at all.
 # The claims now read the FULL block only, sliced exactly as derive_facts.py slices it.
 _mf = re.search(r"##\s*FULL abstract[^\n]*\n(.*?)(?:\n---|\Z)", SEC["ABSTRACT"], re.S)
+# 2026-12-23 (P3a): the eBioMedicine ABSTRACT.md is ONE five-paragraph abstract (no CAP variant): the whole file is the shipped block.
+if not _mf and re.search(r"^\*\*Findings\*\* ", SEC["ABSTRACT"], re.M):
+    _mf = re.search(r"(.*)", SEC["ABSTRACT"], re.S)
 assert _mf, "qa: no FULL abstract block in ABSTRACT.md"
 # 2026-10-21 (v4.8 A1e): the FULL block is run through the BUILD's own cleaning (lib_callouts.shipped_md = what
 # build_submission_v1.clean_md removes: HTML comments and whole-line italic notes) before the KEY and CLAIMS checks read it.
@@ -85,7 +88,7 @@ must_exist = (
     [os.path.join(FIG, f"{n}.md") for n in ["INTRODUCTION","METHODS","RESULTS","DISCUSSION",
         "CONCLUSIONS","ABBREVIATIONS",
         "ABSTRACT","FIGURE_LEGENDS","SUPPL_FIGURES","REFERENCES_MASTER","REFERENCES_NUMBERED","FRONT_MATTER"]] +
-    [os.path.join(MAN, "CKM_Paper4_manuscript.docx"), os.path.join(MAN, "Supplementary_Tables.xlsx")]
+    [os.path.join(MAN, "CKM_Paper4_manuscript.docx"), __import__("lib_package").SUPP_TABLES_SRC]
 )
 # A retired figure file must not linger in the tree either: it would be copied by a future build.
 for _stray in sorted(glob.glob(os.path.join(FIG, "Figure*.pdf"))):
@@ -136,7 +139,7 @@ for n in sorted(supp_fig_callouts):
 # workbook sheet names
 try:
     import openpyxl
-    wb = openpyxl.load_workbook(os.path.join(MAN, "Supplementary_Tables.xlsx"), read_only=True)
+    wb = openpyxl.load_workbook(__import__("lib_package").SUPP_TABLES_SRC, read_only=True)
     sheet_tabs = set(re.findall(r"S(\d+)", " ".join(wb.sheetnames)))
 except Exception as e:
     sheet_tabs = set(); warns.append(f"could not read workbook: {e}")
@@ -147,7 +150,7 @@ for n in sorted(supp_tab_callouts):
 # (a table that cites another table). 'S13b' must be read whole: the pattern takes the digits and an optional letter, and the sheet name must carry that id.
 _TAB_SURF = {n: shipped(rd(os.path.join(FIG, n + ".md"))) for n in ["TABLES", "RESEARCH_INSIGHTS", "FIGURE_LEGENDS", "SUPPL_FIGURES", "SUPPL_METHODS", "STROBE_MR_CHECKLIST", "COVER_LETTER"]}
 try:
-    _wbq = openpyxl.load_workbook(os.path.join(MAN, "Supplementary_Tables.xlsx"), read_only=True, data_only=True)
+    _wbq = openpyxl.load_workbook(__import__("lib_package").SUPP_TABLES_SRC, read_only=True, data_only=True)
     _tab_ids = {re.match(r"(S\d+[a-z]?)", n).group(1) for n in _wbq.sheetnames if re.match(r"S\d+[a-z]?", n)}
     _TAB_SURF["WORKBOOK"] = "\n".join(v for ws in _wbq.worksheets for row in ws.iter_rows(values_only=True) for v in row if isinstance(v, str))
     _wbq.close()
@@ -181,7 +184,7 @@ _CO = {n: LC.shipped_md(rd(os.path.join(FIG, n + ".md")))
 # 2026-10-25 (v4.8 A5.1r, B12): the Supplementary Results are a reader-facing surface that calls supplementary panels (S6a-f, S7a/c/d, S9b, S10a-c moved there with their text); without it 13 panels read as uncalled.
 _CO["ABSTRACT"] = SEC["ABSTRACT_FULL"]
 try:
-    _wbt = openpyxl.load_workbook(os.path.join(MAN, "Supplementary_Tables.xlsx"), read_only=True, data_only=True)
+    _wbt = openpyxl.load_workbook(__import__("lib_package").SUPP_TABLES_SRC, read_only=True, data_only=True)
     _CO["WORKBOOK"] = "\n".join(list(_wbt.sheetnames) + [v for ws in _wbt.worksheets
                                 for row in ws.iter_rows(values_only=True) for v in row if isinstance(v, str)])
     _wbt.close()
@@ -206,9 +209,8 @@ for _cid in ("CALLOUT-FIG", "CALLOUT-PANEL", "PANEL-UNCALLED", "ACCEPTED-STALE")
 numbered = rd(os.path.join(FIG, "REFERENCES_NUMBERED.md"))
 m = re.search(r"(\d+) references cited", numbered)
 check(bool(m), "REFERENCES_NUMBERED.md reports a cited count")
-if m:
-    ncited = int(m.group(1))
-    check("0 uncited" not in numbered or "uncited" not in numbered.lower() or True, "")  # placeholder
+# 2026-12-23 (P3a): a placeholder check that could not fail ('... or True', empty message) was deleted here; it added one
+# vacuous PASS to every run. The real correspondence check is the build_numbered_refs.py re-run below.
 # re-run the numbered builder's core logic by importing counts from its output tail is unreliable;
 # instead re-execute it and capture stdout
 import subprocess, sys
@@ -394,7 +396,7 @@ _ri_tok = f"*P* = {min(_ri_p):.2f}–{max(_ri_p):.2f}"
 check(_ri_tok in _SEC_SHIPPED["SUPPL_RESULTS"], f"SBP->CKD interaction range (renal_interaction.csv, three East Asian estimates) printed in Supplementary Results as '{_ri_tok}'")
 
 # ---------- 6a. D9 LEDGER: the normal-theory P of EVERY multivariable-IVW estimate printed in the main Results, the Methods and the Supplementary Results ----------
-# 2026-10-25 (v4.8 A5.1r, B12; the A5.1 verifier's major finding: D9 was enforced for 2 of 9 prose P). Author decision D9: the P beside a multivariable-IVW estimate whose interval is b -/+ 1.96 SE is the
+# 2026-10-25 (v4.8 A5.1r, B12; the A5.1 independent check's major finding: D9 was enforced for 2 of 9 prose P). Author decision D9: the P beside a multivariable-IVW estimate whose interval is b -/+ 1.96 SE is the
 # normal-theory P of z = b / SE, the convention of the interval beside it. Each entry below names the source row, derives the P through lib_package.mvmr_ivw_normal_p (which REFUSES an interval that is not
 # b -/+ 1.96 SE when one is given), writes it in the one P format (two significant figures) and requires it in the sentence that prints the estimate (a head string DERIVED from the same row).
 # A t-based value put back in place of any of them makes its entry fail, and the last check refuses the file's own (t-based or otherwise different) P printed beside the same estimate.
@@ -491,7 +493,7 @@ check(_SEC_SHIPPED["DISCUSSION"].count(_D7) == 1, f"author-decided D7 Discussion
 # each other. scripts/lib_retired.py holds the narrow keys, the ENUMERATED scan set (14 prose surfaces, the graphical-abstract string file and the BUILT workbook, each asserted opened and
 # non-empty) and the dated, shrink-only A5.2 allowance for the files the A5.2 prose pass rewrites. The workbook path is overridable only for the mutation ladder (CKM_QA_XLSX).
 import lib_retired as _LR
-_ret_xlsx = os.environ.get("CKM_QA_XLSX", os.path.join(MAN, "Supplementary_Tables.xlsx"))
+_ret_xlsx = os.environ.get("CKM_QA_XLSX", __import__("lib_package").SUPP_TABLES_SRC)
 _ret_texts = _LR.read_scan_set(FIG, _ret_xlsx)
 # 2026-10-29 (v4.8 A5.3, B16): the 15 figure PDFs are a scan surface of their own (shared reader pdftext, which raises rather than returning empty; the count 15 is asserted; one dated, exact exemption: the MR-PRESSO
 # 'distorted' category key of Figure 3c, lib_retired.ACCEPTED_FIGURE_PDF). Read from FIG, so a mutation copy of figures/ carries its own PDFs.

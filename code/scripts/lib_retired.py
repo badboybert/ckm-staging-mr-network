@@ -48,14 +48,14 @@ NBSP = " "
 # figures/<name>.md surfaces (RESULTS is scanned too: it holds none of the phrases, and the scan keeps it so)
 RET_MD = ["RESULTS", "FIGURE_LEGENDS", "SUPPL_FIGURES", "SUPPL_METHODS", "SUPPL_RESULTS", "METHODS", "DISCUSSION", "TABLES",
           "ABSTRACT", "INTRODUCTION", "CONCLUSIONS", "COVER_LETTER", "STROBE_MR_CHECKLIST", "FRONT_MATTER",
-          "RESEARCH_INSIGHTS"]                     # 2026-10-27 (v4.8 A5.2, B14a): RESEARCH_INSIGHTS added (V13 scan-set gap; 0 hits at the time)
+          "RESEARCH_INSIGHTS", "RESEARCH_IN_CONTEXT"]                     # 2026-10-27 (v4.8 A5.2, B14a): RESEARCH_INSIGHTS added (V13 scan-set gap; 0 hits at the time)
 RET_CSV = ["data/ga_strings.csv"]            # relative to figures/
-RET_XLSX = "Supplementary_Tables.xlsx"        # the BUILT workbook (manuscript/)
+RET_XLSX = "Supplementary_Tables_mech.xlsx"   # the BUILT workbook (manuscript/); = lib_package.SUPP_TABLES_NAME (asserted by gate_ebiom W-repoint)
 RET_XLSX_MIN_SHEETS = 25                      # the shipped workbook has 31 sheets; fewer means the reader is blind
 RET_MIN_CHARS = {"md": 300, "csv": 200, "xlsx": 20000, "pdf": 60}
 # 2026-10-29 (v4.8 A5.3, B16): the 15 figure PDFs of the package (figures/<name>.pdf), ENUMERATED by name. Read with the shared reader pdftext.pdf_text, which raises on an empty or implausibly large read.
 # Calibrated on the A5.3 renders: the shortest text layer is SupplFig8.pdf (129 characters), the longest Figure4.pdf (2,284); the floor 60 refuses a blind reader without refusing the sparsest figure.
-RET_PDF = ["Figure1.pdf", "Figure2.pdf", "Figure3.pdf", "Figure4.pdf", "GraphicalAbstract.pdf"] + ["SupplFig%d.pdf" % i for i in range(1, 11)]
+RET_PDF = ["Figure1.pdf", "Figure2.pdf", "Figure3.pdf", "Figure4.pdf", "Figure5.pdf", "GraphicalAbstract.pdf"]  # P3a: Figure5 (pathway shares) joined in P2 + ["SupplFig%d.pdf" % i for i in range(1, 11)]
 RET_PDF_GLOBS = ("Figure*.pdf", "SupplFig*.pdf", "GraphicalAbstract*.pdf")      # every figure PDF found by these in figures/ must be in RET_PDF (a 16th figure cannot lie outside the sweep)
 
 # (id, regex, flags, why it was retired)
@@ -91,7 +91,7 @@ KEYS = [
     ("contrast_for_hypertension", r"contrast for hypertension", I, "the sentence switched the exposure being contrasted (review 4A; V13 carry-list gap; A5.2)"),
     ("headline_edges_results", r"headline edges in the Results", I, "pointed the reader at a 'headline edges' set the Results no longer names (V13 carry-list gap; A5.2)"),
     ("roughly_50pct", r"roughly 50\s?%", I, "'roughly halved' (V12 3); the STROBE row 13d spelling of the retired '~50%' (V13; A5.2)"),
-    # 2026-10-28 (v4.8 A5.2r): fifteen keys from the author review of A5.2 (prose decisions applied by the lead); each is narrow on purpose and matches 0 in the A5.2r texts and at least once in the pre-A5.2r originals (proved by v4.8_planning/scratch/a52r/b15/prove_keys.py).
+    # 2026-10-28 (v4.8 A5.2r): fifteen keys from the author review of A5.2 (prose decisions applied); each is narrow on purpose and matches 0 in the A5.2r texts and at least once in the pre-A5.2r originals (proved by a working script (not deposited)).
     ("outcome_read", r"outcome associations?( for this model)? (were|was) read", I, "the East Asian model's univariable estimates were known when it was specified; say 'before its conditional estimates were computed' (V14 major) (author review of A5.2, 2026-10-28; A5.2r)"),
     ("koges_any_estimate", r"before any KoGES estimate", I, "KoGES-instrumented MR estimates existed from July 2026; say 'before any KoGES BMI-heart-failure estimate' (author review of A5.2, 2026-10-28; A5.2r)"),
     ("carry_little", r"\bcarr(y|ies) little\b", I, "the Sharma-Levin joint estimate reaches 24.4% (author review of A5.2, 2026-10-28; A5.2r)"),
@@ -108,7 +108,7 @@ KEYS = [
     ("it_was_stable", r"\bIt was stable\b", I, "stability is attached to the minority contribution, not the interval (author review of A5.2, 2026-10-28; A5.2r)"),
     ("east_asian_lacking", r"East Asian populations (is|are) lacking|East Asian evidence is lacking", I, "absence claim retired (author review of A5.2, 2026-10-28; A5.2r)"),
     # 2026-10-29 (v4.8 A5.3, B16): six keys for the phrases A5.3 removed (author critical review of A5.2r, 2026-10-28). Each is narrow on purpose, spaces are \s+ so a hard-wrapped re-insertion is caught too, and each
-    # matches 0 in the A5.3 scan set and at least once in the pre-A5.3 sources (proved by v4.8_planning/scratch/a53/b16/prove_keys.py and repeated by ladder group AA). No key for 'prespecified'.
+    # matches 0 in the A5.3 scan set and at least once in the pre-A5.3 sources (proved by a working script (not deposited) and repeated by ladder group AA). No key for 'prespecified'.
     ("univariable_found", r"that\s+we\s+found\s+(there\s+)?were\s+univariable", I, "the Introduction's search claim ('that we found there were univariable') is replaced by what the cited East Asian studies reported (author critical review of A5.2r, 2026-10-28; A5.3)"),
     ("cad_adjusted_not_found", r"no\s+CAD-adjusted\s+BMI.HF\s+MR\s+was\s+found", I, "the Research Insights absence claim from a literature search; say what earlier MR reported (author critical review of A5.2r, 2026-10-28; A5.3)"),
     ("evidence_european_only", r"conditional\s+genetic\s+evidence\s+has\s+come\s+from\s+European\s+data", I, "the cover-letter absence framing of the East Asian gap (author critical review of A5.2r, 2026-10-28; A5.3)"),

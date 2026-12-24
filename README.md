@@ -1,14 +1,16 @@
-# Body mass index and heart failure beyond coronary disease in European and East Asian populations: a cardiovascular–kidney–metabolic Mendelian randomization study
+# Pathways linking body mass index to heart failure beyond coronary disease in European and East Asian populations: a multivariable Mendelian randomisation study
 
-Analysis code and frozen derived data for the manuscript above (prepared for submission to
-*Cardiovascular Diabetology*).
+Analysis code and frozen derived data for the manuscript above, prepared for *eBioMedicine*.
 
-The study estimates all **132** non-self directed relationships among 12
-cardiovascular–kidney–metabolic (CKM) traits by summary-data Mendelian randomization,
-tests whether the resulting graph is concordant with the American Heart Association CKM staging
-order, estimates each upstream exposure's association conditional on the other modelled traits by
+The study estimates how much of the genetic association of body mass index (BMI) with heart failure (HF) is carried by
+coronary artery disease, atrial fibrillation, type 2 diabetes and kidney function in European and East Asian populations,
+by multivariable Mendelian randomisation with product-of-coefficients mediation for route shares (see "The pathway models"
+below). The supporting analyses estimate all **132** non-self directed relationships among 12
+cardiovascular–kidney–metabolic (CKM) traits by summary-data Mendelian randomisation,
+test whether the resulting graph is concordant with the American Heart Association CKM staging
+order, estimate each upstream exposure's association conditional on the other modelled traits by
 multivariable MR, with formal mediation analysis,
-and evaluates directional portability in two East Asian hospital biobanks and one population cohort.
+and evaluate directional portability in two East Asian hospital biobanks and one population cohort.
 **58** edges pass the network-wide Bonferroni threshold and
 **54**
 survive Steiger gating.
@@ -16,8 +18,8 @@ survive Steiger gating.
 ## What is and is not here
 
 **Here:** every analysis, figure and table script, and every *derived* file they read — the edge
-tables, the null distributions, the mediation and portability outputs, the per-figure source data
-shipped as Additional file 4, and the Supplementary Tables workbook. Analysis steps 30 and 30b are not part of this release. Where other scripts would print, tabulate or plot the Taiwan Biobank waist comparator that those steps built and fitted, that code is switched off (`INCLUDE_TWB` in `code/scripts/lib_package.py`); the figure theme (`code/figures/fig_setup.R`) also keeps an unused colour and shape for it. The comparator's values are not reproducible from this release and are not reported.
+tables, the null distributions, the mediation and portability outputs, the per-panel source data
+(`source_data/`, listed in its `SOURCE_DATA_MANIFEST.md`), and the Supplementary Tables workbook. Analysis steps 30 and 30b are not part of this release. Where other scripts would print, tabulate or plot the Taiwan Biobank waist comparator that those steps built and fitted, that code is switched off (`INCLUDE_TWB` in `code/scripts/lib_package.py`); the figure theme (`code/figures/fig_setup.R`) also keeps an unused colour and shape for it. The comparator's values are not reproducible from this release and are not reported.
 
 **Not here: raw GWAS summary statistics.** They are third-party data and are not redistributed.
 European statistics are available from their original consortia and the GWAS Catalog under the
@@ -33,13 +35,14 @@ read only the derived tables in `code/results` can.
 ```
 code/scripts/    the numbered analysis pipeline (01–99) plus the build, QA and gate scripts
                  (the builder that assembled this deposit is not included)
-code/figures/    the figure renderers (fig1–fig4 for Figures 1–4; fig5 and fig6 for Supplementary
-                 Figures S6–S7; suppfig1–suppfig5 and suppfig8–suppfig10 for Supplementary Figures
-                 S1–S5 and S8–S10; graphical_abstract), the scripts that prepare their panel data
+code/figures/    the figure renderers (fig1–fig4 for Figures 1–4; fig_pathways for Figure 5; fig5 and
+                 fig6 for Supplementary Figures S6–S7; suppfig1–suppfig5 and suppfig8–suppfig10 for
+                 Supplementary Figures S1–S5 and S8–S10; graphical_abstract, drawn for an earlier
+                 submission and not part of the eBioMedicine manuscript), the scripts that prepare their panel data
                  (prep_*.py and suppfig6_staging_null.py) and the locked shared theme
 code/results/    derived analysis outputs the figures and tables read
-source_data/     the per-panel source data shipped with the manuscript as Additional file 4
-supplementary_tables/  Supplementary Tables S1–S23 (32 worksheets)
+source_data/     the per-panel source data of the figures and tables (see SOURCE_DATA_MANIFEST.md)
+supplementary_tables/  Supplementary Tables S1–S26 (35 worksheets)
 renv.lock        pinned R package versions
 ```
 
@@ -56,6 +59,7 @@ export CKM_P4_BASE="$(pwd)/code"      # Windows: set CKM_P4_BASE=%CD%\code
 pip install -r requirements.txt
 Rscript -e 'renv::restore()'          # or install the packages in R_packages.txt
 Rscript code/figures/fig1.R           # …fig2.R–fig6.R, suppfig1.R, suppfig2.R, suppfig4.R, suppfig5.R, suppfig8.R–suppfig10.R
+python code/figures/prep_fig_pathways.py && Rscript code/figures/fig_pathways.R   # Figure 5
 ```
 
 Set `CKM_ROOT` as well only if you intend to re-run the upstream analysis steps, which start from the raw summary
@@ -114,8 +118,8 @@ that script's `code/results/v48/eur_null_corr_matrices.csv`. That script and ste
 `CKM_ROOT` (see "Running it"): with that folder linked to `code/`, their outputs land where steps 93-95 read them.
 Use that layout to re-run them, because they also read their inputs from that folder. Because step 94 loads `17n_null_corr_eur.py` to reuse two of
 its functions, a run of step 94 creates the folder `eur_nullcorr/` under that working folder if it is absent. Step 95 also reads `code/results/v48/condF_v48.csv`, the conditional F-statistics that step 17b writes there; this
-deposit ships that file, identical, as `source_data/condF_v48.csv`, so copy it into `code/results/v48/` unless step 17b has
-been run.
+deposit ships that file there (Figure 5's preparation step also reads it), identical to the copy `source_data/condF_v48.csv`,
+so a re-run of step 95 needs no copy.
 
 Steps 94-97 refuse to overwrite an output that exists. Before re-running them, move aside the deposited result files
 listed below, except the plan (`sbp_unadj_PRESPEC.txt`), which every step reads, and the deviations log (`sbp_unadj_DEVIATIONS.txt`). Step 96
@@ -131,7 +135,7 @@ opening status note, where a local file path and the name of the tool used for t
 wording; its design, estimands and rules are unchanged. The frozen file's sha256, which the run ledger records for every run,
 is `75c71a4875e1b8f20d16850766c0dabc28ce4b75070376a42afbc9eb1f91afde`; the hash listed below is that of the deposited copy. The deviations log's deposited copy likewise
 differs from the source log in 19 places, where the paths of working scripts and of a download log that are not
-deposited, and the labels of internal review steps, findings and a decision option, are replaced by neutral wording, and in
+deposited, and the labels of working check steps, findings and a decision option, are replaced by neutral wording, and in
 one place, where a script's path is corrected to where it lies under `code/`; its dated entries are otherwise unchanged. The other
 files ship exactly as written.
 
@@ -156,6 +160,55 @@ from the frozen file.
 - `code/results/v48/sbp_unadj_null_rate.csv` (sha256 `d8778f59065d316636a562cd64f3cebe30fbec913c59b092d7bc98e0f7bc49d1`): the share of missing values in every column of each source's extracted instrument file.
 - `code/results/v48/spec_provenance_sbp_unadj.jsonl` (sha256 `bf4340f1ce2df19901784a62d7c738385dc8e684c959bdd2baaa2a2e0aadd1e4`): the run ledger: one line per run of a step that passed the plan check, including a run that then stopped because an output existed, with the time of the run and the size and sha256 of the plan it read.
 
+## The pathway models: plan, deviations, scripts and outputs
+
+The pathway models (Figure 5; Supplementary Tables S24-S26) were specified after the primary European and East Asian
+results were known. The plan was fixed on 21 December 2026, before any new model was fitted, and every departure from it is
+recorded with its date in the deviations log: `code/results/v48/mech1221_PRESPEC.txt` and
+`code/results/v48/mech1221_DEVIATIONS.txt`. In these two records and in `code/results/v48/mech1221/S_supp_checks.md` the
+deposited copies replace working labels (of check steps, design notes and the people who ran them) by neutral wording
+("independent check", "the analysis", "design") and the names and paths of working notes by "working notes (not
+deposited)"; their dated entries are otherwise unchanged. The plan was pinned on 2026-12-21 with
+sha256 `a2bf04dc1f736808499d1062ff7bbe46bd4977cf5b9f3d2469b90a088663918e`. The deposited copy differs from it in wording only, so its sha256 is `4015906740858951104b2628c7e7dd5d38790568a374b8d509d1b34240d2e4b8`, and the
+deposited scripts that check the plan (`90a_mech_eas_extract.py`, `90b_mech_eas.R`, `90c_mech_eas_shares.py`, `91a_partB_extract.py`, `91b_partB_gate.R`, `92m_a_mech_eur_extract.py`, `92m_b_mech_eur.R`, `92m_c_mech_eur_shares.py`, `92p_partC_ratios.py`) pin that value instead; the
+working scripts pin the original. The substitutions in the deposited plan (the original wording is not reproduced):
+
+- "working notes (not deposited)" (1 place): replaces a path or file name of working notes
+- "An independent check examines" (1 place): replaces the label of a check step
+- "independent" (1 place): replaces the name of the checking tool
+- "the analysis" (1 place): replaces the label of the working session
+- "Additional items" (1 place): replaces a heading naming review items
+
+The outputs
+are in `code/results/v48/mech1221/`. The scripts, in `code/scripts/`, in run order:
+
+- `90a_mech_eas_extract.py`: the East Asian model of HF on BMI, CAD, T2D, SBP, eGFR and AF: instrument pool, complete-case
+  matrices and sampling correlations.
+- `90b_mech_eas.R`: conditional instrument strength of the East Asian model, then its fit.
+- `90c_mech_eas_shares.py`: the East Asian report on the prespecified criteria and the mediator shares (`A_EAS_gates.md`,
+  `A_EAS_shares.csv`, `A_EAS_results.md`).
+- `90d_fstat_sanderson.py`: conditional F-statistics by the Sanderson, Spiller and Bowden (2021) formula for every model
+  (`A_EAS_gates_sanderson.csv`, `A_EAS_shares_sanderson.csv`), with the package-convention values kept beside them.
+- `91a_partB_extract.py`, `91b_partB_gate.R`: the go/no-go check of left-ventricular volume traits in the European model
+  (`B_gate.csv`, `B_gate.json`).
+- `92m_a_mech_eur_extract.py`, `92m_b_mech_eur.R`, `92m_c_mech_eur_shares.py`: the European mediator model: extraction,
+  conditional strength and fit, the report on the criteria and the shares (`A_EUR_*`).
+- `92m_d_qmin_refit.py`: a converged refit of the Q-minimisation sign check for both models (`QMIN_refit.csv`).
+- `92p_partC_harmonise.R`, `92p_partC_ratios.py`: the exploratory variant-level comparison of the BMI-HF and BMI-CAD ratios
+  (`C_*`; `C_variants.csv`, `C_dropped_snps.csv` and `S_hfaf_filter_snps.csv` hold per-variant rows from the public
+  European GWAS).
+- `94a_supp_checks.R`, `94b_presso_rerun.R`, `94c_presso_10k.R`, `94d_label_fixes.py`: the supplementary checks (weighted
+  median, MR-PRESSO, bidirectional BMI-AF and BMI-SBP, HF-AF) (`S_*`).
+- `build_supp_tables_mech.py`: appends Supplementary Tables S24-S26 to the workbook.
+
+The extraction steps read summary statistics that are not redistributed, and their intermediate matrices are not deposited,
+so the steps up to each fit need the source files. Figure 5 is drawn in two steps: `code/figures/prep_fig_pathways.py`
+reads the `mech1221` tables and writes the panel table `code/figures/data/fig_pathways.tsv`, which is not deposited (no
+`.tsv` file is); then `code/figures/fig_pathways.R` draws the figure from it. Run the preparation step first. It checks the
+CAD share it draws against the authors' manifest of reported numbers and the number of valid correlation patterns against
+the Methods; neither source is in this deposit, so the deposited copy reads those values from
+`code/figures/data/fig_pathways_facts.json`, which holds only them, and the checks run unchanged.
+
 ## Provenance and checks
 
 Numbers in the manuscript are not typed; they are derived from these files and asserted at build
@@ -165,16 +218,19 @@ between every `.md`/`.docx` twin, and the spelling, typography and callout rules
 mutation-tested: an injected defect must make it fail with the message it names. These checks read
 the manuscript and the submission package, which are not part of this deposit (and `gate_package.py`
 imports shared PDF/prose readers from the authors' toolkit), so they are included for inspection
-rather than to be run from a clone.
+rather than to be run from a clone. The same holds for the eBioMedicine package: `code/scripts/gate_ebiom.py` runs the
+manuscript-level gates EB-1 to EB-33, with its mutation ladder `gate_ebiom_mutations.py`, and
+`code/scripts/gate_package_ebiom.py` runs the package-level gates GP-1 to GP-17 (copy map, folder inventory, appendix
+PDF, README and privacy) over the package that `build_package_ebiom.py` and `build_appendix_pdf.py` assemble.
 
-Labels such as "R10" or "round 7" in some file headers and comments refer to the authors' internal
-reviews of the manuscript before submission.
+Labels such as "R10" or "round 7" in some file headers and comments refer to the authors' revision
+rounds of the manuscript before submission.
 
 ## Citation
 
 Please cite the manuscript. This deposit is archived on Zenodo under the concept DOI
 [10.5281/zenodo.22813026](https://doi.org/10.5281/zenodo.22813026), which always resolves to the latest
-version; the manuscript cites release v1.2.7. Source: https://github.com/badboybert/ckm-staging-mr-network
+version; the manuscript cites release v1.3. Source: https://github.com/badboybert/ckm-staging-mr-network
 
 ## Licence
 

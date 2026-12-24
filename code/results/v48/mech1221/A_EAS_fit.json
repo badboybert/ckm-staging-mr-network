@@ -1,0 +1,20 @@
+{
+  "model": "m_BMI_CAD_T2D_eGFR_AF",
+  "exposures": ["BMI", "CAD", "T2D", "eGFR", "AF"],
+  "Qpleio_est": {
+    "Q": 240.249519061196,
+    "p": 0.143892045262829
+  },
+  "sensitivities": {
+    "steiger": {
+      "n_af_own": 19,
+      "removed": []
+    },
+    "genewindow": {
+      "removed": [],
+      "n_af_own_left": 19,
+      "note": "no AF instrument in a window: identical to primary"
+    }
+  },
+  "G3_T2D_label": "possible partial exposure-outcome overlap (expected negligible at F about 30)"
+}

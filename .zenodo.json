@@ -1,5 +1,5 @@
 {
-  "title": "Body mass index and heart failure beyond coronary disease in European and East Asian populations: a cardiovascular–kidney–metabolic Mendelian randomization study: analysis code and frozen source data",
+  "title": "Pathways linking body mass index to heart failure beyond coronary disease in European and East Asian populations: a multivariable Mendelian randomisation study: analysis code and frozen source data",
   "upload_type": "software",
   "license": "mit",
   "creators": [
@@ -39,18 +39,16 @@
       "orcid": "0000-0002-2218-7115"
     }
   ],
-  "description": "Analysis code and frozen derived data for a genome-wide bidirectional Mendelian-randomization network of all 132 directed edges among 12 cardiovascular-kidney-metabolic traits, tested against the AHA CKM staging order and evaluated for portability in two East Asian hospital biobanks and one population cohort. Third-party GWAS summary statistics are NOT redistributed here: they are available from their original consortia and the GWAS Catalog under the accessions listed in the manuscript, and the TPMI and KoGES statistics are available under their respective controlled-access procedures. The derived files regenerate every figure except Supplementary Figure S3, which re-harmonises per-SNP instrument files that are not redistributed, and the graphical abstract, which checks its value against the manuscript text.",
+  "description": "Analysis code and frozen derived data for a multivariable Mendelian randomisation study of the pathways linking body mass index (BMI) to heart failure (HF). The study estimated how much of BMI's genetic association with HF is carried by coronary artery disease (CAD), atrial fibrillation (AF), type 2 diabetes (T2D) and kidney function in European and East Asian populations, using European (HERMES 2025) and East Asian (Biobank Japan; Taiwan Precision Medicine Initiative) summary statistics, with product-of-coefficients mediation for route shares. The deposit also holds the code and derived data of the supporting analyses, among them the bidirectional network of all 132 directed edges among 12 cardiovascular-kidney-metabolic traits. Full third-party GWAS summary statistics are NOT redistributed here (the deposit holds derived per-instrument rows of public European GWAS, as the README states): they are available from their original consortia and the GWAS Catalog under the accessions listed in the manuscript, and the TPMI and KoGES statistics are available under their respective controlled-access procedures. The README states which figures the derived files regenerate and which steps need files that are not redistributed. The code is released under the MIT licence and the derived data files under CC BY 4.0 (see LICENSE).",
   "keywords": [
-    "Mendelian randomization",
-    "cardiovascular-kidney-metabolic",
-    "AHA CKM staging",
-    "multivariable MR",
+    "Mendelian randomisation",
+    "multivariable Mendelian randomisation",
     "mediation",
-    "cross-ancestry",
-    "Biobank Japan",
-    "Taiwan Precision Medicine Initiative",
     "heart failure",
-    "coronary artery disease"
+    "body mass index",
+    "atrial fibrillation",
+    "coronary artery disease",
+    "East Asian"
   ],
   "access_right": "open",
   "notes": "Funded by the National Science and Technology Council (Taiwan) and Chang Gung Memorial Hospital. Segun Fatumo is supported by the UKRI/MRC grant MR/Z504853/1. Licences: the code is released under the MIT licence; the derived data files in source_data/, code/results/, code/figures/data/, code/figures/suppfig_data/ and supplementary_tables/ are released under the Creative Commons Attribution 4.0 International licence (CC BY 4.0). See LICENSE."

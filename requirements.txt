@@ -2,6 +2,7 @@
 # this deposit), pinned to the versions the analysis ran under. Python 3.12.
 PyMuPDF==1.27.2.3
 fontTools==4.53.1
+matplotlib==3.9.1
 networkx==3.6.1
 numba==0.60.0
 numpy==2.0.1

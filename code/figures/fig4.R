@@ -22,7 +22,7 @@ if (!nzchar(SHARED_LIB)) SHARED_LIB <- file.path(CKM_ROOT, "_shared")
 #   d dependence-robust portability (old 4f; content unchanged)
 # The old 4a (staging concordance by cohort), 4b (each cohort's null) and 4c (EUR-EAS effect scatter) moved to Supplementary Figure S10 (suppfig10.R); the old 4d (forward-cascade
 # edges in four designs) and 4e (kidney edges in four designs, with the interaction tests) are in Supplementary Tables S6, S7, S19 and S13b (the old-to-new map is in
-# v4.8_planning/reports/a34_b6_build.md).
+# working_notes/reports/a34_b6_build.md).
 # EVERY plotted value is read from the files figures/prep_fig4.py prepares from the canonical sources (CANONICAL_FACTS v48 Q1, Q3, Q4, Q5, Q8, Q9 and the full-precision result
 # files), asserted there at full precision; nothing is typed here except row labels and the words of the figure. The interval guard (prep_fig2.py --guard-pdf) runs at the end.
 source(file.path(P4_BASE, "figures", "fig_setup.R"))
@@ -116,7 +116,7 @@ pb2 <- ggplot(fx, aes(b, y, colour = key)) +
   geom_point(aes(shape = key, fill = key), size = 2.2, stroke = 0.4) +
   rt_text(aes(x = XLX + 0.03, label = two(lab, sub)), hjust = 0, vjust = 0.5, size = ANNOT, colour = "black") +
   rt_text(aes(x = XRX, label = paste0("<b>", val, "</b>", ifelse(ptxt == "", "", paste0("<br><span style='color:", GREY_TXT, "'>", ptxt, "</span>")))), hjust = 0, vjust = 0.5, size = ANNOT, colour = "black") +
-  annotate("text", x = XLX + 0.03, y = 4.25, label = "Zero-overlap HF-edge contrast (post hoc)", hjust = 0, fontface = 2, size = ANNOT, colour = "black") +
+  annotate("text", x = XLX + 0.03, y = 4.25, label = "Cross-cohort HF-edge contrast (post hoc)", hjust = 0, fontface = 2, size = ANNOT, colour = "black") +
   annotate("text", x = XRX, y = 4.25, label = "Ratio (95% CI)", hjust = 0, size = ANNOT, colour = GREY_TXT) +
   scale_colour_manual(values = c(bmi = "#333333", slope = "grey50", cad = "grey62"), guide = "none") +
   scale_fill_manual(values = c(bmi = "#333333", slope = "grey50", cad = "grey62"), guide = "none") +

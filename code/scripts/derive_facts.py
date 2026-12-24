@@ -114,7 +114,7 @@ facts["supp_figures"] = len(facts["supp_figures_defined"])
 # ---------- supplementary tables ----------
 try:
     import openpyxl
-    wb = openpyxl.load_workbook(os.path.join(MAN, "Supplementary_Tables.xlsx"), read_only=True)
+    wb = openpyxl.load_workbook(__import__("lib_package").SUPP_TABLES_SRC, read_only=True)
     facts["supp_table_sheets"] = len(wb.sheetnames)
     facts["supp_table_sheet_names"] = list(wb.sheetnames)
     ids = sorted(set(int(x) for s in wb.sheetnames for x in re.findall(r"S(\d+)", s)))

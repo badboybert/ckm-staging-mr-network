@@ -232,15 +232,20 @@ for p in ALL:
 
 # ================= GATE B — cross-file identity =================
 # B1: every copied file must be md5-identical to the file it came from.
-COPY_MAP = {}
+# ===================== P3b BOUNDARY (P3a, 2026-12-23) =====================
+# PACKAGE-LEVEL SECTION: copy map, folder inventory, appendix, README md5, privacy. P3a changed only the workbook source line
+# below (lib_package.SUPP_TABLES_SRC). The rest of this file still describes the v4.11 Cardiovascular Diabetology package and
+# is not ported (P3A_REPORT.md lists it); the eBioMedicine manuscript-level gates are gate_ebiom.py.
+# P3b (2026-12-23): the package-level gates of the eBioMedicine package v5.0 (copy map, folder inventory, README and MANIFEST md5,
+# copy identity, appendix cell-by-cell check, privacy) are ported to gate_package_ebiom.py (GP-1 .. GP-13), which reads the v5.0
+# layout. Here, COPY_MAP names the v5.0 layout so B1 reads the package that is actually built; B1b (per-panel source data) is
+# RETIRED for v5.0: the eBioMedicine package carries no 05_source_data folder (the source data are in the code and data deposit).
+COPY_MAP = {"01_manuscript/CKM_Paper4_eBioMedicine_manuscript.docx": os.path.join(MAN, "CKM_Paper4_eBioMedicine_manuscript.docx"),
+            "03_appendix/CKM_Paper4_eBioMedicine_appendix.pdf": os.path.join(MAN, "CKM_Paper4_eBioMedicine_appendix.pdf"),
+            "06_deposit_copy/Supplementary_Tables_S1-S26.xlsx": __import__("lib_package").SUPP_TABLES_SRC}
 for i in range(1, F["main_figures"] + 1):
     for e in ("png", "pdf"):
-        COPY_MAP[f"03_main_figures/Figure{i}.{e}"] = os.path.join(FIG, f"Figure{i}.{e}")
-for i in range(1, F["supp_figures"] + 1):
-    for e in ("png", "pdf"):
-        COPY_MAP[f"04_supplementary/SupplFig{i}.{e}"] = os.path.join(FIG, f"SupplFig{i}.{e}")
-COPY_MAP["04_supplementary/Supplementary_Tables.xlsx"] = os.path.join(MAN, "Supplementary_Tables.xlsx")
-COPY_MAP["01_manuscript/CKM_Paper4_manuscript.docx"] = os.path.join(MAN, "CKM_Paper4_manuscript.docx")
+        COPY_MAP[f"02_figures/Figure{i}.{e}"] = os.path.join(FIG, f"Figure{i}.{e}")
 
 for r, src in COPY_MAP.items():
     dst = os.path.join(PKG, r.replace("/", os.sep))
@@ -250,25 +255,8 @@ for r, src in COPY_MAP.items():
         fail(f"GATE B [missing source] {src}"); continue
     if md5(dst) != md5(src):
         fail(f"GATE B [copy differs from source] {r}")
-
-# B1b: source-data copies must match their origin
-# 2026-10-21 (v4.8 A3.0f, V2 major 1): the origin is found with the BUILDER'S folder list and resolver (lib_package.source_search_dirs,
-# resolve_source_files). This loop used to look in results/, figures/suppfig_data and figures/data only and took the first hit, so the first
-# renderer to name a results/v48 output built a package that this gate refused (rung VB1), and a name in two folders was compared with
-# whichever came first. _SD_BASE is the build tree the origins are read from (BASE; a mutation rung points it at a mirror).
-import lib_package as _lp1b
-_SD_BASE = BASE
-sd_dir = os.path.join(PKG, "05_source_data")
-for f in os.listdir(sd_dir):
-    if f == "SOURCE_DATA_MANIFEST.md":
-        continue
-    _res1b, _un1b, _ref1b = _lp1b.resolve_source_files([f], _lp1b.source_search_dirs(_SD_BASE), _SD_BASE)
-    if _ref1b:
-        fail(f"GATE B [source-data origin refused] 05_source_data/{f}: {_ref1b[0]}")
-    elif _un1b:
-        fail(f"GATE B [source-data file has no origin in the analysis tree] {f}")
-    elif md5(os.path.join(sd_dir, f)) != md5(os.path.join(_SD_BASE, *_res1b[f].split("/"))):
-        fail(f"GATE B [source-data copy differs] 05_source_data/{f} (origin {_res1b[f]})")
+if not os.path.isdir(os.path.join(PKG, "05_source_data")):
+    note("GATE B1b [source-data copies] retired for the eBioMedicine package: no 05_source_data folder (P3b)")
 
 # B2: the title must be byte-identical everywhere it appears.
 front = rd(os.path.join(FIG, "FRONT_MATTER.md"))

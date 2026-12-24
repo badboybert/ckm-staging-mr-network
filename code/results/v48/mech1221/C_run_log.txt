@@ -1,0 +1,13 @@
+inputs: prespec sha256 and 7 input md5s asserted (J7)
+analysis set: HF mr_keep 501, CAD mr_keep 504, intersection n = 500; dropped 21 of 521
+positions: all 521 instruments found once in Yengo (hg19 CHR/POS); MAF from HRS frequency
+noise check (J2): mean(SE_diff^2)/var(diff) = 0.6565; Cochran Q = 812.33 on 499 df, P = 2.3e-17; weighted-mean diff = 0.1346; label: uninformative (sampling error dominates)
+intersection-set IVW: HF 0.524113, CAD 0.389936 (shipped HF 0.524648 n 501, CAD 0.386981 n 504)
+GENCODE v25: 56269 symbols; 19895 protein-coding-only; 8 mixed (ambiguous, excluded)
+glist rows by v25 status: pc 19209, non_pc 4392, no_match 2684, ambiguous 7
+GTEx v8: 56200 x 54 asserted; 1807 rows / 199 duplicated symbols excluded; universe N = 18760 protein-coding genes with any TPM > 0; top 10% = 1876 per set; metabolic union 5709, brain 1876, overlap 667
+nearest gene: 460 of 500 variants have a protein-coding gene within 500 kb; no gene: rs10169594, rs11030618, rs11173522, rs11251352, rs11739877, rs12041258, rs12652212, rs1296328, rs1304070, rs13250058, rs1365466, rs1371108, rs1522569, rs17327461, rs1896767, rs1948080, rs2169642, rs2357760, rs2423668, rs2903971, rs429343, rs4851029, rs4864201, rs6448587, rs6545714, rs6593688, rs6781254, rs7024334, rs7173441, rs7683836, rs7703576, rs7844647, rs7933205, rs8097672, rs825688, rs872281, rs901630, rs9527895, rs962796, rs9827823; 448 distinct genes
+strata: 15 (sizes 28-42); merges: none
+[primary_diff] tertile sizes bottom/middle/top [167, 167, 166] (remainder to the lower tertiles by np.array_split); D = [0.1377, 0.0778, 0.1446]; S = 0.0069; P one-sided = 0.4909; P two-sided (descriptive) = 0.8938; null mean 0.0068, sd 0.0642
+[sensitivity_diff_over_se] tertile sizes bottom/middle/top [167, 167, 166] (remainder to the lower tertiles by np.array_split); D = [0.1317, 0.1018, 0.1265]; S = -0.0052; P one-sided = 0.5532; P two-sided (descriptive) = 0.9513; null mean 0.0039, sd 0.0644
+figure: C_scatter.pdf/.png, 170 mm wide, autoscaled limits x -4.63..2.93, y -4.63..2.93; points outside limits: 0

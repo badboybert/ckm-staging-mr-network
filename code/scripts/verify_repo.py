@@ -42,6 +42,14 @@ _bsv = io.open(os.path.join(BASE, "scripts", "build_submission_v1.py"), encoding
 PKG = os.path.join(ROOT, "submission package " +
                    re.search(r'^PKG_VERSION\s*=\s*"([^"]+)"', _bsv, flags=re.M).group(1))
 F = json.load(open(os.path.join(BASE, "manifest", "CANONICAL_FACTS.json"), encoding="utf-8"))
+# 2026-12-24 (release v1.3): the eBioMedicine package (v5.0) keeps the workbook in 06_deposit_copy/ and ships no 05_source_data.
+# The expected source_data/ set is derived from the build tree with the resolver build_repo.py uses (lib_package), so the
+# deposit is compared with the current files both ways (same names, same bytes), not with a copy frozen in a package.
+PKG_XLSX = os.path.join(PKG, "06_deposit_copy", "Supplementary_Tables_S1-S26.xlsx")
+sys.path.insert(0, os.path.join(BASE, "scripts"))
+import lib_package as _LPsd
+_SD_EXPECTED, _sd_unres, _sd_ref = _LPsd.resolve_source_files(_LPsd.wanted_source_files(_LPsd.scripts_reading(os.path.join(BASE, "figures"))[0]),
+                                                              _LPsd.source_search_dirs(BASE), BASE)
 
 OK, BAD = [], []
 def chk(label, cond, detail=""):
@@ -257,20 +265,19 @@ def _release_check():
         not _miss, f"missing: {_miss}")
     # every file the workbook's Contents sheet names. The workbook read is the one the PACKAGE ships (the
     # journal's Additional file), and the tag must carry that same workbook byte for byte.
-    _pkg_x = os.path.join(PKG, "04_supplementary", "Supplementary_Tables.xlsx")
+    _pkg_x = PKG_XLSX
     named = contents_sheet_files(_pkg_x) if os.path.exists(_pkg_x) else []
     chk(f"the package workbook's Contents sheet was read ({len(named)} source files named)", len(named) >= 20,
         f"{_pkg_x} exists: {os.path.exists(_pkg_x)}; {len(named)} names")
     st_x, blob = _http_json(f"https://raw.githubusercontent.com/{owner}/{name}/{cited}/supplementary_tables/"
-                            f"Supplementary_Tables.xlsx", raw=True)
+                            f"Supplementary_Tables_S1-S26.xlsx", raw=True)
     chk("the tag's workbook is the one the package ships (md5)",
         st_x == 200 and blob is not None and os.path.exists(_pkg_x)
         and hashlib.md5(blob).hexdigest() == md5(_pkg_x), f"HTTP {st_x}")
     # 2026-10-29: the folder each named file is checked in is read from the package (contents_files_absent); the count and the
     # whole list are printed (the list used to stop at six). A file the package ships as source data is checked at source_data/
     # only: the deposit also keeps a code/results/ copy of some of them (25 of 32 at v1.2.5), and this check does not look for it.
-    _sdir = os.path.join(PKG, "05_source_data")
-    _sd = {n for n in os.listdir(_sdir) if os.path.isfile(os.path.join(_sdir, n))}
+    _sd = set(_SD_EXPECTED)
     _absent = contents_files_absent(named, paths, _sd)
     chk(f"every file the workbook Contents sheet names is in the tag ({len(set(named))} files: the {len(set(named) & _sd)} the "
         f"package ships as source data checked at source_data/, the others at code/scripts/ or code/results/)",
@@ -394,6 +401,11 @@ _SELF_NAMEABLE = {"verification jargon", "verifier verdict"}
 # and section 2 checks each copy against its source.
 _PINNED_RECORDS = {"code/results/v48/mvmr_eas_hf_PRESPEC.txt", "code/results/v48/mvmr_eas_hf_PRESPEC_ADD1_KoGES.txt", "code/results/v48/mvmr_eas_hf_DEVIATIONS.txt",
                    "code/results/v48/mvmr_eas_hf_gates.json", "code/results/v48/mvmr_koges_hf_gates.json"}
+# 2026-12-24 (release v1.3): gate_package_ebiom.py, the v5.0 package gate, is not in verify_all.py's suite, but its own
+# pattern list must spell out the vocabulary it refuses. In that file ONLY, and for the 'verification jargon' class ONLY,
+# a line that is wholly one pattern-list entry, (r"<regex>", "<label>"), is not scanned; any other line still fails.
+_PATTERN_LIST_FILES = {"gate_package_ebiom.py"}
+_PATTERN_ENTRY = re.compile(r'^\s*\(r"(?:[^"\\]|\\.)*",\s*"[^"]+"\),?\s*$', re.M)
 _leaks = []
 for _p in ALL:
     if os.path.splitext(_p)[1].lower() not in (".py", ".r", ".sh", ".txt", ".csv", ".md", ".json", ".yml"):
@@ -409,7 +421,9 @@ for _p in ALL:
             continue
         if _is_record and _why == "verification jargon":
             continue
-        _m = re.search(_pat, _txt, re.I | re.M)
+        _scan = (_PATTERN_ENTRY.sub("", _txt) if os.path.basename(_p) in _PATTERN_LIST_FILES and _why == "verification jargon"
+                 else _txt)
+        _m = re.search(_pat, _scan, re.I | re.M)
         if _m:
             _leaks.append(f"{rel(_p)}: {_why} ({_m.group(0)[:40]!r})")
 chk(f"no internal verification vocabulary in the deposit ({len(_JARGON)} patterns over "
@@ -421,13 +435,19 @@ for d, n_min in (("code/scripts", 100), ("code/figures", 14), ("code/results", 9
     n = len(glob.glob(os.path.join(REPO, d, "*")))
     chk(f"{d} holds {n} files (>= {n_min})", n >= n_min, n)
 diffs = []
-for p in glob.glob(os.path.join(PKG, "05_source_data", "*")):
-    if os.path.basename(p) == "SOURCE_DATA_MANIFEST.md":
-        continue
-    q = os.path.join(REPO, "source_data", os.path.basename(p))
+for _n, _rel in sorted(_SD_EXPECTED.items()):
+    p = os.path.join(BASE, _rel)
+    q = os.path.join(REPO, "source_data", _n)
     if not os.path.exists(q) or md5(p) != md5(q):
-        diffs.append(os.path.basename(p))
-chk("every shipped source-data file is md5-identical in the deposit", not diffs, diffs[:5])
+        diffs.append(_n)
+_sd_extra = sorted(set(os.listdir(os.path.join(REPO, "source_data"))) - set(_SD_EXPECTED) - {"SOURCE_DATA_MANIFEST.md"})
+# 2026-12-24 (release v1.3, O7): the folder's own manifest names exactly the files the folder holds.
+_sd_man = os.path.join(REPO, "source_data", "SOURCE_DATA_MANIFEST.md")
+_sd_named = set(re.findall(r"^\| `([^`]+)` \|", io.open(_sd_man, encoding="utf-8").read(), re.M)) if os.path.isfile(_sd_man) else set()
+chk(f"source_data/SOURCE_DATA_MANIFEST.md lists exactly the {len(_SD_EXPECTED)} source-data files", _sd_named == set(_SD_EXPECTED),
+    f"exists {os.path.isfile(_sd_man)}; missing {sorted(set(_SD_EXPECTED) - _sd_named)[:5]}; extra {sorted(_sd_named - set(_SD_EXPECTED))[:5]}")
+chk(f"source_data/ is exactly the {len(_SD_EXPECTED)} source-data files derived from the build tree, md5-identical (none missing, none extra)",
+    len(_SD_EXPECTED) >= 45 and not diffs and not _sd_extra and not _sd_ref, f"differ/missing {diffs[:5]}; extra {_sd_extra[:5]}; refused {_sd_ref[:2]}")
 # 2026-11-11: what the --release check will require of the published tree must be in the deposit now.
 _rel_missing = [p for p in _RELEASE_FILES if not os.path.isfile(os.path.join(REPO, *p.split("/")))]
 chk(f"every one of the {len(_RELEASE_FILES)} files the --release check requires is in the deposit", not _rel_missing, _rel_missing[:5])
@@ -505,8 +525,66 @@ if os.path.isfile(os.path.join(BASE, "scripts", "build_repo.py")):
 else:
     chk("build_repo.py is present (the SBP copies are derived from it; run this check in the build tree)", False)
 chk("the Supplementary Tables workbook is md5-identical to the shipped one",
-    md5(os.path.join(PKG, "04_supplementary", "Supplementary_Tables.xlsx"))
-    == md5(os.path.join(REPO, "supplementary_tables", "Supplementary_Tables.xlsx")))
+    md5(PKG_XLSX)
+    == md5(os.path.join(REPO, "supplementary_tables", "Supplementary_Tables_S1-S26.xlsx")))
+
+# 2026-12-24 (release v1.3, O1/O2): the copies build_repo.py rewords (V13_SUBS) hold none of the working terms; a reworded
+# analysis record equals its source with exactly those rules applied; and the terms in V13_GONE_ALL occur in no deposited file.
+_V13 = _build_repo_names({"V13_RULES", "V13_GONE", "V13_SUBS", "V13_GONE_ALL"}) if os.path.isfile(os.path.join(BASE, "scripts", "build_repo.py")) else {}
+chk("build_repo.py defines the four v1.3 rewording tables this check reads", len(_V13) == 4, sorted(_V13))
+if len(_V13) == 4:
+    _v13_left, _v13_rec = [], []
+    for _rel, _grp in _V13["V13_SUBS"].items():
+        _dp = os.path.join(REPO, *_rel.split("/"))
+        _dt = io.open(_dp, encoding="utf-8", newline="").read() if os.path.isfile(_dp) else None
+        if _dt is None or re.search(_V13["V13_GONE"][_grp], _dt):
+            _v13_left.append(_rel)
+        if _grp == "record" and _dt is not None:
+            _src = os.path.join(BASE, "results", *_rel.split("/")[2:])
+            _exp = io.open(_src, encoding="utf-8", newline="").read()
+            for _rx, _new in _V13["V13_RULES"][_grp]:
+                _exp = re.sub(_rx, _new, _exp)
+            if _exp != _dt or _exp == io.open(_src, encoding="utf-8", newline="").read():
+                _v13_rec.append(_rel)
+    chk(f"each of the {len(_V13['V13_SUBS'])} reworded v1.3 copies is present and holds none of its working terms", not _v13_left, _v13_left)
+    chk("each reworded analysis record equals its source with exactly the recorded rules applied (and was reworded)", not _v13_rec, _v13_rec)
+    _v13_all = []
+    for _p in ALL:
+        if os.path.splitext(_p)[1].lower() in (".py", ".r", ".sh", ".txt", ".csv", ".md", ".json", ".yml", ".cff"):
+            _m = re.search(_V13["V13_GONE_ALL"], io.open(_p, encoding="utf-8", errors="replace").read())
+            if _m:
+                _v13_all.append(f"{rel(_p)}: {_m.group(0)}")
+    # Round 5 (2026-12-24): every deposited script that pins the pathway plan pins the DEPOSITED plan's sha256, no deposited script
+    # carries the original's (the run records keep it, as records of the runs), and the README's original sha256 is the working plan's.
+    _dp_sha = hashlib.sha256(open(os.path.join(REPO, "code", "results", "v48", "mech1221_PRESPEC.txt"), "rb").read()).hexdigest()
+    _wp_sha = hashlib.sha256(open(os.path.join(BASE, "results", "v48", "mech1221_PRESPEC.txt"), "rb").read()).hexdigest()
+    _pins, _pin_bad, _orig_left = {}, [], []
+    for _p in ALL:
+        if os.path.splitext(_p)[1].lower() not in (".py", ".r", ".txt", ".md", ".json", ".csv"):
+            continue
+        _t = io.open(_p, encoding="utf-8", errors="replace").read()
+        if "mech1221_PRESPEC" in _t and re.search(r"PIN_SHA\s*(?:=|<-)", _t):
+            _pins[rel(_p)] = set(re.findall(r'PIN_SHA\s*(?:=|<-)\s*"([0-9a-f]{64})"', _t))
+            if _pins[rel(_p)] != {_dp_sha}:
+                _pin_bad.append(rel(_p))
+        # the run records (A_*/B_* .json) keep the sha256 of the plan their runs checked; no SCRIPT may still pin it
+        if _wp_sha in _t and os.path.splitext(_p)[1].lower() in (".py", ".r"):
+            _orig_left.append(rel(_p))
+    chk(f"every deposited script that pins the pathway plan ({len(_pins)}) pins the deposited plan's sha256, and no deposited script carries the original's",
+        {"code/scripts/90c_mech_eas_shares.py", "code/scripts/92m_c_mech_eur_shares.py"} <= set(_pins) and not _pin_bad and not _orig_left,
+        f"bad {_pin_bad}; original sha in {_orig_left}; found {sorted(_pins)}")
+    _rm = re.search(r"The plan was pinned on \S+ with\s+sha256 `([0-9a-f]{64})`", io.open(os.path.join(REPO, "README.md"), encoding="utf-8").read())
+    chk("the README's original plan sha256 is the working plan's", bool(_rm) and _rm.group(1) == _wp_sha, _rm.group(1) if _rm else "not found")
+    # M2 (2026-12-24): the deposited facts file equals its canonical sources.
+    _ff = os.path.join(REPO, "code", "figures", "data", "fig_pathways_facts.json")
+    _fd = json.load(io.open(_ff, encoding="utf-8")) if os.path.isfile(_ff) else {}
+    _q2c = F["v48"]["Q2"]["values"]
+    _ms = re.search(r"they were excluded rather than replaced, leaving (\d+)\.",
+                    " ".join(io.open(os.path.join(BASE, "figures", "METHODS.md"), encoding="utf-8").read().split()))
+    chk("code/figures/data/fig_pathways_facts.json equals CANONICAL_FACTS v48 Q2 (point, lo95, hi95) and the Methods valid-pattern sentence",
+        bool(_fd) and _fd.get("Q2_values") == {_k: {"v": _q2c[_k]["v"]} for _k in ("point", "lo95", "hi95")}
+        and _ms is not None and _fd.get("methods_sentence") == _ms.group(0), _fd)
+    chk(f"no deposited text file names a working-note path or a check-tool label ({_V13['V13_GONE_ALL']})", not _v13_all, _v13_all[:6])
 
 # ---- 3. it still parses ---------------------------------------------------------------------------
 bad = []
@@ -618,7 +696,7 @@ if shutil.which("Rscript"):
     chk("a figure RENDERS from the deposit alone, with CKM_P4_BASE set", ran,
         (out.stderr or "")[-300:])
     if ran:
-        shipped = os.path.join(PKG, "04_supplementary", "SupplFig2.png")
+        shipped = os.path.join(BASE, "figures", "SupplFig2.png")   # v5.0 ships the supplementary figures inside the appendix PDF
         chk("the deposit's render is the same size as the shipped figure (within 2%)",
             abs(os.path.getsize(made) - os.path.getsize(shipped)) / os.path.getsize(shipped) < 0.02,
             f"{os.path.getsize(made)} vs {os.path.getsize(shipped)}")

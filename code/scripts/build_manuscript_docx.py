@@ -1,11 +1,20 @@
 # -*- coding: utf-8 -*-
-"""Assemble the CKM Paper 4 manuscript into a single .docx from the verified section files.
+"""Assemble the CKM Paper 4 manuscript for eBioMedicine as one .docx from the section files in figures/ (P3a, 2026-12-23).
 
-The section sources are authored in AUTHOR-DATE because that is the form a human can edit without
-renumbering anything. The target journal (Cardiovascular Diabetology) requires numbered Vancouver,
-so the conversion is applied HERE, at build time, by scripts/lib_vancouver.py -- the same transform
-build_submission_v1.py and gate_package.py apply, so the .docx, the shipped .md and the gate's
-expectation are the same function of the same source and cannot drift apart.
+The CD (Cardiovascular Diabetology) builder this replaces is in independent_build/_pre_p3/independent_build/scripts/. Output is
+a NEW file, manuscript/CKM_Paper4_eBioMedicine_manuscript.docx, so the v4.11 source docx (CKM_Paper4_manuscript.docx) is never
+overwritten (audit M1).
+
+Order (EBIOM_AUTHOR_RULES_2026-04.md, "Section order (p6)"): Title page, Abstract, Keywords (4-6), Research in context,
+Introduction, Methods (ending with Ethics, Statistics, Role of the funding source), Results, Discussion, Contributors,
+Declaration of interests, Acknowledgements, Data sharing statement, AI declaration (rule 8: "in a separate AI declaration
+statement at the end of their manuscript"), References, Figure legends; then Tables (rule 2: editable Word format; the order
+rule does not place them, so they follow the legends).
+
+House style at build (lib_house_style, ONE implementation): midline decimals and the p-value rule in body text, tables and
+legends, never in the reference list, URLs, DOIs, versions or file names; citations -> Vancouver numbers (lib_vancouver) ->
+superscript runs after punctuation, ranges with an en dash, AFTER the decimal transform (audit M3). The transform log is
+written to manuscript/HOUSE_STYLE_LOG.tsv; the gates invert the docx through it (audit M4).
 Author/creator metadata = Bertrand Chin-Ming Tan (global rule 8)."""
 # --- portable roots -----------------------------------------------------------------------------
 # Injected by the deposit builder (scripts/build_repo.py, not included in this deposit). The working
@@ -20,40 +29,86 @@ CKM_ROOT = _os.environ.get("CKM_ROOT") or _os.path.dirname(P4_ROOT)
 SHARED_LIB = _os.environ.get("CKM_SHARED_LIB") or _os.path.join(CKM_ROOT, "_shared")
 # ------------------------------------------------------------------------------------------------
 
-import os, re, sys
+import csv, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib_vancouver as VAN
 import lib_docx
+import lib_house_style as HS
 from docx import Document
-from docx.shared import Pt, RGBColor, Inches
+from docx.shared import Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 
-FIG  = os.path.join(P4_BASE, "figures")
-OUT  = os.path.join(P4_BASE, "manuscript")
+FIG = VAN.FIG
+OUT = os.environ.get("CKM_EBIOM_OUT") or os.path.join(P4_BASE, "manuscript")
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DOCX_NAME = "CKM_Paper4_eBioMedicine_manuscript.docx"
 os.makedirs(OUT, exist_ok=True)
+LOG = []
+
+# p values printed with fewer or more than two significant figures, re-derived from the canonical result file (audit M5).
+# (section, the printed context, file, row filter, column). The printed value must round to the canonical one.
+P_REDERIVE = [("DISCUSSION.md", "between-subtype *P* = 0.008", os.path.join(BASE, "results", "hf_subtype_heterogeneity.csv"),
+               {"exposure": "T2D"}, "p_rho_0.00")]
+
 
 def strip_comment(t):
     return re.sub(r"<!--.*?-->", "", t, flags=re.S).strip()
 
+
 MASTER, REF_ORDER, AMAP = VAN.numbering()
 
-def read(name):
-    """Read a section and, for the sections that carry citations, convert author-date to Vancouver."""
+
+def _two_sf(x):
+    s = f"{x:.2g}"
+    if "e" in s:
+        raise AssertionError(f"{x}: below the fixed-point range; not formatted here")
+    assert len(s.replace(".", "").lstrip("0")) == 2, s
+    return s
+
+
+def rederive_p(name, t):
+    for sec, ctx, path, filt, col in P_REDERIVE:
+        if sec != name:
+            continue
+        rx = re.compile(r"\s".join(re.escape(w) for w in ctx.split(" ")))       # the source carries no-break spaces inside P tokens
+        hits = rx.findall(t)
+        assert len(hits) == 1, f"{sec}: p-value context {ctx!r} occurs {len(hits)} times"
+        ctx = hits[0]
+        rows = [r for r in csv.DictReader(open(path, encoding="utf-8")) if all(r[k] == v for k, v in filt.items())]
+        assert len(rows) == 1, (path, filt)
+        val = float(rows[0][col])
+        printed = re.search(r"([0-9.]+)$", ctx).group(1)
+        assert round(val, len(printed.split('.')[1])) == float(printed), (ctx, val)   # the printed value is the canonical one, rounded
+        new = _two_sf(val)
+        LOG.append((sec, printed, new, "p-rederived", f"{os.path.basename(path)} {filt} {col} = {val!r}"))
+        t = t.replace(ctx, ctx[: -len(printed)] + new)
+    return t
+
+
+def read(name, convert=True):
+    """A section: comments stripped, author-date -> Vancouver numbers (REWRITE sections), p re-derivation, house style."""
     t = strip_comment(open(os.path.join(FIG, name), encoding="utf-8").read())
-    if name in VAN.REWRITE:
+    if convert and name in VAN.REWRITE:
         src = t
         t = VAN.to_vancouver(t, AMAP, MASTER)
         left = VAN.unconverted(t, MASTER, AMAP)
         assert not left, f"{name}: citations left unconverted -> {left[:5]}"
         bd = VAN.bracket_delta(src, t)
         assert bd["("] == bd[")"] and bd["["] == bd["]"], f"{name}: rewrite unbalanced brackets {bd}"
+    return style(rederive_p(name, t), name)
+
+
+def style(t, where):
+    t, log = HS.house_style(t, where)
+    LOG.extend(log)
+    t, _n = HS.cite_markers(t)
     return t
 
-# --- inline **bold** / *italic* -> runs ---
-# ^...^ is a superscript run (the affiliation markers on the title page). The packager's renderer
-# has understood this since round 6; this one did not, so deriving the author line from
-# FRONT_MATTER.md (round-7 C002) would otherwise print literal carets in the manuscript.
-INLINE = re.compile(r"\*\*(.+?)\*\*|\*(.+?)\*|\^([^\^\n]+)\^")
+
+# --- inline **bold** / *italic* / ^sup^ / ⟦citation⟧ -> runs
+INLINE = re.compile(r"\*\*(.+?)\*\*|\*(.+?)\*|\^([^\^\n]+)\^|" + HS.SUP_OPEN + r"([^" + HS.SUP_CLOSE + r"]+)" + HS.SUP_CLOSE)
+
+
 def add_inline(p, text):
     pos = 0
     for m in INLINE.finditer(text):
@@ -63,264 +118,159 @@ def add_inline(p, text):
             p.add_run(m.group(1)).bold = True
         elif m.group(2) is not None:
             p.add_run(m.group(2)).italic = True
-        else:
+        elif m.group(3) is not None:
             p.add_run(m.group(3)).font.superscript = True
+        else:
+            p.add_run(m.group(4)).font.superscript = True
         pos = m.end()
     if pos < len(text):
         p.add_run(text[pos:])
 
-def add_body(doc, md, h1_title=None):
-    """Render a section .md: '# X' -> Heading 1 (overridable), '## X' -> Heading 2, else paragraph.
 
-    Markdown pipe tables become real Word tables. Without this branch they shipped as literal body
-    text — the Additional-files block reached the submitted manuscript as seven paragraphs including
-    the raw `|---|---|---|---|` separator, while the SAME table rendered correctly in
-    DECLARATIONS.docx because the packager had a renderer and this did not (scripts/lib_docx.py).
-    """
-    lines = md.split("\n")
-    i, n = 0, len(lines)
-    while i < n:
-        s = lines[i].rstrip()
+def blocks(md):
+    """Markdown blocks: consecutive non-blank lines form ONE paragraph (markdown semantics; several sources are hard-wrapped)."""
+    out, cur = [], []
+    for line in md.split("\n"):
+        s = line.rstrip()
         if not s:
-            i += 1
+            if cur:
+                out.append(("p", " ".join(cur))); cur = []
             continue
-        if re.match(r"^_.+_$", s):      # whole-line italic meta note -> drop
-            i += 1
+        if s.startswith("#") or lib_docx.is_table_row(s):
+            if cur:
+                out.append(("p", " ".join(cur))); cur = []
+            out.append(("t" if lib_docx.is_table_row(s) else "h", s))
             continue
-        if lib_docx.is_table_row(s):
-            block = []
-            while i < n and lib_docx.is_table_row(lines[i].rstrip()):
-                block.append(lines[i].rstrip())
-                i += 1
-            lib_docx.render_md_table(doc, block, add_inline)
+        cur.append(s.strip())
+    if cur:
+        out.append(("p", " ".join(cur)))
+    return out
+
+
+def add_body(doc, md, h1_title=None, skip_h1=False):
+    bl = blocks(md)
+    i = 0
+    while i < len(bl):
+        kind, s = bl[i]
+        if kind == "t":
+            rows = []
+            while i < len(bl) and bl[i][0] == "t":
+                rows.append(bl[i][1]); i += 1
+            lib_docx.render_md_table(doc, rows, add_inline)
             continue
-        if s.startswith("## "):
-            doc.add_heading(s[3:].strip(), level=2)
-        elif s.startswith("# "):
-            doc.add_heading(h1_title or s[2:].strip(), level=1)
+        if kind == "h":
+            lvl = len(s) - len(s.lstrip("#"))
+            txt = s.lstrip("#").strip()
+            if lvl == 1:
+                if not skip_h1:
+                    doc.add_heading(h1_title or txt, level=1)
+            else:
+                doc.add_heading(txt, level=2)
+        elif re.fullmatch(r"_.+_", s):
+            pass                                              # whole-line italic meta note
         else:
-            p = doc.add_paragraph()
-            add_inline(p, s)
+            _p = doc.add_paragraph()
+            add_inline(_p, s)
+            if re.fullmatch(r"\*\*(?:Figure|Table) \d+ \|.+\*\*", s.strip()):
+                _p.paragraph_format.keep_with_next = True   # a legend title never sits alone at a page foot (P3b, VERIFY_END m4)
         i += 1
 
+
 doc = Document()
-# base style
+from docx.shared import Mm
+doc.sections[0].page_width, doc.sections[0].page_height = Mm(210), Mm(297)   # A4: the Discussion limit is in A4 pages
 st = doc.styles["Normal"]; st.font.name = "Calibri"; st.font.size = Pt(11)
-for para_style in ("Normal",):
-    doc.styles[para_style].paragraph_format.space_after = Pt(8)
-    # Cardiovascular Diabetology instructs DOUBLE line spacing for the submitted manuscript
-    # (round-4 Tier 1). 1.15 was a readability default, not the journal's rule.
-    doc.styles[para_style].paragraph_format.line_spacing = 2.0
+st.paragraph_format.space_after = Pt(8)
+st.paragraph_format.line_spacing = 2.0   # double spacing (no eBioMedicine rule found; the Discussion page count is measured at this spacing)
 
 # ================= TITLE PAGE =================
-# Read the title from the ONE place it is authored (FRONT_MATTER.md). It was previously a hardcoded
-# literal here, which is a second copy of a fact -- exactly how this docx came to carry the retired
-# title after FRONT_MATTER.md was updated to the locked one. build_submission_v1.py asserts the two
-# agree; deriving it means they cannot disagree.
 _front_src = open(os.path.join(FIG, "FRONT_MATTER.md"), encoding="utf-8").read()
 _mt = re.search(r"##\s*Title\s*\n\*\*(.+?)\*\*", _front_src, flags=re.S)
 assert _mt, "could not read the canonical title from FRONT_MATTER.md"
 title = " ".join(_mt.group(1).split())
 h = doc.add_paragraph(); h.alignment = WD_ALIGN_PARAGRAPH.CENTER
 r = h.add_run(title); r.bold = True; r.font.size = Pt(15)
-
 doc.add_paragraph()
-# Round-7 C002: the author list, affiliations and corresponding-author block are DERIVED from
-# FRONT_MATTER.md - the same source the title page reads - because a hardcoded literal here is how
-# this file came to ship "[Author list to be supplied]" on page 1 through six review rounds while a
-# complete list sat in TITLE_PAGE.docx. gate_package asserts the two agree and that no bracketed
-# placeholder survives.
 _ma = re.search(r"##\s*Authors\s*\n(.+?)\n\s*\n", _front_src, flags=re.S)
 assert _ma, "could not read the author list from FRONT_MATTER.md"
 authors = doc.add_paragraph(); authors.alignment = WD_ALIGN_PARAGRAPH.CENTER
 add_inline(authors, " ".join(_ma.group(1).split()))
-# 2026-11-14 (authorship change): the lines that follow the author line inside the Authors block are the title-page notes
-# (equal contribution, co-corresponding authors). They are printed under the author line, as on TITLE_PAGE.docx.
-# Each note is its own paragraph after the author paragraph, up to the next heading; a block with no notes prints none
-# (an earlier regex read the next section as notes when there were none; found in review, 2026-11-14).
 _mn = re.search(r"^##\s*Authors\s*\n(.*?)(?=^##\s|\Z)", _front_src, flags=re.S | re.M)
-_mn_paras = re.split(r"\n\s*\n", _mn.group(1).strip()) if _mn else []
-for _line in [" ".join(x.split()) for x in _mn_paras[1:] if x.strip()]:
+for _line in [" ".join(x.split()) for x in re.split(r"\n\s*\n", _mn.group(1).strip())[1:] if x.strip()]:
     _p = doc.add_paragraph(); _p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     add_inline(_p, _line)
     for _r in _p.runs:
         _r.font.size = Pt(9)
-
 _maf = re.search(r"##\s*Affiliations\s*\n(.+?)\n##", _front_src, flags=re.S)
 assert _maf, "could not read the affiliations from FRONT_MATTER.md"
 for _line in [x.strip() for x in _maf.group(1).split("\n") if x.strip()]:
     _p = doc.add_paragraph(); _p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    _r = _p.add_run(_line); _r.font.size = Pt(9)
-
-# 2026-11-14: one block per corresponding author (two since the authorship change), each printed as its own paragraph.
+    _p.add_run(_line).font.size = Pt(9)
 _mcs = list(re.finditer(r"Corresponding author: \*\*(.+?)\*\*\n(.*?)(?:\n\s*\n|\n##)", _front_src, flags=re.S))
 assert _mcs, "could not read the corresponding-author block from FRONT_MATTER.md"
 for _mc in _mcs:
-    # (2026-09-28) The block's source lines were joined with plain spaces, so the ORCID line, which carries no
-    # terminal punctuation, ran into the address ("ORCID 0000-0002-2218-7115 Department of ..."). A line that
-    # ends without punctuation now closes with a full stop; a line ending in , ; or : is a hard-wrapped
-    # continuation and joins with a space. The last line keeps its own ending.
     _clines = [" ".join(x.split()) for x in _mc.group(2).split("\n") if x.strip()]
-    _cblock = " ".join(x if (_k == len(_clines) - 1 or x[-1] in ".,;:") else x + "."
-                       for _k, x in enumerate(_clines))
-    _mail = re.search(r"Email:\s*(\S+)", _cblock)
-    assert _mail, "the corresponding-author block carries no email address"
+    _cblock = " ".join(x if (_k == len(_clines) - 1 or x[-1] in ".,;:") else x + "." for _k, x in enumerate(_clines))
+    assert re.search(r"Email:\s*(\S+)", _cblock), "the corresponding-author block carries no email address"
     corr = doc.add_paragraph()
     corr.add_run("Corresponding author: ").bold = True
     corr.add_run(f"{_mc.group(1)}. {_cblock}")
 
-# Running head and keywords are AUTHORED in FRONT_MATTER.md and read from there. They used to be
-# literals here, i.e. second copies of two facts -- and the running head duly went stale when the
-# title changed on 2026-07-25, still announcing the staging test the revision had demoted.
-def _front_field(heading):
-    m = re.search(r"##\s*" + re.escape(heading) + r"\s*\n(.+?)(?=\n##|\n---|\Z)",
-                  _front_src, flags=re.S)
-    assert m, f"FRONT_MATTER.md has no '## {heading}' section"
-    return " ".join(m.group(1).replace("**", "").split())
-
-meta = doc.add_paragraph()
-meta.add_run("Running head: ").bold = True
-meta.add_run(_front_field("Running head"))
-# Round-7 C109: the journal places Keywords AFTER the Abstract and before Background, so they are
-# emitted there (below), not in the title block where they used to share a paragraph with the
-# running head.
-
-# Round-4 Tier 1: the journal instructs NO manual page breaks. The section headings
-# carry the structure instead.
-
-# ================= ABSTRACT =================
+# ================= ABSTRACT (audit M2: exactly five headed paragraphs, asserted) + Keywords (one source) =================
 doc.add_heading("Abstract", level=1)
 abs_txt = read("ABSTRACT.md")
-# pull the 4 structured paragraphs of the FULL abstract (between the FULL and CAP markers)
-mfull = re.search(r"## FULL abstract.*?\n(.*?)\n## CAP variant", abs_txt, flags=re.S)
-block = mfull.group(1) if mfull else abs_txt
-for para in re.findall(r"\*\*(?:Background|Methods|Results|Conclusions)\.\*\*.*?(?=\n\n|\Z)",
-                       block, flags=re.S):
-    # A3.6 (2026-10-23): unwrap on ASCII whitespace only. str.split() also splits on U+00A0, so the non-breaking spaces ABSTRACT.md carries inside every
-    # P / rho / x 10 token were turned into ordinary spaces here, and the Abstract in the .docx held 9 plain-space tokens that could break across lines.
-    para = " ".join(re.split(r"[ \t\r\n]+", para.strip()))   # unwrap
-    p = doc.add_paragraph(); add_inline(p, para)
+ABS_HEADS = ["Background", "Methods", "Findings", "Interpretation", "Funding"]
+paras = [b for k, b in blocks(abs_txt) if k == "p"]
+got = [re.match(r"\*\*(\w+)\*\*", p).group(1) for p in paras if re.match(r"\*\*(\w+)\*\*", p)]
+assert got == ABS_HEADS + ["Keywords"], f"abstract headings {got}"
+for p_ in paras[:5]:
+    body = p_.split("**", 2)[2].strip()
+    assert body, f"empty abstract paragraph {p_[:30]}"
+    p = doc.add_paragraph(); add_inline(p, p_)
+kw = paras[5].split("**", 2)[2].strip()
+KEYWORDS = [k.strip() for k in kw.split(";") if k.strip()]
+assert 4 <= len(KEYWORDS) <= 6, KEYWORDS
+_kw = doc.add_paragraph(); _kw.add_run("Keywords: ").bold = True; _kw.add_run("; ".join(KEYWORDS))
 
-# ---- Keywords: BMC places them after the Abstract, before Background (round-7 C109) ----
-_kw = doc.add_paragraph()
-_kw.add_run("Keywords: ").bold = True
-_kw.add_run(_front_field("Keywords"))
-
-# ---- Research Insights: Cardiovascular Diabetology asks for this table "below the abstract" ----
-ri = read("RESEARCH_INSIGHTS.md")
-doc.add_heading("Research Insights", level=1)
-_rows = [ln for ln in ri.split("\n") if ln.startswith("| ") and not re.match(r"^\|[-| ]+\|$", ln)]
-_rows = [r for r in _rows if r.strip("| ").strip()]
-# Drop the markdown header row: it is column titles, not a Research Insights question.
-_rows = [r for r in _rows if not r.startswith("| Question |")]
-_tbl = doc.add_table(rows=0, cols=2); _tbl.style = "Table Grid"
-for _r in _rows:
-    _cells = [c.strip() for c in _r.strip().strip("|").split("|")]
-    if len(_cells) != 2:
-        continue
-    _row = _tbl.add_row().cells
-    for _i, _c in enumerate(_cells):
-        _row[_i].text = ""
-        # Highlights are separated by <br> in the source so each is its own line in the cell:
-        # the journal asks for discrete highlights, not a run-on paragraph.
-        _parts = [x.strip() for x in _c.split("<br>") if x.strip()]
-        add_inline(_row[_i].paragraphs[0], _parts[0] if _parts else "")
-        for _extra in _parts[1:]:
-            add_inline(_row[_i].add_paragraph(), _extra)
-assert len(_tbl.rows) == 4, f"Research Insights table has {len(_tbl.rows)} rows, expected 4"
-# Round 7b: the review found this table split across manuscript pages 3-4. The journal forbids manual
-# page breaks, so Word's own pagination controls keep it together: no row may break across a page, and
-# every paragraph in every row but the last keeps with the next (the Heading 1 style already keeps
-# with the table).
-from docx.oxml import OxmlElement as _OxE
-for _ri, _row in enumerate(_tbl.rows):
-    _row._tr.get_or_add_trPr().append(_OxE("w:cantSplit"))
-    if _ri < len(_tbl.rows) - 1:
-        for _cell in _row.cells:
-            for _p in _cell.paragraphs:
-                _p.paragraph_format.keep_with_next = True
+# ================= RESEARCH IN CONTEXT (three bold-headed paragraphs; no references) =================
+add_body(doc, read("RESEARCH_IN_CONTEXT.md", convert=False))
 
 # ================= BODY =================
-add_body(doc, read("INTRODUCTION.md"), h1_title="Background")
+add_body(doc, read("INTRODUCTION.md"))
 add_body(doc, read("METHODS.md"))
 add_body(doc, read("RESULTS.md"))
 add_body(doc, read("DISCUSSION.md"))
-# Cardiovascular Diabetology requires Conclusions and a List of abbreviations as their own sections,
-# in this order, between the Discussion and the Declarations.
-add_body(doc, read("CONCLUSIONS.md"))
-add_body(doc, read("ABBREVIATIONS.md"))
 
-# ================= DECLARATIONS =================
-front = read("FRONT_MATTER.md")
-mdec = re.search(r"# Declarations(.*)$", front, flags=re.S)
-if mdec:
-    doc.add_heading("Declarations", level=1)
-    # This loop, not add_body, is what renders the Additional-files table, and it had no table
-    # branch: the block shipped as seven literal paragraphs, `|---|---|---|---|` included. Two
-    # renderers in one file, only one of which was ever taught about tables.
-    # 2026-09-28: the Declarations cite the Zenodo deposit, numbered after the Conclusions. They are
-    # converted by the same function build_submission_v1.py applies to DECLARATIONS.md/.docx, which
-    # raises if any author-date citation survives or a bracket is unbalanced.
-    _dec = VAN.convert_declarations(mdec.group(1), AMAP, MASTER).split("\n")
-    _i, _n = 0, len(_dec)
-    while _i < _n:
-        s = _dec[_i].rstrip()
-        if not s or s.startswith("#"):
-            _i += 1
-            continue
-        if lib_docx.is_table_row(s):
-            _blk = []
-            while _i < _n and lib_docx.is_table_row(_dec[_i].rstrip()):
-                _blk.append(_dec[_i].rstrip())
-                _i += 1
-            _dtbl = lib_docx.render_md_table(doc, _blk, add_inline)
-            # (2026-09-28) The Additional-files table broke after its first row, leaving the header and one
-            # row at the foot of a page. Its rows already do not split; every paragraph in every row but the
-            # last now keeps with the next, as the Research Insights table does, so the short table stays on
-            # one page (its heading paragraph keeps with it, below).
-            if _dtbl is not None:
-                for _row in _dtbl.rows[:-1]:
-                    for _cell in _row.cells:
-                        for _cp in _cell.paragraphs:
-                            _cp.paragraph_format.keep_with_next = True
-            continue
-        # Round-7 C051: accumulate consecutive wrapped lines into ONE paragraph. DECLARATIONS.md is
-        # hard-wrapped at ~110 characters; emitting a paragraph per source line printed four pages of
-        # broken fragments in the manuscript while the standalone DECLARATIONS.docx (render_md, which
-        # unwraps) read correctly - a defect invisible to a twin-identity gate because the two
-        # representations came from different renderers.
-        _para = [s]
-        _i += 1
-        while _i < _n:
-            _nxt = _dec[_i].rstrip()
-            if not _nxt or _nxt.startswith("#") or lib_docx.is_table_row(_nxt):
-                break
-            _para.append(_nxt)
-            _i += 1
-        p = doc.add_paragraph(); add_inline(p, " ".join(_para))
-        # (2026-09-28) A paragraph that introduces a table ("Additional files.") stays on the table's page.
-        if lib_docx.is_table_row(next((_dec[_j].rstrip() for _j in range(_i, _n) if _dec[_j].strip()), "")):
-            p.paragraph_format.keep_with_next = True
+# ================= BACK MATTER (FRONT_MATTER after '# Declarations': ## headings -> Heading 1) =================
+_dec = VAN.convert_declarations(VAN.declarations_text(strip_comment(_front_src)), AMAP, MASTER)
+_dec = style(_dec, "FRONT_MATTER.md")
+BACK = []
+for kind, s in blocks(_dec):
+    if kind == "h":
+        BACK.append(s.lstrip("#").strip()); doc.add_heading(s.lstrip("#").strip(), level=1)
+    elif kind == "p":
+        add_inline(doc.add_paragraph(), s)
+assert BACK == ["Contributors", "Declaration of interests", "Acknowledgements", "Data sharing statement", "AI declaration"], BACK
 
-# ================= REFERENCES (numbered Vancouver, by first appearance) =================
+# ================= REFERENCES (Vancouver, by first appearance; no house-style transform) =================
 doc.add_heading("References", level=1)
-# Vancouver: numbered, in order of first appearance. Rendered from the SAME ordering the in-text
-# rewrite used (VAN.numbering()), so an in-text [n] and the nth entry cannot disagree.
 for cite in VAN.reference_list(MASTER, REF_ORDER):
     p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(4)
     add_inline(p, cite)
 
+# ================= FIGURE LEGENDS =================
+add_body(doc, read("FIGURE_LEGENDS.md"), h1_title="Figure legends")
+
 # ================= TABLES =================
-TABLE1_COLUMN_SHARES = (0.15, 0.21, 0.36, 0.28)      # Tier narrow; Claim and Key evidence wide; What bounds it between (shares of the text width). 2026-10-24 (A4 F1): was 10/22/38/30, which split every tier label mid-word in Word (V9); verify_word W10 reads every Table 1 word's first and last line
+TABLE1_COLUMN_SHARES = (0.07, 0.22, 0.33, 0.38)   # round 2: rebalanced to the landscape text (column 1 holds labels of <= 17 characters)
 
 
 def _fit_columns(tbl, document, shares):
-    """Fixed-layout column widths for `tbl`: `shares` (summing to 1) of the section's text width, written to the table grid and to every cell."""
     from docx.oxml.ns import qn
-    assert len(shares) == len(tbl.columns) and abs(sum(shares) - 1.0) < 1e-9, "column shares must cover every column and sum to 1"
-    sec = document.sections[0]
+    assert len(shares) == len(tbl.columns) and abs(sum(shares) - 1.0) < 1e-9
+    sec = document.sections[-1]   # the landscape Tables section
     total = sec.page_width - sec.left_margin - sec.right_margin
-    twips = [round(total * f / 635) for f in shares]                   # EMU -> twips, rounded once, so the grid and every cell carry the same integer
+    twips = [round(total * f / 635) for f in shares]
     tbl.autofit = False
     for gc, w in zip(tbl._tbl.tblGrid.findall(qn("w:gridCol")), twips):
         gc.set(qn("w:w"), str(w))
@@ -332,107 +282,67 @@ def _fit_columns(tbl, document, shares):
         tblW.set(qn("w:type"), "dxa"); tblW.set(qn("w:w"), str(sum(twips)))
 
 
-# Round-7 C014 / PI decision Q7: the graded evidence synthesis is a MAIN-TEXT table, generated by
-# scripts/build_tables.py from the analysis outputs. It used to be a text panel inside a
-# supplementary figure and a parallel list in the Results, which disagreed with each other.
-_tables_src = read("TABLES.md")
-doc.add_heading("Tables", level=1)
-_tb = _tables_src.split("\n")
-_ti, _tn = 0, len(_tb)
-_after_tbl = False
-_single_note = False
-while _ti < _tn:
-    _s = _tb[_ti].rstrip()
-    if not _s or _s.startswith("# "):
-        _ti += 1
-        continue
-    if lib_docx.is_table_row(_s):
-        _blk = []
-        while _ti < _tn and lib_docx.is_table_row(_tb[_ti].rstrip()):
-            _blk.append(_tb[_ti].rstrip())
-            _ti += 1
-        _tbl1 = lib_docx.render_md_table(doc, _blk, add_inline)
-        # A3.7 (2026-10-24): equal columns made Table 1 run over four pages (V8). The Tier column holds one short phrase and the Claim and Key evidence columns the long text, so the
-        # width follows the text: a fixed layout, widths in the table grid AND on every cell (Word lays a fixed table out from the cell widths, not the grid).
-        _fit_columns(_tbl1, doc, TABLE1_COLUMN_SHARES)
-        # 2026-11-21: Table 1 ran over four pages with its note on a fifth. Its cells and the note below it are single-spaced
-        # (the body stays double-spaced); its header row already repeats on each page (lib_docx marks it).
-        if _tbl1 is not None:
-            for _row in _tbl1.rows:
-                for _cell in _row.cells:
-                    for _cp in _cell.paragraphs:
-                        _cp.paragraph_format.line_spacing = 1.0
-        _after_tbl = True
-        _single_note = True
-        # 2026-09-28: the journal places a table's legend UNDERNEATH it (the bold title stays above).
-        # Keep the last row with the legend paragraph that follows, so the legend does not start a
-        # page on its own.
-        _nx = next((_tb[_j].rstrip() for _j in range(_ti, _tn) if _tb[_j].strip()), "")
-        if _tbl1 is not None and _nx and not _nx.startswith("#") and not lib_docx.is_table_row(_nx):
-            for _cell in _tbl1.rows[-1].cells:
-                for _cp in _cell.paragraphs:
-                    _cp.paragraph_format.keep_with_next = True
-        continue
-    _p = doc.add_paragraph(); add_inline(_p, _s)
-    if _single_note:   # 2026-11-21: the table note is single-spaced
-        _p.paragraph_format.line_spacing = 1.0
-    # 2026-10-09: the legend that follows a table sat directly under its bottom rule; add space before it.
-    if _after_tbl:
-        _p.paragraph_format.space_before = Pt(8)
-        _after_tbl = False
-    # Round 10 (fix verification): a caption must not be left at the foot of a page with its table on the
-    # next. Keep it with what follows when the next non-blank line opens a table.
-    _nx = next((_tb[_j].rstrip() for _j in range(_ti + 1, _tn) if _tb[_j].strip()), "")
-    if lib_docx.is_table_row(_nx):
-        _p.paragraph_format.keep_with_next = True
-    _ti += 1
-
-# ================= FIGURE LEGENDS =================
-add_body(doc, read("FIGURE_LEGENDS.md"), h1_title="Figure Legends")
-
-# ================= line + page numbering (round-4 Tier 1) =================
-# The journal instructs continuous line numbering and page numbers. python-docx exposes neither, so
-# both are written directly into the section properties / footer as OOXML.
+# Round 2 (author decision 2026-12-23): line/page numbering is set on the body section BEFORE the Tables section is added, so the
+# new section's sectPr (a copy, python-docx add_section) carries both. Table 1 then sits on its own A4 LANDSCAPE page at 8 pt.
+# ================= line + page numbering =================
 from docx.oxml.ns import qn as _qn
 from docx.oxml import OxmlElement as _El
-
 _sect = doc.sections[0]
-_sectPr = _sect._sectPr
-_ln = _El("w:lnNumType")
-_ln.set(_qn("w:countBy"), "1")
-# (2026-09-28) No w:start: Word reads it as an offset, so start="1" numbered the first line 2. Without it the
-# numbering starts at 1. The element is placed where the section-properties schema puts it (before
-# pgNumType/cols/.../docGrid) rather than appended after docGrid.
-_ln.set(_qn("w:restart"), "continuous")
-_after_ln = [_sectPr.find(_qn(_tag)) for _tag in (
-    "w:pgNumType", "w:cols", "w:formProt", "w:vAlign", "w:noEndnote", "w:titlePg", "w:textDirection",
-    "w:bidi", "w:rtlGutter", "w:docGrid", "w:printerSettings", "w:sectPrChange")]
-_after_ln = [e for e in _after_ln if e is not None]
-if _after_ln:
-    _after_ln[0].addprevious(_ln)
-else:
-    _sectPr.append(_ln)
-
-# The centred PAGE-field footer is lib_docx's, shared with the STROBE and Supplementary Information builders
-# (2026-09-28).
+_ln = _El("w:lnNumType"); _ln.set(_qn("w:countBy"), "1"); _ln.set(_qn("w:restart"), "continuous")
+_after = [e for e in (_sect._sectPr.find(_qn(t)) for t in ("w:pgNumType", "w:cols", "w:formProt", "w:vAlign", "w:noEndnote",
+          "w:titlePg", "w:textDirection", "w:bidi", "w:rtlGutter", "w:docGrid", "w:printerSettings", "w:sectPrChange")) if e is not None]
+(_after[0].addprevious(_ln) if _after else _sect._sectPr.append(_ln))
 lib_docx.add_page_number_footer(_sect)
 
-# ================= metadata (global rule 8) =================
+from docx.enum.section import WD_SECTION, WD_ORIENT
+_ts = doc.add_section(WD_SECTION.NEW_PAGE)
+_ts.orientation = WD_ORIENT.LANDSCAPE
+_ts.page_width, _ts.page_height = Mm(297), Mm(210)
+_ts.left_margin = _ts.right_margin = Mm(12); _ts.top_margin = _ts.bottom_margin = Mm(10)   # one landscape page for Table 1 and its notes at 8 pt
+assert _ts._sectPr.find(_qn("w:lnNumType")) is not None, "Tables section lost line numbering"
+TABLE_PT = Pt(8)
+TABLE_LEAD = Pt(9.2)   # exact leading for 8 pt text (single spacing would be ~12 pt in Word)
+_th = doc.add_heading("Tables", level=1)
+_th.paragraph_format.space_before = Pt(0); _th.paragraph_format.space_after = Pt(4)   # room for Table 1 and its notes on one page
+_bl = blocks(read("TABLES.md"))
+_i = 0
+while _i < len(_bl):
+    kind, s = _bl[_i]
+    if kind == "h":
+        _i += 1; continue
+    if kind == "t":
+        rows = []
+        while _i < len(_bl) and _bl[_i][0] == "t":
+            rows.append(_bl[_i][1]); _i += 1
+        _t = lib_docx.render_md_table(doc, rows, add_inline)
+        _fit_columns(_t, doc, TABLE1_COLUMN_SHARES)
+        for _row in _t.rows:
+            for _cell in _row.cells:
+                for _cp in _cell.paragraphs:
+                    _cp.paragraph_format.line_spacing = TABLE_LEAD
+                    _cp.paragraph_format.space_after = Pt(0)
+                    for _rn in _cp.runs:
+                        _rn.font.size = TABLE_PT
+        continue
+    _p = doc.add_paragraph(); add_inline(_p, s); _p.paragraph_format.line_spacing = TABLE_LEAD; _p.paragraph_format.space_after = Pt(2)
+    for _rn in _p.runs:
+        _rn.font.size = TABLE_PT
+    if _i + 1 < len(_bl) and _bl[_i + 1][0] == "t":
+        _p.paragraph_format.keep_with_next = True
+    _i += 1
+
 cp = doc.core_properties
-cp.author = "Bertrand Chin-Ming Tan"
-cp.last_modified_by = "Bertrand Chin-Ming Tan"
-cp.title = title
-cp.comments = ""
-# Otherwise the file advertises python-docx's 2013-12-23 template stamp as its creation date.
-# (2026-09-28) python-docx writes the stamp with a "Z" (UTC) suffix, so it is taken in UTC; local time under
-# that suffix read eight hours late in Taiwan.
+cp.author = cp.last_modified_by = "Bertrand Chin-Ming Tan"
+cp.title = title; cp.comments = ""; cp.subject = ""; cp.keywords = "; ".join(KEYWORDS)
 import datetime as _dt
 cp.created = cp.modified = _dt.datetime.now(_dt.timezone.utc)
-
-path = os.path.join(OUT, "CKM_Paper4_manuscript.docx")
+path = os.path.join(OUT, DOCX_NAME)
 doc.save(path)
-lib_docx.scrub_generator_props(path)                     # template app.xml and thumbnail (2026-09-28)
-# quick counts
+lib_docx.scrub_generator_props(path)
+with open(os.path.join(OUT, "HOUSE_STYLE_LOG.tsv"), "w", encoding="utf-8", newline="") as fh:
+    fh.write("where\told\tnew\tclass\tcontext\n")
+    for row in LOG:
+        fh.write("\t".join(re.sub(r"[\t\r\n]+", " ", str(x)) for x in row) + "\n")
 print(f"wrote {path}")
-print(f"references rendered: {len(REF_ORDER)} (numbered Vancouver, by first appearance)")
-print(f"paragraphs: {len(doc.paragraphs)}")
+print(f"references rendered: {len(REF_ORDER)}; house-style log entries: {len(LOG)} "
+      f"({sum(1 for x in LOG if x[3] == 'decimal')} decimal, {sum(1 for x in LOG if x[3].startswith('p-'))} p)")

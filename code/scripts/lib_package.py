@@ -39,6 +39,12 @@ import hashlib
 import os
 import re
 import subprocess
+
+# 2026-12-23 (P3a, audit M10): the ONE name of the built supplementary workbook that every script reads. The released v4.11 /
+# v1.2.7 workbook (manuscript/Supplementary_Tables.xlsx) is the identity reference of build_supp_tables_mech.py only; the
+# package and the gates read the S1-S26 workbook it writes. The PACKAGE-side file name is P3b's (copy maps).
+SUPP_TABLES_NAME = "Supplementary_Tables_mech.xlsx"
+SUPP_TABLES_SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manuscript", SUPP_TABLES_NAME)
 import sys
 
 # ------------------------------------------------------------------ figure text
@@ -986,7 +992,7 @@ SHARED_STEP_ID_FAMILIES = {
     "35": ("35_sensitivity_noukb_extract.py", "35_sensitivity_noukb_mr.R", "35_sensitivity_staging_net.py",
            "35_sensitivity_summary.py"),
     "76": ("76_renal_contrast.py", "76_renal_eas_extract.py", "76_renal_eas_mr.R"),
-    # v4.8, recorded in v4.8_planning/G0_LOG.md as intentional families of one analysis
+    # v4.8, recorded in working_notes/G0_LOG.md as intentional families of one analysis
     "82a": ("82a_known_answer.R", "82a_known_answer.py", "82a_mvmr_eas_extract.py", "82a_verify_matrices.py"),
     "82n": ("82n_null_corr_eas.py", "82n_verify_z.py"),
     "82w": ("82w_verify_eas_boot.py", "82w_verify_eas_checks.py", "82w_verify_eas_extra.py", "82w_verify_eas_extract.py",
